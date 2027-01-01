@@ -37,9 +37,12 @@ consists of a single group of the data and the full object (e.g. the
 PKNCAconc object), \code{FUN(current_group, object)}, and it must return a
 logical vector equivalent to \code{mask} or a character vector with the reason
 text given when data should be excluded or \code{NA_character_} when the data
-should be included (for the current exclusion test).  When the object's
-data have zero rows, \code{FUN} is not called and the object is returned
-unchanged (without requiring \code{reason}).
+should be included (for the current exclusion test).  If \code{reason} is also
+given when \code{FUN} returns a character vector, \code{reason} is still validated,
+the reasons returned by \code{FUN} are recorded, and a
+\code{pknca_warning_exclude_reason_unused} warning is signaled.  When the
+object's data have zero rows, \code{FUN} is not called and the object is
+returned unchanged (without requiring \code{reason}).
 
 On a \code{PKNCAresults} object, exclusions on a reference interval's parameter
 propagate to any secondary parameters (such as bioavailability, renal

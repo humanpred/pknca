@@ -32,8 +32,8 @@ object).}
 \arguments{
 \item{object}{The object to extract the data from}
 
-\item{form}{The formula to extract the data from (defaults to the formula
-from \code{object})}
+\item{form}{Unused (kept for compatibility with the nlme package; groups are
+always taken from \code{object})}
 
 \item{level}{optional.  If included, this specifies the level(s) of the
 groups to include.  If a numeric scalar, include the first \code{level} number

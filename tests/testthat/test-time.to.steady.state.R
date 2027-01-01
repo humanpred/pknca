@@ -3004,7 +3004,7 @@ test_that("pk.tss.check_arguments validates scalar and choice arguments uniforml
   )
 })
 
-test_that("pk.tss warns once for multi-value or small arguments and ignores unselected method args", {
+test_that("pk.tss warns once for multi-value or small arguments and rejects unselected method args", {
   d <- tss_test_theoph()
   d_one <- d[d$Subject %in% "1", ]
   fit <-
@@ -3029,8 +3029,8 @@ test_that("pk.tss warns once for multi-value or small arguments and ignores unse
       "pknca_warning_tss_fraction_small"
     )
   )
-  # Unselected method arguments do not trigger warnings
-  expect_no_warning(
+  # Unselected method arguments abort with pknca_error_unknown_argument
+  expect_error(
     pk.tss(
       conc = d_one$conc,
       time = d_one$time,
@@ -3038,9 +3038,10 @@ test_that("pk.tss warns once for multi-value or small arguments and ignores unse
       time.dosing = tss_test_dose_times(),
       type = "stepwise.linear",
       tss.fraction = 0.5
-    )
+    ),
+    class = "pknca_error_unknown_argument"
   )
-  expect_no_warning(
+  expect_error(
     pk.tss(
       conc = d_one$conc,
       time = d_one$time,
@@ -3049,7 +3050,8 @@ test_that("pk.tss warns once for multi-value or small arguments and ignores unse
       type = "monoexponential",
       output = "single",
       min.points = c(3, 4)
-    )
+    ),
+    class = "pknca_error_unknown_argument"
   )
 })
 
@@ -4904,4 +4906,80 @@ test_that("pk.tss.stepwise.linear() handles three arms of three lengths and unus
   )
   expect_equal(res3_rev, data.frame(tss.stepwise.linear = 8), ignore_attr = "estimates")
   expect_identical(tss_test_check_estimates(res3_rev)$message, msg_cb_only)
+})
+
+test_that("pk.tss, pk.tss.monoexponential, and pk.tss.stepwise.linear reject unknown and unrequested-method dots", {
+  cc <- c(1, 1.8, 2.3, 2.6, 2.8, 2.9, 2.95)
+  tt <- 0:6
+
+  # Misspelled arguments abort with pknca_error_unknown_argument and suggestion
+  err_step <- expect_error(
+    pk.tss.stepwise.linear(conc = cc, time = tt, time.dosing = tt, min_points = 4),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_match(conditionMessage(err_step), "did you mean `min.points`?", fixed = TRUE)
+
+  err_mono <- expect_error(
+    pk.tss.monoexponential(
+      conc = cc, time = tt, time.dosing = tt, output = "single",
+      tss_fraction = 0.8
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_match(conditionMessage(err_mono), "did you mean `tss.fraction`?", fixed = TRUE)
+
+  # Direct method calls reject the other method's arguments
+  expect_error(
+    pk.tss.stepwise.linear(conc = cc, time = tt, time.dosing = tt, tss.fraction = 0.8),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    pk.tss.monoexponential(
+      conc = cc, time = tt, time.dosing = tt, output = "single",
+      min.points = 4
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+
+  # pk.tss() rejects arguments belonging only to an unrequested method
+  err_unreq_mono <- expect_error(
+    pk.tss(
+      conc = cc, time = tt, time.dosing = tt,
+      type = "stepwise.linear", tss.fraction = 0.8
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_match(conditionMessage(err_unreq_mono), "monoexponential", fixed = TRUE)
+
+  err_unreq_step <- expect_error(
+    pk.tss(
+      conc = cc, time = tt, time.dosing = tt,
+      type = "monoexponential", output = "single", min.points = 4
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_match(conditionMessage(err_unreq_step), "stepwise.linear", fixed = TRUE)
+
+  # pk.tss() accepts both methods' arguments when both types are requested
+  res_both <- suppressWarnings(
+    pk.tss(
+      conc = cc, time = tt, time.dosing = tt,
+      type = c("monoexponential", "stepwise.linear"),
+      output = "single", tss.fraction = 0.8, min.points = 4
+    )
+  )
+  expect_true(all(c("tss.monoexponential.single", "tss.stepwise.linear") %in% names(res_both)))
+
+  # Unknown arbitrary argument and duplicate allowed argument error in pk.tss()
+  expect_error(
+    pk.tss(conc = cc, time = tt, time.dosing = tt, type = "stepwise.linear", bogus = 1),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    pk.tss(
+      conc = cc, time = tt, time.dosing = tt,
+      type = "stepwise.linear", min.points = 4, min.points = 5
+    ),
+    class = "pknca_error_unknown_argument"
+  )
 })

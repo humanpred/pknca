@@ -8,6 +8,22 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* Arguments that were previously accepted and silently ignored now signal
+  classed errors or warnings:
+  * `pk.tss()`, `pk.tss.monoexponential()`, `pk.tss.stepwise.linear()`, and
+    `pk.calc.time_above()` now abort with `pknca_error_unknown_argument`
+    (with a closest-match suggestion) on unrecognized arguments in `...`;
+    `pk.tss()` also rejects method-specific arguments (`tss.fraction`,
+    `output`, `min.points`) when the matching `type` is not requested.
+  * `pk.calc.sparse_auc()` and `pk.calc.sparse_auclast()` (and `pk.nca()` on
+    sparse data) now abort with `pknca_error_sparse_conc_na_numeric` when a
+    numeric `conc.na` applies and missing concentrations are present.
+  * `pk.calc.ae()` now validates `check` (`pknca_error_check_invalid`) and
+    checks concentrations with `assert_conc()` when `check = TRUE`.
+  * `exclude()` now validates `reason` and warns with
+    `pknca_warning_exclude_reason_unused` when `reason` is supplied alongside
+    a `FUN` that returns character exclusion reasons.
+
 * `exclude_nca_span.ratio()`, `exclude_nca_max.aucinf.pext()`, and
   `exclude_nca_min.hl.r.squared()`, when called without an explicit limit, now
   use the option recorded by `pk.nca()` in `object$data$options` (from
@@ -2679,6 +2695,9 @@ analysis that relied on the generated intervals:
   inputs such as `conc`, `time`, and `dose`.
 
 ## Bug fixes
+
+* `print.PKNCAdose()` with `summarize = TRUE` now prints the first `n` rows of
+  dosing data, matching `print.PKNCAconc()`.
 
 * BLQ cleaning (`clean.conc.blq()` and the grouped path used by
   `pk.calc.auxcint()`, `interp.extrap.conc.dose()`, and `pk.tss.data.prep()`)

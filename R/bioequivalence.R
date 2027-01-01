@@ -1553,7 +1553,7 @@ print.be_within_var <- function(x, ...) {
 }
 
 # Average bioequivalence: conventional 80-125% on the 90% confidence interval.
-.be_abe <- function(est, wv, reg, alpha, unscaled = est) {
+.be_abe <- function(est, wv, reg, unscaled = est) {
   .be_check_finite(est, c("gmr_percent", "ci_lower", "ci_upper"))
   digits <- reg$decision_digits
   ci_lo <- .be_round_decision(est$ci_lower, digits)
@@ -1570,7 +1570,7 @@ print.be_within_var <- function(x, ...) {
 # Average bioequivalence with expanding limits (EMA / HC / GCC), for the
 # endpoints the framework widens.  Below the switching variability the limits
 # are the conventional ones, so the rule is "ABE".
-.be_abel <- function(est, wv, reg, alpha, unscaled = est) {
+.be_abel <- function(est, wv, reg, unscaled = est) {
   if (is.na(wv$swR)) {
     .be_within_unavailable(
       wv$df_wR,
@@ -1599,7 +1599,7 @@ print.be_within_var <- function(x, ...) {
 # One-sided point-estimate rule: the geometric mean ratio must be at least
 # 80.0%, with no upper limit and no requirement on its confidence interval
 # (Health Canada steady-state Cmin, and Ctrough by PKNCA's choice).
-.be_pe <- function(est, wv, reg, alpha, unscaled = est) {
+.be_pe <- function(est, wv, reg, unscaled = est) {
   .be_check_finite(est, "gmr_percent")
   list(
     limit_lower = 80, limit_upper = Inf, criterion = NA_real_,
@@ -1611,7 +1611,7 @@ print.be_within_var <- function(x, ...) {
 # FDA reference-scaled average bioequivalence (RSABE).  Below the switching
 # variability (swR < 0.294) it falls back to unscaled average bioequivalence on
 # the `unscaled` estimate (the FDA mixed model by default).
-.be_rsabe <- function(est, wv, reg, alpha, unscaled = est) {
+.be_rsabe <- function(est, wv, reg, unscaled = est) {
   if (is.na(wv$swR)) {
     .be_within_unavailable(
       wv$df_wR,
@@ -1646,7 +1646,7 @@ print.be_within_var <- function(x, ...) {
 # estimate must lie within 80-125%, and the upper 90% confidence bound of
 # swT/swR must be at most the regulator's ratio cap (2.5), as in the FDA
 # warfarin guidance.
-.be_ntid <- function(est, wv, reg, alpha, unscaled = est) {
+.be_ntid <- function(est, wv, reg, unscaled = est) {
   if (is.na(wv$swR) || is.na(wv$swT)) {
     .be_within_unavailable(
       c(wv$df_wR, wv$df_wT),
@@ -1675,7 +1675,7 @@ print.be_within_var <- function(x, ...) {
 # and the upper 90% confidence bound of swT/swR must be at most the regulator's
 # ratio cap (2.5).  There is no reference-scaled bound (reference scaling does
 # not apply to highly variable NTIDs).
-.be_hvntid <- function(est, wv, reg, alpha, unscaled = est) {
+.be_hvntid <- function(est, wv, reg, unscaled = est) {
   if (is.na(wv$swR) || is.na(wv$swT)) {
     .be_within_unavailable(
       c(wv$df_wR, wv$df_wT),
@@ -1756,26 +1756,27 @@ print.be_within_var <- function(x, ...) {
 # Dispatch to the decider for a regulator's scaling type.  The expanding-limits
 # frameworks decide each endpoint by its `endpoint_rule` (see
 # .be_endpoint_rules()).  The descriptive framework makes no decision.
-.be_decide <- function(est, wv, reg, alpha, unscaled = est, endpoint_rule = NA_character_) {
+.be_decide <- function(est, wv, reg, unscaled = est,
+                       endpoint_rule = NA_character_) {
   if (!reg$decision) {
     return(list(
-      limit_lower = NA_real_, limit_upper = NA_real_, criterion = NA_real_, pass = NA, report = est,
-      rule = NA_character_
+      limit_lower = NA_real_, limit_upper = NA_real_, criterion = NA_real_,
+      pass = NA, report = est, rule = NA_character_
     ))
   }
   switch(
     reg$scaling,
-    none = .be_abe(est, wv, reg, alpha, unscaled),
+    none = .be_abe(est, wv, reg, unscaled),
     abel =
       switch(
         endpoint_rule,
-        abel = .be_abel(est, wv, reg, alpha, unscaled),
-        pe = .be_pe(est, wv, reg, alpha, unscaled),
-        abe = .be_abe(est, wv, reg, alpha, unscaled)
+        abel = .be_abel(est, wv, reg, unscaled),
+        pe = .be_pe(est, wv, reg, unscaled),
+        abe = .be_abe(est, wv, reg, unscaled)
       ),
-    rsabe = .be_rsabe(est, wv, reg, alpha, unscaled),
-    ntid = .be_ntid(est, wv, reg, alpha, unscaled),
-    hvntid = .be_hvntid(est, wv, reg, alpha, unscaled)
+    rsabe = .be_rsabe(est, wv, reg, unscaled),
+    ntid = .be_ntid(est, wv, reg, unscaled),
+    hvntid = .be_hvntid(est, wv, reg, unscaled)
   )
 }
 
@@ -1904,12 +1905,21 @@ print.be_within_var <- function(x, ...) {
   code %in% cdisc_value_variants(spec$pptestcd_cdisc)
 }
 
+# TRUE when `reg` is an expanding-limits (ABEL) framework.
+.be_reg_is_abel <- function(reg) {
+  identical(reg$scaling, "abel")
+}
+
 # Check `widen_endpoints` and `widen_default` against the endpoints assessed
-# and the framework.  Both change only the expanding-limits frameworks, so
-# changing them for another framework is an error.
-.be_check_widening <- function(widen_endpoints, widen_default, endpoints, reg = NULL) {
+# and against `reg` (a single `be_regulator` or a list of them, when given).
+# Both change only the expanding-limits frameworks, so changing them when no
+# requested framework widens is an error.
+.be_check_widening <- function(widen_endpoints, widen_default, endpoints,
+                               reg = NULL) {
   checkmate::assert_flag(widen_default)
-  checkmate::assert_character(widen_endpoints, any.missing = FALSE, unique = TRUE, null.ok = TRUE)
+  checkmate::assert_character(
+    widen_endpoints, any.missing = FALSE, unique = TRUE, null.ok = TRUE
+  )
   unknown <- setdiff(widen_endpoints, endpoints)
   if (length(unknown) > 0) {
     rlang::abort(
@@ -1920,14 +1930,21 @@ print.be_within_var <- function(x, ...) {
       class = "pknca_error_be_widen_endpoints_unknown"
     )
   }
-  if (!is.null(reg) && !identical(reg$scaling, "abel") && (length(widen_endpoints) > 0 || !widen_default)) {
-    rlang::abort(
-      sprintf(
-        "`widen_endpoints` and `widen_default` apply to the expanding-limits frameworks (EMA, HC, and GCC), not %s.",
-        reg$name
-      ),
-      class = "pknca_error_be_widen_endpoints_not_abel"
-    )
+  if (!is.null(reg) && (length(widen_endpoints) > 0 || !widen_default)) {
+    regs <- if (inherits(reg, "be_regulator")) list(reg) else reg
+    if (!any(vapply(regs, .be_reg_is_abel, logical(1)))) {
+      reg_names <- unique(vapply(regs, `[[`, character(1), "name"))
+      rlang::abort(
+        sprintf(
+          paste0(
+            "`widen_endpoints` and `widen_default` apply to the ",
+            "expanding-limits frameworks (EMA, HC, and GCC), not %s."
+          ),
+          paste(reg_names, collapse = ", ")
+        ),
+        class = "pknca_error_be_widen_endpoints_not_abel"
+      )
+    }
   }
   invisible(widen_endpoints)
 }
@@ -4779,7 +4796,6 @@ be_extract_param_isc <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
 #' @param params A data.frame of parameters from [be_extract_param()] (with an
 #'   `endpoint` column added per endpoint).
 #' @param regulator A regulator name or a `be_regulator` object.
-#' @param alpha The significance level.
 #' @param design The design label (character of length 1 or `nrow(params)`) for
 #'   the `design` column.
 #' @param model_type The model type label for the `model_type` column.
@@ -4792,7 +4808,7 @@ be_extract_param_isc <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
 #'   omitted.
 #' @family Bioequivalence
 #' @export
-be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
+be_table <- function(params, regulator, design = NA_character_,
                      model_type = NA_character_, widen_endpoints = NULL,
                      widen_default = TRUE, comparison = NA_character_) {
   if (length(comparison) == 1L && is.na(comparison)) {
@@ -4849,7 +4865,11 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
         )
       )
     }
-    dec <- .be_decide(est, wv, reg, alpha, unscaled = model_est, endpoint_rule = rules[[as.character(p$endpoint)]])
+    dec <- .be_decide(
+      est, wv, reg,
+      unscaled = model_est,
+      endpoint_rule = rules[[as.character(p$endpoint)]]
+    )
     uses_isc[i] <- identical(reg$est_method, "isc") && isTRUE(dec$uses_isc)
     row_units <-
       if ("units" %in% names(p)) as.character(p$units) else NA_character_
@@ -5244,7 +5264,7 @@ be_fit_models <- function(object, reference_col, reference_value,
       design$design
     }
   tbl <- be_table(
-    all_params, reg, alpha,
+    all_params, reg,
     design = row_design, model_type = model_type,
     widen_endpoints = widen_endpoints, widen_default = widen_default,
     comparison = comparison
@@ -6408,7 +6428,8 @@ be_compare <- function(object, reference_col, reference_value,
     be_dataset(object, reference_col, reference_value, endpoints, subject, sequence, period,
                covariates = covariates)
   )
-  .be_check_widening(widen_endpoints, widen_default, ds$endpoints)
+  regs <- lapply(regulators, be_regulator)
+  .be_check_widening(widen_endpoints, widen_default, ds$endpoints, regs)
   results <- list()
   failures <- list()
   lmer_cache <- new.env(parent = emptyenv())

@@ -15,7 +15,8 @@
 #' @inheritParams pk.calc.auxc
 #' @param conc_above The concentration to be above
 #' @param ... Extra arguments.  Currently used extra arguments are `method`,
-#'   `conc.blq`, and `conc.na`.
+#'   `conc.blq`, and `conc.na`; any other argument signals
+#'   `pknca_error_unknown_argument`.
 #' @returns the time above the given concentration
 #' @export
 pk.calc.time_above <- function(conc, time,
@@ -23,7 +24,11 @@ pk.calc.time_above <- function(conc, time,
                                ...,
                                options=list(),
                                check=TRUE) {
-  arglist <- list(...)
+  arglist <- assert_unknown_dots(
+    "pk.calc.time_above",
+    ...,
+    allowed = c("method", "conc.blq", "conc.na")
+  )
   method <- PKNCA.choose.option(
     name = "auc.method",
     value = arglist[["method"]],

@@ -406,8 +406,8 @@ getIndepVar.PKNCAconc <- function(x, ...) {
 #' object).
 #'
 #' @param object The object to extract the data from
-#' @param form The formula to extract the data from (defaults to the formula
-#'   from `object`)
+#' @param form Unused (kept for compatibility with the nlme package; groups are
+#'   always taken from `object`)
 #' @param level optional.  If included, this specifies the level(s) of the
 #'   groups to include.  If a numeric scalar, include the first `level` number
 #'   of groups.  If a numeric vector, include each of the groups specified by

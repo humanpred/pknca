@@ -13,7 +13,9 @@ pk.tss(
 }
 \arguments{
 \item{\dots}{Passed to \code{\link[=pk.tss.monoexponential]{pk.tss.monoexponential()}} or
-\code{\link[=pk.tss.stepwise.linear]{pk.tss.stepwise.linear()}}.}
+\code{\link[=pk.tss.stepwise.linear]{pk.tss.stepwise.linear()}}.  Arguments belonging only to an unrequested
+\code{type}, or any unrecognized argument, signal
+\code{pknca_error_unknown_argument}.}
 
 \item{type}{The type of Tss to calculate, either \code{stepwise.linear} or
 \code{monoexponential}}

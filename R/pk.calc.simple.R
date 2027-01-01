@@ -246,9 +246,11 @@ add.interval.col("tmin",
 #' @inheritParams assert_conc_time
 #' @inheritParams clean.conc.blq
 #' @param check Run [assert_conc_time()]?  For `pk.calc.tlast()` and
-#'   `pk.calc.clast.obs()` (not `pk.calc.tfirst()`), this also applies the
-#'   `conc.blq` and `conc.na` options (see [clean.conc.blq()]) first; with
-#'   `check = FALSE`, `conc` must already be cleaned.
+#'   `pk.calc.clast.obs()` (not `pk.calc.tfirst()`), this also cleans
+#'   concentrations with [clean.conc.blq()] first; with `check = FALSE`, input
+#'   checking and BLQ and missing-value handling are skipped, the data must
+#'   already be clean, and `conc.blq` and `conc.na` in `options` have no
+#'   effect.
 #' @returns The time of the last (`pk.calc.tlast()`) or first
 #'   (`pk.calc.tfirst()`) observed concentration measurement, or `NA` with the
 #'   reason in its "exclude" attribute when no concentration is above zero
@@ -325,6 +327,7 @@ add.interval.col("tfirst",
 #' and the half-life.
 #'
 #' @inheritParams assert_conc_time
+#' @inheritParams pk.calc.auxc
 #' @inheritParams pk.calc.tlast
 #' @returns The last observed concentration above the LOQ, or `NA` with the
 #'   reason in its "exclude" attribute when all concentrations are missing

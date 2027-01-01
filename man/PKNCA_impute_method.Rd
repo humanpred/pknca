@@ -48,8 +48,7 @@ PKNCA_impute_method_end_conc_drop(conc, time, end, ..., options = list())
 
 \item{...}{ignored}
 
-\item{options}{List of changes to the default PKNCA options (see
-\code{PKNCA.options()})}
+\item{options}{Unused (kept for the imputation method interface)}
 
 \item{end}{The end time of the interval}
 

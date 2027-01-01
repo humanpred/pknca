@@ -2414,7 +2414,9 @@ pknca_unit_reconcile_factor <- function(from, to) {
 #'   but not all parameters?  For a `PKNCAresults` object, the default is the
 #'   option of the `PKNCAdata` object used to calculate it (see
 #'   [PKNCA.options()]).
-#' @param ... Passed to the methods
+#' @param ... Passed to the methods.  Must be empty for the `PKNCAresults` and
+#'   `data.frame` methods; unknown arguments signal
+#'   `pknca_error_unknown_argument`.
 #' @returns `object` with its units assigned and converted.  For a
 #'   `PKNCAresults` object, `units` also becomes the units table of its
 #'   `PKNCAdata` object, so that the object describes its own units, and its
@@ -2452,6 +2454,7 @@ pknca_unit_conversion.PKNCAresults <- function(
     options = object$data$options
   )
 ) {
+  assert_unknown_dots("pknca_unit_conversion", ...)
   if (is.null(units)) {
     return(object)
   }
@@ -2476,6 +2479,7 @@ pknca_unit_conversion.data.frame <- function(
   ...,
   allow_partial_missing_units = FALSE
 ) {
+  assert_unknown_dots("pknca_unit_conversion", ...)
   pknca_unit_conversion_df(
     object = object,
     units = units,

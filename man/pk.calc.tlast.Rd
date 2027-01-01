@@ -16,9 +16,11 @@ pk.calc.tfirst(conc, time, check = TRUE)
 \item{time}{Time of the measurement of the concentrations}
 
 \item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?  For \code{pk.calc.tlast()} and
-\code{pk.calc.clast.obs()} (not \code{pk.calc.tfirst()}), this also applies the
-\code{conc.blq} and \code{conc.na} options (see \code{\link[=clean.conc.blq]{clean.conc.blq()}}) first; with
-\code{check = FALSE}, \code{conc} must already be cleaned.}
+\code{pk.calc.clast.obs()} (not \code{pk.calc.tfirst()}), this also cleans
+concentrations with \code{\link[=clean.conc.blq]{clean.conc.blq()}} first; with \code{check = FALSE}, input
+checking and BLQ and missing-value handling are skipped, the data must
+already be clean, and \code{conc.blq} and \code{conc.na} in \code{options} have no
+effect.}
 
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}

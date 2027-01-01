@@ -27,7 +27,7 @@ add.interval.col("volpk",
 #'
 #' @inheritParams assert_conc_time
 #' @param volume The volume (or mass) of the sample
-#' @param check Should the concentration and volume data be checked?
+#' @param check Run [assert_conc()]?
 #' @return The amount excreted during the interval
 #' @details The units for the concentration and volume should match such that
 #'   `sum(conc*volume)` has units of mass or moles.
@@ -35,6 +35,14 @@ add.interval.col("volpk",
 #' @family Urine/Excretion parameters
 #' @export
 pk.calc.ae <- function(conc, volume, check=TRUE) {
+  abort_check(
+    checkmate::check_flag(check),
+    .var.name = "check",
+    class = "pknca_error_check_invalid"
+  )
+  if (check) {
+    assert_conc(conc = conc)
+  }
   # Generate combined missing-data messages for conc/volume using helper
   message_all <- urine_missing_messages(conc = conc, volume = volume)
 
@@ -241,7 +249,7 @@ add.interval.col("fe",
 #' @param volume The volume (or mass) of the sample
 #' @param time The starting time of the collection interval
 #' @param duration.conc The duration of the collection interval
-#' @param check Should the concentration and time data be checked?
+#' @param check Run [assert_conc_time()]?
 #' @return The midpoint collection time of the last measurable excretion rate,
 #'   or `NA_real_` with the reason in its `"exclude"` attribute when not
 #'   available
@@ -252,7 +260,8 @@ pk.calc.ertlst <- function(conc, volume, time, duration.conc, check = TRUE) {
     conc = conc,
     volume = volume,
     time = time,
-    duration.conc = duration.conc
+    duration.conc = duration.conc,
+    check = check
   )
   message_all <- rates$message_all
   if (!any(rates$usable)) {
@@ -297,7 +306,7 @@ add.interval.col("ertlst",
 #' @param volume The volume (or mass) of the sample
 #' @param time The starting time of the collection interval
 #' @param duration.conc The duration of the collection interval
-#' @param check Should the concentration data be checked?
+#' @param check Run [assert_conc_time()]?
 #' @return The maximum excretion rate, or `NA_real_` with the reason in its
 #'   `"exclude"` attribute when not available
 #' @family Urine/Excretion parameters
@@ -307,7 +316,8 @@ pk.calc.ermax <- function(conc, volume, time, duration.conc, check = TRUE) {
     conc = conc,
     volume = volume,
     time = time,
-    duration.conc = duration.conc
+    duration.conc = duration.conc,
+    check = check
   )
   if (!any(rates$usable)) {
     ret <- NA_real_
@@ -348,7 +358,7 @@ add.interval.col("ermax",
 #' @param time The starting time of the collection interval
 #' @param duration.conc The duration of the collection interval
 #' @inheritParams PKNCA.choose.option
-#' @param check Should the concentration and time data be checked?
+#' @param check Run [assert_conc_time()]?
 #' @param first.tmax If TRUE, return the first time of maximum excretion rate;
 #'   otherwise, return the last
 #' @return The midpoint collection time of the maximum excretion rate, or
@@ -366,7 +376,8 @@ pk.calc.ertmax <- function(conc, volume, time, duration.conc, options = list(),
     conc = conc,
     volume = volume,
     time = time,
-    duration.conc = duration.conc
+    duration.conc = duration.conc,
+    check = check
   )
   message_all <- rates$message_all
   if (!any(rates$usable)) {
@@ -473,7 +484,8 @@ pk.calc.erlst <- function(conc, volume, time, duration.conc, check = TRUE) {
     conc = conc,
     volume = volume,
     time = time,
-    duration.conc = duration.conc
+    duration.conc = duration.conc,
+    check = check
   )
   if (!any(rates$usable)) {
     ret <- NA_real_
@@ -618,7 +630,17 @@ urine_unusable_rate_reason <- function(volume, duration.conc, has_cv) {
 # concentration is not missing, its volume is positive, and its collection
 # duration is positive.  When no collection yields a usable rate, `usable` is
 # all FALSE and `message_all` names the cause.
-urine_excretion_rate <- function(conc, volume, time, duration.conc) {
+urine_excretion_rate <- function(conc, volume, time, duration.conc,
+                                 check = TRUE, call = rlang::caller_env()) {
+  abort_check(
+    checkmate::check_flag(check),
+    .var.name = "check",
+    class = "pknca_error_check_invalid",
+    call = call
+  )
+  if (check) {
+    assert_conc_time(conc = conc, time = time)
+  }
   message_all <- urine_missing_messages(conc = conc, volume = volume)
   if (length(conc) == 0L || length(volume) == 0L ||
       length(time) == 0L || length(duration.conc) == 0L) {

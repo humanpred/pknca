@@ -427,3 +427,20 @@ test_that("time above counts a fall to a negative concentration", {
     (3 - 2) / 4 * 3
   )
 })
+
+test_that("pk.calc.time_above rejects unknown arguments in ...", {
+  err <- expect_error(
+    pk.calc.time_above(c(0, 10, 2, 0.5), 0:3, conc_above = 1, methd = "linear"),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_match(conditionMessage(err), "did you mean `method`?", fixed = TRUE)
+
+  expect_error(
+    pk.calc.time_above(c(0, 10, 2, 0.5), 0:3, conc_above = 1, auc.method = "linear"),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    pk.calc.time_above(c(0, 10, 2, 0.5), 0:3, conc_above = 1, "linear"),
+    class = "pknca_error_unknown_argument"
+  )
+})

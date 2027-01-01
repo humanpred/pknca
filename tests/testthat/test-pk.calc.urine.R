@@ -10,17 +10,23 @@ test_that("pk.calc.ae", {
     pk.calc.ae(conc=1:5, volume=1:5),
     sum((1:5)^2)
   )
-  expect_equal(
-    pk.calc.ae(conc = NA, volume = NA),
-    structure(NA_real_, exclude = "All concentrations and volumes are missing")
+  expect_warning(
+    expect_equal(
+      pk.calc.ae(conc = NA, volume = NA),
+      structure(NA_real_, exclude = "All concentrations and volumes are missing")
+    ),
+    class = "pknca_warning_all_concentration_missing"
   )
   expect_equal(
     pk.calc.ae(conc = c(1, NA), volume = c(1, NA)),
     structure(NA_real_, exclude = "1 of 2 concentrations and volumes are missing")
   )
-  expect_equal(
-    pk.calc.ae(conc = c(NA, NA), volume = c(1, 1)),
-    structure(NA_real_, exclude = "All concentrations are missing; At least one concentration associated with a collection volume was missing")
+  expect_warning(
+    expect_equal(
+      pk.calc.ae(conc = c(NA, NA), volume = c(1, 1)),
+      structure(NA_real_, exclude = "All concentrations are missing; At least one concentration associated with a collection volume was missing")
+    ),
+    class = "pknca_warning_all_concentration_missing"
   )
   expect_equal(
     pk.calc.ae(conc = c(1, NA), volume = c(1, 1)),
@@ -207,13 +213,19 @@ test_that("fe uses the total dose in a two-dose interval and excludes zero or mi
 
 test_that("pk.calc.ertlst", {
   # All NA
-  expect_equal(
-    pk.calc.ertlst(conc = c(NA, NA), volume = c(1, 1), time = c(0, 1), duration.conc = c(1, 1)),
-    structure(NA_real_, exclude = "All concentrations are missing; At least one concentration associated with a collection volume was missing")
+  expect_warning(
+    expect_equal(
+      pk.calc.ertlst(conc = c(NA, NA), volume = c(1, 1), time = c(0, 1), duration.conc = c(1, 1)),
+      structure(NA_real_, exclude = "All concentrations are missing; At least one concentration associated with a collection volume was missing")
+    ),
+    class = "pknca_warning_all_concentration_missing"
   )
-  expect_equal(
-    pk.calc.ertlst(conc = c(NA, NA), volume = c(NA, NA), time = c(0, 1), duration.conc = c(1, 1)),
-    structure(NA_real_, exclude = "All concentrations and volumes are missing")
+  expect_warning(
+    expect_equal(
+      pk.calc.ertlst(conc = c(NA, NA), volume = c(NA, NA), time = c(0, 1), duration.conc = c(1, 1)),
+      structure(NA_real_, exclude = "All concentrations and volumes are missing")
+    ),
+    class = "pknca_warning_all_concentration_missing"
   )
   # A collection with a volume and no concentration has an unknown amount, so
   # the rate is unknown
@@ -243,9 +255,12 @@ test_that("pk.calc.ertlst", {
 
 test_that("pk.calc.ermax", {
   # All NA
-  expect_equal(
-    pk.calc.ermax(conc = c(NA, NA), volume = c(1, 1), time = c(0, 1), duration.conc = c(1, 1)),
-    structure(NA_real_, exclude = "All concentrations are missing; At least one concentration associated with a collection volume was missing")
+  expect_warning(
+    expect_equal(
+      pk.calc.ermax(conc = c(NA, NA), volume = c(1, 1), time = c(0, 1), duration.conc = c(1, 1)),
+      structure(NA_real_, exclude = "All concentrations are missing; At least one concentration associated with a collection volume was missing")
+    ),
+    class = "pknca_warning_all_concentration_missing"
   )
   # Concentrations present but all volumes NA → all er values are NA
   expect_equal(
@@ -298,13 +313,19 @@ test_that("generate_missing_messages", {
 
 test_that("zero-length input gives NA rather than zero (issue 601)", {
   # pk.calc.ae() also attaches the reason for the exclusion
-  expect_equal(
-    pk.calc.ae(conc = numeric(0), volume = numeric(0)),
-    structure(NA_real_, exclude = "All concentrations and volumes are missing")
+  expect_warning(
+    expect_equal(
+      pk.calc.ae(conc = numeric(0), volume = numeric(0)),
+      structure(NA_real_, exclude = "All concentrations and volumes are missing")
+    ),
+    class = "pknca_warning_no_concentration"
   )
-  expect_equal(
-    pk.calc.ae(conc = NULL, volume = NULL),
-    structure(NA_real_, exclude = "All concentrations and volumes are missing")
+  expect_warning(
+    expect_equal(
+      pk.calc.ae(conc = NULL, volume = NULL),
+      structure(NA_real_, exclude = "All concentrations and volumes are missing")
+    ),
+    class = "pknca_warning_no_concentration"
   )
   expect_equal(pk.calc.clr(ae = numeric(0), auc = 10), NA_real_)
   expect_equal(pk.calc.fe(ae = numeric(0), dose = 100), NA_real_)
@@ -380,13 +401,26 @@ test_that("pk.calc.erlst", {
 })
 
 test_that("pk.calc.erlst uses the collection midpoint to order, matching ertlst", {
-  # Collections given out of order; the last by midpoint is the one at time 8
+  # Sorted start times whose midpoints (6 and 5) are in reverse order
+  expect_equal(
+    pk.calc.erlst(c(12, 10), c(100, 100), c(0, 4), c(12, 2)),
+    100
+  )
+  expect_equal(
+    pk.calc.ertlst(c(12, 10), c(100, 100), c(0, 4), c(12, 2)),
+    6
+  )
+  # Collections given out of order work when check = FALSE; check = TRUE errors
   conc <- c(1, 3, 2)
   volume <- c(100, 100, 100)
   time <- c(0, 8, 4)
   duration.conc <- c(4, 4, 4)
-  expect_equal(pk.calc.erlst(conc, volume, time, duration.conc), 75)
-  expect_equal(pk.calc.ertlst(conc, volume, time, duration.conc), 10)
+  expect_error(
+    pk.calc.erlst(conc, volume, time, duration.conc),
+    class = "pknca_error_time_invalid"
+  )
+  expect_equal(pk.calc.erlst(conc, volume, time, duration.conc, check = FALSE), 75)
+  expect_equal(pk.calc.ertlst(conc, volume, time, duration.conc, check = FALSE), 10)
 })
 
 test_that("pk.calc.erlst ignores trailing zero excretion rates", {
@@ -412,14 +446,17 @@ test_that("all-BLQ urine gives 0 for erlst and ermax, and NA with reason for ert
 })
 
 test_that("pk.calc.erlst gives NA when everything is missing", {
-  expect_equal(
-    pk.calc.erlst(c(NA, NA), c(1, 1), c(0, 4), c(4, 4)),
-    structure(NA_real_, exclude = "All concentrations are missing; At least one concentration associated with a collection volume was missing")
+  expect_warning(
+    expect_equal(
+      pk.calc.erlst(c(NA, NA), c(1, 1), c(0, 4), c(4, 4)),
+      structure(NA_real_, exclude = "All concentrations are missing; At least one concentration associated with a collection volume was missing")
+    ),
+    class = "pknca_warning_all_concentration_missing"
   )
   # Zero-length input is reported the same way as by the sibling parameters
   expect_equal(
-    pk.calc.erlst(numeric(), numeric(), numeric(), numeric()),
-    pk.calc.ermax(numeric(), numeric(), numeric(), numeric())
+    pk.calc.erlst(numeric(), numeric(), numeric(), numeric(), check = FALSE),
+    pk.calc.ermax(numeric(), numeric(), numeric(), numeric(), check = FALSE)
   )
 })
 
@@ -842,8 +879,15 @@ test_that("excretion rates handle all-BLQ urine with partial missingness, one va
     duration.conc = numeric(0)
   )
   for (fn in rate_funs) {
+    expect_warning(
+      expect_warning(
+        res_empty <- do.call(fn, args_empty),
+        class = "pknca_warning_no_concentration"
+      ),
+      class = "pknca_warning_no_time"
+    )
     expect_equal(
-      do.call(fn, args_empty),
+      res_empty,
       structure(NA_real_, exclude = "All concentrations and volumes are missing"),
       info = paste(fn, "zero rows")
     )
@@ -852,8 +896,15 @@ test_that("excretion rates handle all-BLQ urine with partial missingness, one va
     pk.calc.ermax(c(1, 2), c(1, 2), c(0, 1), numeric(0)),
     structure(NA_real_, exclude = "All collection durations are missing")
   )
+  expect_warning(
+    expect_error(
+      pk.calc.ertmax(c(1, 2), c(1, 2), numeric(0), c(1, 1)),
+      class = "pknca_error_conc_time_length"
+    ),
+    class = "pknca_warning_no_time"
+  )
   expect_equal(
-    pk.calc.ertmax(c(1, 2), c(1, 2), numeric(0), c(1, 1)),
+    pk.calc.ertmax(c(1, 2), c(1, 2), numeric(0), c(1, 1), check = FALSE),
     structure(NA_real_, exclude = "No time data in the interval")
   )
 })
@@ -926,4 +977,90 @@ test_that("pk.nca reports consistent excretion rate exclusions for all-BLQ, zero
   res_navol_s2 <- res_navol[res_navol$id == 2, , drop = FALSE]
   expect_equal(res_navol_s2$PPORRES, rep(NA_real_, 4L))
   expect_equal(res_navol_s2$exclude, rep("All volumes are missing", 4L))
+})
+
+test_that("pk.calc.ae and excretion-rate functions validate check and check conc/time when TRUE", {
+  bad_checks <- list("not_a_flag", NA, c(TRUE, FALSE), 1, NULL)
+  for (bad in bad_checks) {
+    expect_error(
+      pk.calc.ae(c(1, 2), c(10, 20), check = bad),
+      class = "pknca_error_check_invalid"
+    )
+    for (fn in c("pk.calc.ertlst", "pk.calc.ermax", "pk.calc.ertmax", "pk.calc.erlst")) {
+      expect_error(
+        do.call(fn, list(c(1, 2), c(10, 20), c(0, 4), c(4, 4), check = bad)),
+        class = "pknca_error_check_invalid",
+        info = fn
+      )
+    }
+  }
+
+  # Negative concentrations warn when check = TRUE and stay silent when FALSE
+  expect_warning(
+    expect_equal(pk.calc.ae(c(-5, 10), c(100, 50), check = TRUE), 0),
+    class = "pknca_warning_negative_concentration"
+  )
+  expect_no_warning(
+    expect_equal(pk.calc.ae(c(-5, 10), c(100, 50), check = FALSE), 0)
+  )
+  expect_error(
+    pk.calc.ae("bad", c(100, 50), check = TRUE),
+    class = "pknca_error_conc_invalid"
+  )
+
+  for (fn in c("pk.calc.ertlst", "pk.calc.ermax", "pk.calc.ertmax", "pk.calc.erlst")) {
+    expect_warning(
+      do.call(fn, list(c(-5, 10), c(100, 50), c(0, 4), c(2, 2), check = TRUE)),
+      class = "pknca_warning_negative_concentration",
+      info = fn
+    )
+    expect_no_warning(
+      do.call(fn, list(c(-5, 10), c(100, 50), c(0, 4), c(2, 2), check = FALSE))
+    )
+    # Unsorted time errors when check = TRUE, allowed when check = FALSE
+    expect_error(
+      do.call(fn, list(c(5, 10), c(100, 50), c(4, 0), c(2, 2), check = TRUE)),
+      class = "pknca_error_time_invalid",
+      info = fn
+    )
+    expect_no_warning(
+      do.call(fn, list(c(5, 10), c(100, 50), c(4, 0), c(2, 2), check = FALSE))
+    )
+    # Duplicate time errors when check = TRUE
+    expect_error(
+      do.call(fn, list(c(5, 10), c(100, 50), c(0, 0), c(2, 2), check = TRUE)),
+      class = "pknca_error_time_invalid",
+      info = fn
+    )
+    # Mismatched conc/time lengths errors when check = TRUE
+    expect_error(
+      do.call(fn, list(c(5, 10), c(100, 50), 0, c(2, 2), check = TRUE)),
+      class = "pknca_error_conc_time_length",
+      info = fn
+    )
+  }
+
+  # Valid excretion data in pk.nca() emits no warnings and matches direct calls
+  d_valid <- data.frame(
+    id = 1,
+    time = c(0, 4, 8),
+    conc = c(10, 20, 5),
+    vol = c(100, 50, 200),
+    dur = c(4, 4, 4)
+  )
+  iv_all <- data.frame(
+    start = 0, end = 12,
+    ae = TRUE, ertlst = TRUE, ermax = TRUE, ertmax = TRUE, erlst = TRUE
+  )
+  expect_no_warning(
+    res_valid <- as.data.frame(pk.nca(PKNCAdata(
+      PKNCAconc(d_valid, conc ~ time | id, volume = "vol", duration = "dur"),
+      intervals = iv_all
+    )))
+  )
+  vals <- stats::setNames(res_valid$PPORRES, res_valid$PPTESTCD)
+  expect_equal(
+    vals[c("ae", "ertlst", "ermax", "ertmax", "erlst")],
+    c(ae = 3000, ertlst = 10, ermax = 250, ertmax = 2, erlst = 250)
+  )
 })

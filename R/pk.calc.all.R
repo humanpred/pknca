@@ -326,6 +326,15 @@ pk_nca_run_splitdata <- function(splitdata, data, data_calc, verbose,
       FUN = pknca_group_warning_prefix,
       FUN.VALUE = ""
     )
+  assert_splitdata_conc_na(
+    splitdata = splitdata,
+    data_sparse_conc = data_sparse_conc,
+    sparse = sparse,
+    options = data$options,
+    impute = data$impute %||% NA_character_,
+    group_warning_prefix = unname(group_warning_prefix),
+    post_bolus_times = post_bolus_times
+  )
   if (verbose) {
     rlang::inform("Starting PK NCA calculations.", class = "pknca_message_pk_start")
   }
@@ -376,6 +385,179 @@ pk_nca_run_splitdata <- function(splitdata, data, data_calc, verbose,
     skip_empty_auto_failures = skip_empty_auto_failures
   )
   results
+}
+
+# Check upfront whether a numeric `conc.na` option would hit missing
+# concentrations in any group/interval that runs Tobit half-life or a sparse
+# AUC/AUMC estimator, so multi-group or mixed-method analyses fail immediately
+# with the group and interval named.
+assert_splitdata_conc_na <- function(splitdata, data_sparse_conc, sparse,
+                                     options, impute, group_warning_prefix,
+                                     post_bolus_times,
+                                     call = rlang::caller_env()) {
+  conc.na <- options$conc.na
+  if (!is.numeric(conc.na)) {
+    return(invisible(NULL))
+  }
+  is_tobit <- identical(options$hl_method, "tobit")
+  if (!is_tobit && !sparse) {
+    return(invisible(NULL))
+  }
+  sparse_params <- if (sparse) fun_sparse_params() else character(0)
+  for (idx in seq_len(nrow(splitdata))) {
+    conc_g <- splitdata$data_conc[[idx]]
+    sparse_g <- data_sparse_conc[[idx]]
+    intervals_g <- splitdata$data_intervals[[idx]]
+    if (is.null(conc_g) || nrow(conc_g) == 0L ||
+        is.null(intervals_g) || nrow(intervals_g) == 0L) {
+      next
+    }
+    has_dense_na <- is_tobit && anyNA(conc_g$conc)
+    has_sparse_na <-
+      sparse && !is.null(sparse_g) && nrow(sparse_g) > 0L &&
+      anyNA(sparse_g$conc)
+    if (!has_dense_na && !has_sparse_na) {
+      next
+    }
+    conc_g <- conc_g[order(conc_g$time), , drop = FALSE]
+    if (has_sparse_na) {
+      sparse_g <- sparse_g[order(sparse_g$time), , drop = FALSE]
+    }
+    pb_times <- post_bolus_times[[idx]]
+    for (i in seq_len(nrow(intervals_g))) {
+      cur_iv <- intervals_g[i, , drop = FALSE]
+      req <- setdiff(
+        interval_requested_params(cur_iv, expand = TRUE),
+        interval_deferred_params(cur_iv)
+      )
+      needs_tobit <- has_dense_na && ("half.life" %in% req)
+      needs_sparse <- has_sparse_na && any(req %in% sparse_params)
+      if (!needs_tobit && !needs_sparse) {
+        next
+      }
+      include_end <- !time_in_times(cur_iv$end[1], pb_times)
+      impute_method <- get_impute_method(intervals = cur_iv, impute = impute)
+      impute_funs <- PKNCA_impute_fun_list(impute_method)[[1]]
+      has_imputation <- !all(is.na(impute_funs))
+      err_prefix <- paste0(
+        group_warning_prefix[[idx]],
+        "Error with interval ",
+        name_value_text(cur_iv[, c("start", "end")]),
+        ": "
+      )
+      if (needs_tobit) {
+        conc_iv <- filter_interval(
+          conc_g,
+          start = cur_iv$start[1],
+          end = cur_iv$end[1],
+          include_end = include_end
+        )
+        if (nrow(conc_iv) > 0L && anyNA(conc_iv$conc)) {
+          hl_conc <- conc_iv$conc
+          inc_hl <- conc_iv[["include_half.life"]]
+          exc_hl <- conc_iv[["exclude_half.life"]]
+          if (has_imputation) {
+            obs <- impute_obs_values(
+              time = conc_iv$time,
+              volume = conc_iv[["volume"]],
+              duration.conc = conc_iv[["duration"]],
+              include_half.life = inc_hl,
+              exclude_half.life = exc_hl,
+              lloq = conc_iv[["lloq"]]
+            )
+            imp <- suppressWarnings(
+              impute_conc_time(
+                impute_funs = impute_funs,
+                conc = conc_iv$conc,
+                time = conc_iv$time,
+                start = cur_iv$start[1],
+                end = cur_iv$end[1],
+                conc.group = conc_g$conc,
+                time.group = conc_g$time,
+                options = options,
+                drop_missing_start = FALSE,
+                obs_values = obs$values,
+                obs_fill = obs$fill
+              )
+            )
+            hl_conc <- imp$conc
+            if ("include_half.life" %in% names(imp)) {
+              inc_hl <- imp$include_half.life
+            }
+            if ("exclude_half.life" %in% names(imp)) {
+              exc_hl <- imp$exclude_half.life
+            }
+          }
+          uses_inc <- !is.null(inc_hl) && !all(is.na(inc_hl))
+          uses_exc <- !is.null(exc_hl) && !all(is.na(exc_hl))
+          if (!(uses_inc && uses_exc)) {
+            sel <- hl_manual_selection(inc_hl, exc_hl, n = length(hl_conc))
+            assert_conc_na_drop(
+              conc = hl_conc[sel$keep],
+              conc.na = conc.na,
+              context = "Tobit half-life (hl_method = 'tobit')",
+              hint = paste0(
+                "Set conc.na = 'drop', use hl_method = 'log-linear', or ",
+                "replace missing concentrations before calculation."
+              ),
+              class = c(
+                "pknca_error_tobit_conc_na_numeric",
+                "pknca_error_conc_na_numeric",
+                "pknca_error_interval_calculation"
+              ),
+              prefix = err_prefix,
+              call = call
+            )
+          }
+        }
+      }
+      if (needs_sparse) {
+        sp_iv <- filter_interval(
+          sparse_g,
+          start = cur_iv$start[1],
+          end = cur_iv$end[1],
+          include_end = include_end,
+          by = sparse_g$subject
+        )
+        if (nrow(sp_iv) > 0L && anyNA(sp_iv$conc)) {
+          sp_conc <- sp_iv$conc
+          if (has_imputation) {
+            imp_sp <- suppressWarnings(
+              impute_conc_time(
+                impute_funs = impute_funs,
+                conc = sp_iv$conc,
+                time = sp_iv$time,
+                start = cur_iv$start[1],
+                end = cur_iv$end[1],
+                conc.group = sparse_g$conc,
+                time.group = sparse_g$time,
+                options = options,
+                drop_missing_start = FALSE
+              )
+            )
+            sp_conc <- imp_sp$conc
+          }
+          assert_conc_na_drop(
+            conc = sp_conc,
+            conc.na = conc.na,
+            context = "Sparse AUC and AUMC calculation",
+            hint = paste0(
+              "Set conc.na = 'drop' or replace missing concentrations ",
+              "before calculation."
+            ),
+            class = c(
+              "pknca_error_sparse_conc_na_numeric",
+              "pknca_error_conc_na_numeric",
+              "pknca_error_interval_calculation"
+            ),
+            prefix = err_prefix,
+            call = call
+          )
+        }
+      }
+    }
+  }
+  invisible(NULL)
 }
 
 # Post-bolus sample times for each group row of `splitdata`, decided once on

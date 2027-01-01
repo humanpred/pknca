@@ -29,7 +29,7 @@
 #'   `conc.origin` is typically used to set predose values to zero (default),
 #'   set a predose concentration for endogenous compounds, or set predose
 #'   concentrations to `NA` if otherwise unknown.
-#' @inheritParams clean.conc.blq
+#' @inheritParams pk.calc.auxc
 #' @param route.dose What is the route of administration ("intravascular" or
 #'   "extravascular").  See the details for how this parameter is used.
 #' @param duration.dose What is the duration of administration? See the details
