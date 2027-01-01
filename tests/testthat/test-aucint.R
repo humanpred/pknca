@@ -2483,3 +2483,47 @@ test_that("aucint interpolates between samples taken only at dose times", {
   expect_equal(res$PPORRES[res$end == 4], (5 - c4) * 4 / log(5 / c4), tolerance = 1e-10)
   expect_equal(res$PPORRES[res$end == 8], 8 / log(5 / 4), tolerance = 1e-10)
 })
+
+test_that("aucint uses linear integration across negative concentrations and matches pieces to whole", {
+  conc <- c(0, 10, -2, 4, 2)
+  time <- c(0, 1, 2, 4, 8)
+  # Step (1, 10) -> (2, -2) is linear (area 4), with midpoint (1.5, 4).
+  # Partial pieces [1, 1.5] (area 3.5) and [1.5, 2] (area 0.5) stay linear and
+  # sum to [1, 2].
+  for (method in c("lin up/log down", "lin-log")) {
+    expect_warning(
+      part1 <- pk.calc.aucint.last(
+        conc = conc, time = time, start = 1, end = 1.5, method = method
+      ),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_warning(
+      part2 <- pk.calc.aucint.last(
+        conc = conc, time = time, start = 1.5, end = 2, method = method
+      ),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_warning(
+      whole <- pk.calc.aucint.last(
+        conc = conc, time = time, start = 1, end = 2, method = method
+      ),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_equal(as.numeric(part1), 3.5, info = method)
+    expect_equal(as.numeric(part2), 0.5, info = method)
+    expect_equal(as.numeric(whole), 4, info = method)
+  }
+
+  # Extrapolated segment from a negative clast uses linear integration (never log)
+  c_end <- -2 * exp(-0.1 * 2)
+  expect_warning(
+    extrap_neg <- pk.calc.aucint.inf.obs(
+      conc = c(0, 10, -2), time = c(0, 1, 2),
+      start = 0, end = 4, lambda.z = 0.1, clast.obs = -2,
+      method = "lin up/log down"
+    ),
+    class = "pknca_warning_negative_concentration"
+  )
+  # (0,0)->(1,10) = 5, (1,10)->(2,-2) = 4, (2,-2)->(4, c_end) = 2 * (-2 + c_end) / 2
+  expect_equal(as.numeric(extrap_neg), 5 + 4 + (-2 + c_end), tolerance = 1e-10)
+})

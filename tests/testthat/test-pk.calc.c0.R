@@ -60,6 +60,60 @@ test_that("pk.calc.c0.method.logslope", {
                info="works when time.dose isn't an observed time")
 })
 
+test_that("pk.calc.c0.method.logslope requires c2 > 0 and handles degenerate inputs", {
+  # Negative c2 with c1 > c2 returns NA with only the negative-conc warning
+  # (no NaN and no base 'NaNs produced' warning)
+  expect_warning(
+    res_neg <- pk.calc.c0.method.logslope(c(0, 10, -2), 0:2),
+    class = "pknca_warning_negative_concentration"
+  )
+  expect_identical(res_neg, NA)
+  expect_no_warning(
+    expect_identical(
+      pk.calc.c0.method.logslope(c(0, 10, -2), 0:2, check = FALSE),
+      NA
+    )
+  )
+  # Both c1 and c2 negative, or c1 = 0 and c2 < 0
+  expect_no_warning(
+    expect_identical(
+      pk.calc.c0.method.logslope(c(0, -1, -2), 0:2, check = FALSE),
+      NA
+    )
+  )
+  expect_no_warning(
+    expect_identical(
+      pk.calc.c0.method.logslope(c(0, 0, -2), 0:2, check = FALSE),
+      NA
+    )
+  )
+  # Through pk.calc.c0() with default methods, logslope returns NA cleanly and
+  # falls through to c1 without a base 'NaNs produced' warning
+  expect_warning(
+    res_c0 <- pk.calc.c0(c(0, 10, -2), 0:2),
+    class = "pknca_warning_negative_concentration"
+  )
+  expect_equal(res_c0, 10)
+  # Zero c2 returns NA, and an ordinary positive decreasing pair is unchanged
+  expect_identical(pk.calc.c0.method.logslope(c(0, 10, 0), 0:2), NA)
+  expect_equal(pk.calc.c0.method.logslope(c(0, 10, 5), 0:2), 20)
+  # Degenerate inputs: empty, all NA, and single point
+  expect_warning(
+    expect_warning(
+      res_empty <- pk.calc.c0.method.logslope(numeric(0), numeric(0)),
+      class = "pknca_warning_no_concentration"
+    ),
+    class = "pknca_warning_no_time"
+  )
+  expect_identical(res_empty, NA)
+  expect_warning(
+    res_na <- pk.calc.c0.method.logslope(c(NA_real_, NA_real_), 0:1),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_identical(res_na, NA)
+  expect_identical(pk.calc.c0.method.logslope(10, 1), NA)
+})
+
 test_that("pk.calc.c0.method.c0", {
   expect_equal(pk.calc.c0.method.c0(c(0, 2, 1, 0.5), 0:3), NA)
   expect_equal(pk.calc.c0.method.c0(c(2, NA, 0.5), 3:5, time.dose=3), 2,

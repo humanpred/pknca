@@ -75,9 +75,8 @@ pk.calc.time_above <- function(conc, time,
   conc_low <- pmin(conc1, conc2)
   mask_both <- conc_low >= conc_above
   mask_cross <- conc_high >= conc_above & conc_low < conc_above
-  # Log crossing requires both endpoints positive; non-positive endpoints use
-  # linear interpolation.
-  idx_log <- mask_cross & seg_method == "log" & conc_low > 0
+  # choose_interval_method() assigns "log" only when both endpoints are > 0.
+  idx_log <- mask_cross & seg_method == "log"
   idx_linear <- mask_cross & !idx_log
   time_log <-
     if (any(idx_log)) {

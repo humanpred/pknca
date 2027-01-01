@@ -1407,19 +1407,351 @@ test_that("pk.calc.aucabove keeps measured values below the threshold (issue 696
 test_that("pk.calc.aucabove works with negative values (issue 696)", {
   aucabove <- function(...) as.numeric(pk.calc.aucabove(...))
   for (method in c("linear", "lin up/log down")) {
+    expect_warning(
+      val_cross <- aucabove(
+        conc = c(-5, 5, -5), time = 0:2, conc_above = 0, method = method
+      ),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_equal(val_cross, 2.5, info = method)
+    expect_warning(
+      val_neg <- aucabove(
+        conc = c(-1, -3), time = 0:1, conc_above = -2, method = method
+      ),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_equal(val_neg, 0.25, info = method)
+    expect_no_warning(
+      val_zero <- aucabove(
+        conc = c(0, 0, 0), time = 0:2, conc_above = -5, method = method
+      )
+    )
+    expect_equal(val_zero, 10, info = method)
+  }
+})
+
+test_that("pk.calc.aucabove step method follows the measured concentrations", {
+  # Partial intervals cutting a 10 -> -2 declining step stay linear under both
+  # log methods (linear value at t = 1.5 is 4; at t = 1.6 is 2.8; at t = 1.8 is
+  # 0.4; crosses 0 at t = 11/6)
+  conc_neg <- c(0, 10, -2)
+  time_neg <- c(0, 1, 2)
+  for (method in c("lin up/log down", "lin-log")) {
+    expect_warning(
+      res_1_15 <- pk.calc.aucabove(
+        conc = conc_neg, time = time_neg, interval = c(1, 1.5),
+        conc_above = 0, method = method
+      ),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_equal(as.numeric(res_1_15), 3.5, info = method)
+    expect_equal(attr(res_1_15, "method"), paste0("AUC: ", method), info = method)
+
+    expect_warning(
+      res_15_2 <- pk.calc.aucabove(
+        conc = conc_neg, time = time_neg, interval = c(1.5, 2),
+        conc_above = 0, method = method
+      ),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_equal(as.numeric(res_15_2), 2 / 3, tolerance = 1e-12, info = method)
+
+    expect_warning(
+      res_1_2 <- pk.calc.aucabove(
+        conc = conc_neg, time = time_neg, interval = c(1, 2),
+        conc_above = 0, method = method
+      ),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_equal(as.numeric(res_1_2), 25 / 6, tolerance = 1e-12, info = method)
     expect_equal(
-      aucabove(conc = c(-5, 5, -5), time = 0:2, conc_above = 0, method = method), 2.5,
+      as.numeric(res_1_15) + as.numeric(res_15_2),
+      as.numeric(res_1_2),
+      tolerance = 1e-12,
       info = method
     )
-    expect_equal(
-      aucabove(conc = c(-1, -3), time = 0:1, conc_above = -2, method = method), 0.25,
-      info = method
+
+    expect_warning(
+      res_0_15 <- pk.calc.aucabove(
+        conc = conc_neg, time = time_neg, interval = c(0, 1.5),
+        conc_above = 0, method = method
+      ),
+      class = "pknca_warning_negative_concentration"
     )
+    expect_equal(as.numeric(res_0_15), 8.5, info = method)
+
+    expect_warning(
+      res_thr2 <- pk.calc.aucabove(
+        conc = conc_neg, time = time_neg, interval = c(1, 1.5),
+        conc_above = 2, method = method
+      ),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_equal(as.numeric(res_thr2), 2.5, info = method)
+
+    # Interior sub-interval where both linearly interpolated endpoints (2.8 and
+    # 0.4) are positive still inherits linear from the parent 10 -> -2 step
+    expect_warning(
+      res_mid <- pk.calc.aucabove(
+        conc = conc_neg, time = time_neg, interval = c(1.6, 1.8),
+        conc_above = 0, method = method
+      ),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_equal(as.numeric(res_mid), 0.32, tolerance = 1e-12, info = method)
+
+    # Negative threshold on the same partial interval
+    expect_warning(
+      res_neg_thr <- pk.calc.aucabove(
+        conc = conc_neg, time = time_neg, interval = c(1, 1.5),
+        conc_above = -5, method = method
+      ),
+      class = "pknca_warning_negative_concentration"
+    )
+    expect_equal(as.numeric(res_neg_thr), 6, info = method)
+  }
+
+  # Zero endpoint with a negative threshold stays linear on partial intervals,
+  # and zero-to-zero segments above a negative threshold are integrated linearly
+  expect_equal(
+    as.numeric(pk.calc.aucabove(
+      conc = c(0, 10, 0), time = c(0, 1, 2), interval = c(1, 1.5),
+      conc_above = -5, method = "lin up/log down"
+    )),
+    6.25
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucabove(
+      conc = c(10, 0, 0), time = c(0, 1, 2),
+      conc_above = -5, method = "lin up/log down"
+    )),
+    15
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucabove(
+      conc = c(0, 0, 10), time = c(0, 1, 2),
+      conc_above = -5, method = "lin up/log down"
+    )),
+    15
+  )
+
+  # All-positive declining step keeps log interpolation and log integration
+  c_mid <- sqrt(40)
+  expected_pos_1_15 <- (10 - c_mid - 2 * log(10 / c_mid)) / log(10 / 4)
+  expected_pos_15_2 <- (c_mid - 4 - 2 * log(c_mid / 4)) / log(10 / 4)
+  expected_pos_1_2 <- (6 - 2 * log(10 / 4)) / log(10 / 4)
+  res_pos_1_15 <- pk.calc.aucabove(
+    conc = c(0, 10, 4), time = c(0, 1, 2), interval = c(1, 1.5),
+    conc_above = 2, method = "lin up/log down"
+  )
+  res_pos_15_2 <- pk.calc.aucabove(
+    conc = c(0, 10, 4), time = c(0, 1, 2), interval = c(1.5, 2),
+    conc_above = 2, method = "lin up/log down"
+  )
+  res_pos_1_2 <- pk.calc.aucabove(
+    conc = c(0, 10, 4), time = c(0, 1, 2), interval = c(1, 2),
+    conc_above = 2, method = "lin up/log down"
+  )
+  expect_equal(as.numeric(res_pos_1_15), expected_pos_1_15, tolerance = 1e-12)
+  expect_equal(as.numeric(res_pos_15_2), expected_pos_15_2, tolerance = 1e-12)
+  expect_equal(as.numeric(res_pos_1_2), expected_pos_1_2, tolerance = 1e-12)
+
+  # Degenerate inputs: empty, all-NA, single point, all-zero partial interval
+  expect_warning(
+    expect_warning(
+      res_empty <- pk.calc.aucabove(
+        conc = numeric(0), time = numeric(0), conc_above = 2
+      ),
+      class = "pknca_warning_no_concentration"
+    ),
+    class = "pknca_warning_no_time"
+  )
+  expect_equal(
+    res_empty,
+    structure(NA_real_, exclude = "No data for AUC calculation")
+  )
+  expect_warning(
+    res_na <- pk.calc.aucabove(
+      conc = c(NA_real_, NA_real_), time = 0:1, conc_above = -5
+    ),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_equal(
+    res_na,
+    structure(NA_real_, exclude = "No data for AUC calculation")
+  )
+  expect_equal(
+    pk.calc.aucabove(conc = 10, time = 0, conc_above = 2),
+    structure(
+      NA_real_,
+      exclude = "AUC cannot be calculated with only one measured concentration"
+    )
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucabove(
+      conc = c(0, 0, 0), time = 0:2, interval = c(0.5, 1.5), conc_above = -5
+    )),
+    5
+  )
+})
+
+test_that("pk.calc.aucabove with negative threshold interpolates on measured concentrations", {
+  # Positive declining step 5 -> 1 over [1, 2] with conc_above = -1.
+  # Log interpolation on measured concentrations gives C(1.5) = sqrt(5).
+  conc_pos <- c(0, 5, 1)
+  time_pos <- c(0, 1, 2)
+  c_mid <- sqrt(5)
+  exp_log_1_15 <- (5 - c_mid) / log(5) + 0.5
+  exp_log_15_2 <- (c_mid - 1) / log(5) + 0.5
+  exp_log_1_2 <- 4 / log(5) + 1
+  exp_log_0_15 <- 3.5 + exp_log_1_15
+  for (method in c("lin up/log down", "lin-log")) {
+    expect_no_warning(
+      r_1_15 <- pk.calc.aucabove(
+        conc = conc_pos, time = time_pos, interval = c(1, 1.5),
+        conc_above = -1, method = method
+      )
+    )
+    expect_no_warning(
+      r_15_2 <- pk.calc.aucabove(
+        conc = conc_pos, time = time_pos, interval = c(1.5, 2),
+        conc_above = -1, method = method
+      )
+    )
+    expect_no_warning(
+      r_1_2 <- pk.calc.aucabove(
+        conc = conc_pos, time = time_pos, interval = c(1, 2),
+        conc_above = -1, method = method
+      )
+    )
+    expect_no_warning(
+      r_0_15 <- pk.calc.aucabove(
+        conc = conc_pos, time = time_pos, interval = c(0, 1.5),
+        conc_above = -1, method = method
+      )
+    )
+    expect_equal(as.numeric(r_1_15), exp_log_1_15, tolerance = 1e-12, info = method)
+    expect_equal(as.numeric(r_15_2), exp_log_15_2, tolerance = 1e-12, info = method)
+    expect_equal(as.numeric(r_1_2), exp_log_1_2, tolerance = 1e-12, info = method)
+    expect_equal(as.numeric(r_0_15), exp_log_0_15, tolerance = 1e-12, info = method)
+  }
+  expect_equal(
+    as.numeric(pk.calc.aucabove(
+      conc = conc_pos, time = time_pos, interval = c(1, 1.5),
+      conc_above = -1, method = "linear"
+    )),
+    2.5
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucabove(
+      conc = conc_pos, time = time_pos, interval = c(1.5, 2),
+      conc_above = -1, method = "linear"
+    )),
+    1.5
+  )
+  expect_equal(
+    as.numeric(pk.calc.aucabove(
+      conc = conc_pos, time = time_pos, interval = c(1, 2),
+      conc_above = -1, method = "linear"
+    )),
+    4
+  )
+
+  # Step to zero 5 -> 0 over [1, 2] with conc_above = -1 stays linear for every
+  # method, including interior sub-intervals with positive interpolated ends
+  # (C(1.2) = 4, C(1.5) = 2.5, C(1.8) = 1).
+  conc_zero <- c(0, 5, 0)
+  time_zero <- c(0, 1, 2)
+  for (method in c("linear", "lin up/log down", "lin-log")) {
+    expect_no_warning(
+      rz_1_15 <- pk.calc.aucabove(
+        conc = conc_zero, time = time_zero, interval = c(1, 1.5),
+        conc_above = -1, method = method
+      )
+    )
+    expect_no_warning(
+      rz_15_2 <- pk.calc.aucabove(
+        conc = conc_zero, time = time_zero, interval = c(1.5, 2),
+        conc_above = -1, method = method
+      )
+    )
+    expect_no_warning(
+      rz_1_2 <- pk.calc.aucabove(
+        conc = conc_zero, time = time_zero, interval = c(1, 2),
+        conc_above = -1, method = method
+      )
+    )
+    expect_no_warning(
+      rz_mid <- pk.calc.aucabove(
+        conc = conc_zero, time = time_zero, interval = c(1.2, 1.8),
+        conc_above = -1, method = method
+      )
+    )
+    expect_equal(as.numeric(rz_1_15), 2.375, info = method)
+    expect_equal(as.numeric(rz_15_2), 1.125, info = method)
+    expect_equal(as.numeric(rz_1_2), 3.5, info = method)
+    expect_equal(as.numeric(rz_mid), 2.1, tolerance = 1e-12, info = method)
+  }
+
+  # Interval end past the last sample (interval = c(0, 3)) with conc_above = -1:
+  # AUCall extrapolates the concentration to 0 at t = 3.
+  # 5 -> 1 at t = 0, 1 then 1 -> 0 over [1, 3] (linear triangle area above -1 = 3).
+  expect_equal(
+    as.numeric(pk.calc.aucabove(
+      conc = c(5, 1), time = c(0, 1), interval = c(0, 3),
+      conc_above = -1, method = "linear"
+    )),
+    7
+  )
+  for (method in c("lin up/log down", "lin-log")) {
     expect_equal(
-      aucabove(conc = c(0, 0, 0), time = 0:2, conc_above = -5, method = method), 10,
+      as.numeric(pk.calc.aucabove(
+        conc = c(5, 1), time = c(0, 1), interval = c(0, 3),
+        conc_above = -1, method = method
+      )),
+      4 / log(5) + 4,
+      tolerance = 1e-12,
       info = method
     )
   }
+  # 5 -> 0 at t = 0, 1 then 0 -> 0 over [1, 3] (area above -1 = 3.5 + 2 = 5.5).
+  for (method in c("linear", "lin up/log down", "lin-log")) {
+    expect_equal(
+      as.numeric(pk.calc.aucabove(
+        conc = c(5, 0), time = c(0, 1), interval = c(0, 3),
+        conc_above = -1, method = method
+      )),
+      5.5,
+      info = method
+    )
+  }
+  # 5 -> 1 -> 0 at t = 0, 1, 2 then 0 -> 0 over [2, 3] (area above -1 = 1).
+  expect_equal(
+    as.numeric(pk.calc.aucabove(
+      conc = c(5, 1, 0), time = c(0, 1, 2), interval = c(0, 3),
+      conc_above = -1, method = "linear"
+    )),
+    6.5
+  )
+  for (method in c("lin up/log down", "lin-log")) {
+    expect_equal(
+      as.numeric(pk.calc.aucabove(
+        conc = c(5, 1, 0), time = c(0, 1, 2), interval = c(0, 3),
+        conc_above = -1, method = method
+      )),
+      4 / log(5) + 3.5,
+      tolerance = 1e-12,
+      info = method
+    )
+  }
+
+  # check = FALSE suppresses the negative-concentration input warning
+  expect_no_warning(
+    res_nocheck <- pk.calc.aucabove(
+      conc = c(-1, -3), time = c(0, 1), conc_above = -2, check = FALSE
+    )
+  )
+  expect_equal(as.numeric(res_nocheck), 0.25)
 })
 
 test_that("pk.calc.aucabove is zero when nothing is above the threshold", {

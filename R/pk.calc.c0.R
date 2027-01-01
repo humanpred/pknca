@@ -115,7 +115,8 @@ c0_methods <- c("c0_above_c1", "c0", "logslope", "c1", "cmin", "set0")
 
 #' @describeIn pk.calc.c0 Semilog regress the first and second points
 #' after time.dose.  This method will return `NA` if the second
-#' `conc` after `time.dose` is 0 or greater than the first.
+#' `conc` after `time.dose` is less than or equal to 0 or greater than or
+#' equal to the first.
 pk.calc.c0.method.logslope <- function(conc, time, time.dose=0,
                                        check=TRUE) {
   if (check) {
@@ -134,7 +135,7 @@ pk.calc.c0.method.logslope <- function(conc, time, time.dose=0,
   t1 <- time[mask.1]
   t2 <- time[mask.2]
   if (c2 < c1 &&
-      c2 != 0) {
+      c2 > 0) {
     exp(log(c1) - (log(c2)-log(c1))/(t2-t1)*(t1 - time.dose))
   } else {
     NA

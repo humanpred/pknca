@@ -2907,7 +2907,10 @@ add.interval.col("ceoi",
 #' `conc_above` are interpolated using the AUC calculation method.
 #'
 #' Logarithmic interpolation is only used between two positive concentrations
-#' that are not equal. Otherwise, linear interpolation is used.
+#' that are not equal. Otherwise, linear interpolation is used. Negative
+#' concentrations signal a `pknca_warning_negative_concentration` warning
+#' during input checking (as in [pk.calc.auc()]), unless `check = FALSE` is
+#' passed in `...`.
 #' @inheritParams pk.calc.time_above
 #' @param conc_above The concentration threshold to calculate AUC above.
 #'   Must be finite (`Inf`/`-Inf` are not allowed); if `NA`, no AUC is
@@ -2916,25 +2919,22 @@ add.interval.col("ceoi",
 #'   `conc.blq`
 #' @returns The AUC of the concentration above the limit
 #' @export
-pk.calc.aucabove <- function(conc, time, conc_above = NA_real_, ..., options=list()) {
+pk.calc.aucabove <- function(conc, time, conc_above = NA_real_, ...,
+                             options = list()) {
   checkmate::assert_number(conc_above, na.ok = TRUE, finite = TRUE)
   if (is.na(conc_above)) {
     ret <- structure(NA_real_, exclude = "Missing concentration to be above")
   } else {
-    lowest <- min(conc, conc_above, na.rm = TRUE)
-    shift <- if (lowest < 0) 1 - lowest else 0
     ret <-
-      pk.calc.auxc(
-        conc=conc + shift, time=time, ..., options=options,
-        auc.type="AUCall",
-        lambda.z=NA,
-        fun_linear=function(conc.1, conc.2, time.1, time.2) {
-          aucaboveintegrate_linear(conc.1 - shift, conc.2 - shift, time.1, time.2, conc_above)
-        },
-        fun_log=function(conc.1, conc.2, time.1, time.2) {
-          aucaboveintegrate_log(conc.1 - shift, conc.2 - shift, time.1, time.2, conc_above)
-        },
-        fun_inf=aucintegrate_inf
+      auxc_calculate(
+        conc = conc, time = time, ..., options = options,
+        auc.type = "AUCall",
+        lambda.z = NA,
+        fun_linear = aucaboveintegrate_linear,
+        fun_log = aucaboveintegrate_log,
+        fun_inf = aucintegrate_inf,
+        fun_args = list(conc_above = conc_above),
+        integrate_zero = conc_above < 0
       )
     if (ret %in% 0) {
       ret <- structure(0, exclude = "DO NOT EXCLUDE")

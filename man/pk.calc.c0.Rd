@@ -87,7 +87,8 @@ returns 0 in that case.
 \itemize{
 \item \code{pk.calc.c0.method.logslope()}: Semilog regress the first and second points
 after time.dose.  This method will return \code{NA} if the second
-\code{conc} after \code{time.dose} is 0 or greater than the first.
+\code{conc} after \code{time.dose} is less than or equal to 0 or greater than or
+equal to the first.
 
 \item \code{pk.calc.c0.method.c0()}: Use \code{C0} = \code{conc[time \%in\% time.dose]} if it is
 nonzero.

@@ -13,7 +13,8 @@ auc_integrate(
   interval_method,
   fun_linear,
   fun_log,
-  fun_inf
+  fun_inf,
+  fun_args = list()
 )
 }
 \arguments{
@@ -40,6 +41,9 @@ functions)}
 
 \item{fun_inf}{The function to use for extrapolation from the final
 measurement to infinite time (not required for AUC or AUMC functions).}
+
+\item{fun_args}{Named list of extra arguments passed to \code{fun_linear} and
+\code{fun_log}}
 }
 \description{
 Support function for AUC integration

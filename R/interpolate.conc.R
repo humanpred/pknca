@@ -10,6 +10,10 @@
 #'
 #' An `NA` value for the `lambda.z` parameter will prevent extrapolation.
 #'
+#' For `"lin up/log down"` and `"lin-log"`, logarithmic interpolation is used
+#' only when both endpoints of a segment are strictly positive and distinct;
+#' otherwise linear interpolation is used.
+#'
 #' @inheritParams assert_conc_time
 #' @inheritParams assert_lambdaz
 #' @inheritParams PKNCA.choose.option

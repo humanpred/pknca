@@ -31,5 +31,8 @@ while the curve is above \code{conc_above}. The times when the curve crosses
 }
 \details{
 Logarithmic interpolation is only used between two positive concentrations
-that are not equal. Otherwise, linear interpolation is used.
+that are not equal. Otherwise, linear interpolation is used. Negative
+concentrations signal a \code{pknca_warning_negative_concentration} warning
+during input checking (as in \code{\link[=pk.calc.auc]{pk.calc.auc()}}), unless \code{check = FALSE} is
+passed in \code{...}.
 }

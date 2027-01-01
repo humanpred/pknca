@@ -138,6 +138,10 @@ Of note, these functions will not extrapolate prior to the first point.
 \details{
 An \code{NA} value for the \code{lambda.z} parameter will prevent extrapolation.
 
+For \code{"lin up/log down"} and \code{"lin-log"}, logarithmic interpolation is used
+only when both endpoints of a segment are strictly positive and distinct;
+otherwise linear interpolation is used.
+
 \describe{
 \item{auc.type}{
 \describe{
