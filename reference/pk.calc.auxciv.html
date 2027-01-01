@@ -235,17 +235,21 @@ measured data using <code>fun_auxc</code> and <code>auc.type</code>.</p></dd>
 requires a measured concentration at time 0; without one, <code>auc</code> does not
 describe the observed part of <code>auciv</code> (it either cannot be calculated or,
 for the <code>aucint</code> family, already extrapolates back to time 0 with
-<code>conc.origin</code>), so <code>NA</code> is returned.</p>
+<code>conc.origin</code>), so <code>NA</code> is returned.  In <code><a href="pk.nca.html">pk.nca()</a></code>, an imputed point at
+the interval start is not taken as measured:  <code>aucivpbext.*</code> checks the
+unimputed concentrations and returns <code>NA</code> without a measured concentration
+at the interval start.  When both <code>auc</code> and <code>auciv</code> are 0 (as on an
+all-zero profile), <code>0</code> is returned because nothing was back-extrapolated.</p>
 <p>When <code>auciv</code> is less than <code>auc</code> by more than <code>sqrt(.Machine$double.eps)</code>
 times the larger of the two, the concentration at the dose time (measured,
-or imputed for the interval) is above the C0 that <code>auciv</code> used, and the
-result is <code>NA</code> with that reason and a <code>pknca_warning_auciv_pbext_negative</code>
-warning; within the tolerance, the result is 0.  In <code><a href="pk.nca.html">pk.nca()</a></code> a
-concentration at the dose time is above C0 only when it was imputed (such
-as a predose concentration that <code>"start_predose"</code> carried to the dose time
-above the back-extrapolated C0):  a measured one is C0 when it is above
-the next concentration (see <code><a href="pk.calc.c0.html">pk.calc.c0()</a></code>), and is at or below C0
-otherwise.</p>
+or replaced by an imputation for the interval) is above the C0 that
+<code>auciv</code> used, and the result is <code>NA</code> with that reason and a
+<code>pknca_warning_auciv_pbext_negative</code> warning; within the tolerance, the
+result is 0.  With the default <code><a href="pk.calc.c0.html">pk.calc.c0()</a></code> methods in <code><a href="pk.nca.html">pk.nca()</a></code>, a
+measured concentration at the dose time is C0 when it is above the next
+concentration and is at or below C0 otherwise, so <code>auciv &lt; auc</code> occurs
+only in direct calls or if a custom imputation alters a measured
+concentration at the dose time to lie above C0.</p>
     </div>
     <div class="section level2">
     <h2 id="functions">Functions<a class="anchor" aria-label="anchor" href="#functions"></a></h2>

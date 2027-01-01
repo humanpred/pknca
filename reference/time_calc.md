@@ -21,7 +21,8 @@ time_calc(time_event, time_obs, units = NULL)
 - units:
 
   Time unit for `POSIXt` and `difftime` inputs: one of `"secs"`,
-  `"mins"`, `"hours"`, `"days"`, or `"weeks"` (`"auto"` is not allowed).
+  `"mins"`, `"hours"`, `"days"`, `"weeks"`, or their abbreviations
+  `"sec"`, `"min"`, `"hr"`, `"day"`, `"week"` (`"auto"` is not allowed).
   Defaults to `NULL` (for numeric inputs).
 
 ## Value
