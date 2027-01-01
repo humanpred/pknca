@@ -16,7 +16,7 @@ Does not return; always raises a defunct error.
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#defunct}{\figure{lifecycle-defunct.svg}{options: alt='[Defunct]'}}}{\strong{[Defunct]}}
 }
 \details{
-\code{checkProvenance()} is defunct as of version 0.13.0.  Provenance records the
+\code{checkProvenance()} is defunct as of version 1.0.0.  Provenance records the
 session that created an object and is no longer hashed, so there is nothing
 to check.
 }

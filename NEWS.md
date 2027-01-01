@@ -641,8 +641,11 @@ the dosing including dose amount and route.
   AUC (`cl.last`, `mrt.last`, `vz.last`, the dose-normalized variants, ...) now
   picks the sparse estimate up by name.  Because the sparse methods are
   linear-trapezoidal only, `auclast` on sparse data no longer follows the
-  `auc.method` option; `pk.nca()` says so when the option asks for anything
-  else.  Requesting one of the new `_se`/`_df` parameters for dense data is an
+  `auc.method` option (`pk.nca()` says so when the option asks for anything
+  else), and `pk.calc.sparse_auc()` (whose `method` now defaults to `"linear"`,
+  as in `pk.calc.sparse_aumc()`) stops with `pknca_error_sparse_auc_method`
+  for any `method` other than `"linear"` instead of silently ignoring it.
+  Requesting one of the new `_se`/`_df` parameters for dense data is an
   error rather than an empty result.
 
 * The eleven interval-specification names that requested sparse calculations
@@ -2116,7 +2119,8 @@ analysis that relied on the generated intervals:
   they are never chosen automatically but remain available by name.
 
 * `add.interval.col()` accepts `pknca_ref()` in `formalsmap` to declare an
-  argument that comes from the reference interval rather than the current one.
+  argument that comes from the reference interval rather than the current one
+  (tested with `is_pknca_ref()`).
 
 * `add.interval.col()` rejects parameter names ending in `_ref` or `_ref_vary`
   and the name `interval_id`, which are reserved for the interval-linkage
@@ -2172,9 +2176,11 @@ analysis that relied on the generated intervals:
   apply to every intravenous route); `add.interval.col()` gains a `tier`
   argument and a `selection` argument for the few cases that cannot be derived.
   A parameter's concept is declared on its calculation function with
-  `pknca_concept()`, so a parameter added by another package can carry one too.
-  An unclassified parameter is simply never chosen automatically, and
-  `pknca_check_parameter_classification()` reports those.
+  `pknca_concept()` (and `pknca_concept<-`), so a parameter added by another
+  package can carry one too; `pknca_tiers()` and `pknca_sample_types()` list
+  the valid tiers and sample types.  An unclassified parameter is simply never
+  chosen automatically, and `pknca_check_parameter_classification()` reports
+  those.
 
 * `pknca_dosing()` gains `"first_dose"`, the interval from the first dose of a
   repeated-dose regimen to the second, such as Day 1 of a study with daily
@@ -2283,10 +2289,11 @@ analysis that relied on the generated intervals:
   concentration observed exactly at the end of the interval from that interval
   (e.g. a predose sample from the next dose measured at the interval boundary)
 
-* `assert_conc_time()`, `PKNCA_impute_fun_list()`, and the new
+* `assert_conc_time()`, `assert_PKNCAconc()`, `assert_PKNCAdose()`,
+  `assert_PKNCAresults()`, `PKNCA_impute_fun_list()`, and the new
   `assert_impute_method()` (which checks an imputation specification the way
   `PKNCAdata()` and `pk.nca()` resolve it) are exported so that applications
-  can check data before building PKNCA objects.  The duplicate-row error
+  can check data and PKNCA objects.  The duplicate-row error
   (`pknca_error_duplicate_rows`) now carries the duplicated row numbers in its
   `rows` field.  (@billdenney)
 
@@ -2299,8 +2306,9 @@ analysis that relied on the generated intervals:
   estimate has a CDISC code of its own.  No built-in parameter uses it:
   `auclast` reports the same code for dense and sparse analyses.
 
-* `pk.calc.sparse_aumc()` calculates the AUMC for sparse data, as
-  `pk.calc.sparse_auc()` does the AUC.
+* `pk.calc.sparse_aumc()` calculates the AUMC for sparse data (with variance
+  from the newly exported `var_sparse_aumc()`), as `pk.calc.sparse_auc()`
+  does the AUC.
 
 * `summary()` of sparse results shows `auclast` and `aumclast` (and the
   deprecated `sparse_auclast` and `sparse_aumclast`) as the estimate with its
@@ -2464,7 +2472,8 @@ analysis that relied on the generated intervals:
   parameters (`ERINT` and `ERLST`) that PKNCA calculated internally but did
   not report.
 
-* New `tmin` parameter.
+* New `tmin` parameter (`pk.calc.tmin()`), with a new `first.tmin` option
+  (default `TRUE`) to choose the first or last time when `cmin` ties.
 
 * `pk.calc.half.life()` now supports Tobit regression for half-life estimation
   via `hl_method = "tobit"` (`hl_method` defaults to `NULL`, using `options` or
@@ -4011,13 +4020,21 @@ analysis that relied on the generated intervals:
   input.  An invalid value was previously ignored when the calculation
   required neither interpolation nor extrapolation (#247).
 
+* `superposition()` now uses a caller-supplied `tlast` instead of overwriting
+  it with `pk.calc.tlast()`.  The measured profile counts up to the given
+  `tlast` and later samples are not used; after `tlast`, concentrations are
+  extrapolated from `clast.pred` with `lambda.z` (or as zero for
+  `auc.type = "AUClast"` and `"AUCall"`, preserving the `"AUCall"` triangle to
+  a trailing BLQ when `tlast` equals the profile's observed Tlast), including
+  for the exact steady state (`n.tau = Inf`).  A `tlast` before `min(time)` or
+  after `max(time)` now raises `pknca_error_superposition_tlast_invalid`.
+
 * `superposition()` no longer loops forever when steady-state is
-  requested (the default `n.tau=Inf`) and concentrations are extrapolated as
-  zero after `tlast` (for example, `auc.type="AUClast"` when `tlast < tau`).
-  Steady-state is now assessed on the concentrations that can become nonzero,
-  a warning is given when zero concentrations remain in the steady-state
-  profile, and an informative error (instead of an infinite loop) is raised if
-  steady-state cannot be reached within 10000 dosing intervals (#580).
+  requested (the default `n.tau = Inf`) and concentrations are extrapolated as
+  zero after `tlast` (for example, `auc.type = "AUClast"` when `tlast < tau`).
+  Once every time in a dosing interval is past the extrapolation tail,
+  accumulation stops and a `pknca_warning_superposition_zero_conc` warning is
+  given when zero concentrations remain in the steady-state profile (#580).
   Warnings, messages, and printed output from `superposition()` on a
   `PKNCAconc` object are now raised by the parent process.  Each subject runs
   through `parallel::mclapply()`, which forks on every platform except
@@ -4454,11 +4471,11 @@ analysis that relied on the generated intervals:
 * `pknca_exclude_rules()` and the exclusion rule builders look up parameter
   renames once per rule (repeat calls about 9 times faster).
 
-* PKNCA still requires only R 4.1, and continuous integration now tests R 4.1.
-  `%||%`, which base R provides only from R 4.4, is imported from rlang.  The
-  bioequivalence functions use the suggested packages `lme4`, `lmerTest`, and
-  `emmeans`, so they need the R version that `lme4` and `Matrix` need (R 4.4
-  for the current `Matrix`).  (@billdenney)
+* PKNCA now requires `R (>= 4.1)` and `dplyr (>= 1.1.0)`, and continuous
+  integration tests R 4.1.  `%||%`, which base R provides only from R 4.4, is
+  imported from rlang.  The bioequivalence functions use the suggested
+  packages `lme4`, `lmerTest`, and `emmeans`, so they need the R version that
+  `lme4` and `Matrix` need (R 4.4 for the current `Matrix`).  (@billdenney)
 
 * The documentation of the exclusion rules and the imputation methods is
   generated from their registrations, so each description is written once.
@@ -4501,7 +4518,8 @@ analysis that relied on the generated intervals:
 * The caption from `summary()` on a `PKNCAresults` object describes the
   not-calculated abbreviation (`"NC"`, by default) when the summary shows it,
   so the table says what the abbreviation means.  Summaries with nothing
-  not-calculated keep the caption they had (#320).
+  not-calculated keep the caption they had (#320).  `summary()` also gains
+  `caption_prefix` to prepend text to the generated caption.
 
 ## Minor changes (unlikely to affect PKNCA use)
 

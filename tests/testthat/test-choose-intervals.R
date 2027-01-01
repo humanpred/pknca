@@ -751,8 +751,8 @@ test_that("dose_route_for_intervals maps the recorded route to the parameter rou
   expect_equal(dose_route_for_intervals("Intravascular", 0), "iv_bolus")
   expect_warning(
     mixed <- dose_route_for_intervals(c("intravascular", "extravascular"), c(0, 0)),
-    regexp="More than one dosing route",
-    class="pknca_warning_multiple_dose_routes"
+    regexp = "More than one dosing route in a group \\(intravascular, extravascular\\); each interval uses the route of its governing dose \\(using intravascular when routes tie or no dose governs\\)",
+    class = "pknca_warning_multiple_dose_routes"
   )
   expect_equal(mixed, "iv_bolus")
   # Continuous infusion when dose time + duration >= last sample time
@@ -1167,6 +1167,7 @@ test_that("auto-generated intervals use each governing dose's recorded route in 
       PKNCAconc(d_conc, conc ~ time | id),
       PKNCAdose(d_dose, dose ~ time | id, route = "route", duration = "duration")
     ),
+    regexp = "each interval uses the route of its governing dose",
     class = "pknca_warning_multiple_dose_routes"
   )
   ivls <- o_data$intervals
@@ -1935,7 +1936,7 @@ test_that("warnings from choosing a group's intervals name the group", {
       PKNCAconc(d_conc_routes, conc~time|subject),
       PKNCAdose(d_dose_routes, dose~time|subject, route = "route")
     ),
-    regexp = "^subject=1: More than one dosing route in a group \\(intravascular, extravascular\\)",
+    regexp = "^subject=1: More than one dosing route in a group \\(intravascular, extravascular\\); each interval uses the route of its governing dose",
     class = "pknca_warning_multiple_dose_routes"
   )
 })
