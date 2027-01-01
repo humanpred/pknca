@@ -749,7 +749,7 @@ assert_unknown_dot_names <- function(dot_names, fun = NULL,
                                      valid_args = character(), hint = "",
                                      unnamed_hint = "",
                                      call = rlang::caller_env()) {
-  if (length(dot_names) == 0L) return(invisible(NULL))
+  dot_names <- as.character(dot_names)
   is_unnamed <- is.na(dot_names) | !nzchar(dot_names)
   dot_names[is_unnamed] <- ""
   where <- if (is.null(fun)) "" else sprintf(" to %s()", fun)

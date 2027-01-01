@@ -4995,3 +4995,21 @@ test_that("pk.tss, pk.tss.monoexponential, and pk.tss.stepwise.linear reject unk
     class = "pknca_error_unknown_argument"
   )
 })
+
+# Top-level helper for testing tss_assert_dots() on arguments added in the call
+test_tss_assert_dots_wrapper <- function(...) {
+  tss_assert_dots(.fun = "pk.tss", ..., foo = 1)
+}
+
+test_that("tss_assert_dots() inspects its own dots directly and via wrappers", {
+  expect_identical(expect_invisible(tss_assert_dots("pk.tss")), NULL)
+  expect_identical(expect_invisible(tss_assert_dots("pk.tss", conc = 1)), NULL)
+  expect_error(
+    tss_assert_dots("pk.tss", foo = 1),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    test_tss_assert_dots_wrapper(conc = 1),
+    class = "pknca_error_unknown_argument"
+  )
+})
