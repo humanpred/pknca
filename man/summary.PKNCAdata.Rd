@@ -12,6 +12,9 @@ concentration, dosing, and interval information.}
 
 \item{...}{arguments passed on to \code{\link[=print.PKNCAdata]{print.PKNCAdata()}}}
 }
+\value{
+\code{object}, invisibly.
+}
 \description{
 Summarize a PKNCAdata object showing important details about the
 concentration, dosing, and interval information.

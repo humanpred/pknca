@@ -39,7 +39,7 @@ addProvenance <- function(object, replace = FALSE) {
 #'
 #' @param x The object to be printed
 #' @param ... Ignored
-#' @returns invisible text of the printed information
+#' @returns `x`, invisibly.
 #' @export
 print.provenance <- function(x, ...) {
   ret <- sprintf(
@@ -48,5 +48,5 @@ print.provenance <- function(x, ...) {
     x$sessionInfo$R.version[["version.string"]]
   )
   cat(ret, "\n", sep = "")
-  invisible(ret)
+  invisible(x)
 }
