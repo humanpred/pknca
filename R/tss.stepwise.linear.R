@@ -84,25 +84,48 @@ pk.tss.stepwise.linear <- function(...,
   ret <- NA_real_
   # Start times whose model could not be fit, with the reason
   fit_failures <- character()
+  insufficient_df <- character()
   while (is.na(ret) &
          (length(remaining.time) >= min.points)) {
+    current_start <- min(remaining.time, na.rm = TRUE)
     if (verbose) {
-      rlang::inform(sprintf("Trying %s", min(remaining.time, na.rm = TRUE)), class = "pknca_message_tss_trying_time")
+      rlang::inform(
+        sprintf("Trying %s", current_start),
+        class = "pknca_message_tss_trying_time"
+      )
     }
+    current.modeldata <-
+      modeldata[modeldata$time >= current_start, , drop = FALSE]
     current.interval <-
       tryCatch(
         pk.tss.stepwise.linear_interval(
-          modeldata = modeldata[modeldata$time >= min(remaining.time),,drop=FALSE],
+          modeldata = current.modeldata,
           formula.to.fit = formula.to.fit,
           level = level
         ),
-        error = function(e) e
+        error = identity
       )
-    if (inherits(current.interval, "error")) {
+    if (
+      inherits(current.interval, "pknca_error_tss_stepwise_insufficient_df")
+    ) {
+      insufficient_df <-
+        c(
+          insufficient_df,
+          sprintf(
+            "from time %g: %s",
+            current_start,
+            conditionMessage(current.interval)
+          )
+        )
+    } else if (inherits(current.interval, "error")) {
       fit_failures <-
         c(
           fit_failures,
-          sprintf("from time %g: %s", min(remaining.time, na.rm = TRUE), conditionMessage(current.interval))
+          sprintf(
+            "from time %g: %s",
+            current_start,
+            conditionMessage(current.interval)
+          )
         )
     } else {
       if (verbose) {
@@ -116,11 +139,11 @@ pk.tss.stepwise.linear <- function(...,
           class = "pknca_message_tss_interval"
         )
       }
-      # If the signs of the upper and lower bounds of the slope of
-      # the confidence interval for time are different, then we have
-      # a non-significant slope.  A non-significant slope indicates steady-state.
-      if (sign(current.interval[1]) != sign(current.interval[3]))
-        ret <- min(remaining.time, na.rm=TRUE)
+      # A confidence interval that includes zero (including [0, 0] on an exact
+      # plateau) indicates a non-significant slope, i.e. steady state.
+      if (tss_interval_includes_zero(current.interval, current.modeldata)) {
+        ret <- current_start
+      }
     }
     remaining.time <- remaining.time[-1]
   }
@@ -140,6 +163,18 @@ pk.tss.stepwise.linear <- function(...,
         paste(fit_failures, collapse = "\n")
       )
     rlang::warn(message, class = "pknca_warning_tss_stepwise_fit_failed")
+  } else if (length(insufficient_df) > 0) {
+    status <- "insufficient_data"
+    message <-
+      sprintf(
+        paste(
+          "Steady state was not found, and the stepwise linear model had",
+          "insufficient residual degrees of freedom for %d start time(s):\n%s"
+        ),
+        length(insufficient_df),
+        paste(insufficient_df, collapse = "\n")
+      )
+    rlang::warn(message, class = "pknca_warning_tss_insufficient_data")
   } else {
     status <- "not_reached"
     message <- "The slope of the troughs is significant from every start time, so steady state was not observed"
@@ -172,13 +207,82 @@ pk.tss.stepwise.linear_interval <- function(modeldata, formula.to.fit, level) {
       )
     nlme::intervals(current.model, level=level, which="fixed")$fixed["time",]
   } else {
-    # Without a subject column, fit a linear model.  For this Gaussian
-    # identity-link model the profile likelihood is exactly quadratic, so the
-    # Wald interval (confint.default()) equals the profile interval that
-    # confint() gives, without needing MASS (which confint() on a glm needed
-    # before R 4.4).
-    current.model <- stats::glm(formula.to.fit, data=modeldata)
-    ci <- as.vector(stats::confint.default(current.model, "time", level=level))
-    c(ci[1], stats::coef(current.model)[["time"]], ci[2])
+    # Without a subject column, fit a linear model and compute the exact t
+    # confidence interval for the time slope using the residual degrees of
+    # freedom.
+    current.model <- stats::lm(formula.to.fit, data = modeldata)
+    if (current.model$df.residual <= 0) {
+      rlang::abort(
+        paste(
+          "Insufficient residual degrees of freedom to compute a confidence",
+          "interval"
+        ),
+        class = "pknca_error_tss_stepwise_insufficient_df"
+      )
+    }
+    slope <- stats::coef(current.model)[["time"]]
+    rss <- sum(stats::residuals(current.model)^2)
+    resvar <- rss / current.model$df.residual
+    # On an exact (or floating-point-exact) linear fit, summary.lm() warns in
+    # the active locale; return [slope, slope] directly without calling
+    # confint().
+    ci <-
+      if (is.finite(resvar) && sqrt(resvar) <= tss_conc_tol(modeldata)) {
+        c(slope, slope)
+      } else {
+        as.vector(stats::confint(current.model, "time", level = level))
+      }
+    if (any(!is.finite(ci))) {
+      rlang::abort(
+        "Could not compute a finite confidence interval for the time slope",
+        class = "pknca_error_tss_stepwise_nonfinite_ci"
+      )
+    }
+    c(ci[1], slope, ci[2])
   }
+}
+
+#' Concentration-scale tolerance for floating-point-exact fits
+#'
+#' @param modeldata The subset of trough data fitted for one start time
+#' @returns Non-negative numeric scalar tolerance on the concentration scale
+#' @keywords Internal
+#' @noRd
+tss_conc_tol <- function(modeldata) {
+  if (length(modeldata$conc) == 0 || all(is.na(modeldata$conc))) {
+    return(0)
+  }
+  conc_scale <- max(abs(modeldata$conc), na.rm = TRUE)
+  if (is.finite(conc_scale)) {
+    100 * .Machine$double.eps * conc_scale
+  } else {
+    0
+  }
+}
+
+#' Test whether a slope confidence interval includes zero
+#'
+#' Checks whether the confidence interval is within floating-point tolerance of
+#' `[0, 0]` (exact plateau) before applying the opposite-signs rule.
+#'
+#' @param interval Numeric vector `c(lower, estimate, upper)` for the time slope
+#' @param modeldata The subset of trough data fitted for this interval
+#' @returns Logical scalar; `TRUE` when the slope is not significantly different
+#'   from zero
+#' @keywords Internal
+#' @noRd
+tss_interval_includes_zero <- function(interval, modeldata) {
+  lower <- interval[1]
+  upper <- interval[3]
+  time_span <- diff(range(modeldata$time, na.rm = TRUE))
+  slope_tol <-
+    if (is.finite(time_span) && time_span > 0) {
+      tss_conc_tol(modeldata) / time_span
+    } else {
+      0
+    }
+  if (abs(lower) <= slope_tol && abs(upper) <= slope_tol) {
+    return(TRUE)
+  }
+  sign(lower) != sign(upper)
 }
