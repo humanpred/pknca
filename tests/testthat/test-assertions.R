@@ -421,3 +421,46 @@ test_that("match_option_choice() matches choices and rejects degenerate inputs",
     expect_s3_class(err, "pknca_error_invalid_option")
   }
 })
+
+test_that("assert_time_calc_units() validates units and allow_null", {
+  expect_null(expect_invisible(assert_time_calc_units(NULL)))
+  expect_null(
+    expect_invisible(assert_time_calc_units(NULL, allow_null = TRUE))
+  )
+  expect_error(
+    assert_time_calc_units(NULL, allow_null = FALSE),
+    class = "pknca_error_time_calc_units"
+  )
+
+  for (u in c("secs", "mins", "hours", "days", "weeks")) {
+    expect_identical(
+      expect_invisible(assert_time_calc_units(u, allow_null = TRUE)),
+      u
+    )
+    expect_identical(
+      expect_invisible(assert_time_calc_units(u, allow_null = FALSE)),
+      u
+    )
+  }
+
+  bad_units <- list(
+    "auto",
+    "hr",
+    "",
+    NA_character_,
+    character(0),
+    c("secs", "mins"),
+    1,
+    factor("hours")
+  )
+  for (u in bad_units) {
+    expect_error(
+      assert_time_calc_units(u, allow_null = TRUE),
+      class = "pknca_error_time_calc_units"
+    )
+    expect_error(
+      assert_time_calc_units(u, allow_null = FALSE),
+      class = "pknca_error_time_calc_units"
+    )
+  }
+})

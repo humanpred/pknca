@@ -15,6 +15,11 @@ the dosing including dose amount and route.
   `pk.nca(as_PKNCAdata(res))` therefore uses the current `PKNCA.options()` for
   anything the analysis did not set.
 
+* `time_calc()` stops with `pknca_error_time_calc_units` for `units` other
+  than `"secs"`, `"mins"`, `"hours"`, `"days"`, or `"weeks"`, including
+  `"auto"` (which mixed seconds and minutes for date-times) and values numeric
+  times used to ignore (such as `"hr"`).
+
 * `PKNCA.options()`, `PKNCAdata(options = )`, and `PKNCA.set.summary()` apply
   stricter option validation, and every option validator now signals a classed
   `pknca_error_invalid_option_<name>` error inheriting from
@@ -2258,6 +2263,10 @@ analysis that relied on the generated intervals:
   inputs such as `conc`, `time`, and `dose`.
 
 ## Bug fixes
+
+* In `time_calc()`, a zero-length `time_obs` gives zero rows, empty or all-`NA`
+  date-time events give `NA` rows without a warning from `min()`, and the help
+  page names the returned columns.
 
 * `pk.business()` now honors its `max.missing` argument (checking it with the
   `max.missing` option check) instead of unconditionally overwriting it with
