@@ -45,8 +45,11 @@ pk.calc.aumcall_sparse(conc, time, subject, ..., options = list())
 
 - ...:
 
-  For functions other than `pk.calc.auxc`, these values are passed to
-  `pk.calc.auxc`
+  Additional arguments. Only `conc.blq` (see
+  [`clean.conc.blq()`](https://humanpred.github.io/pknca/reference/clean.conc.blq.md))
+  is accepted here (wrappers also forward `method`, where only
+  `"linear"` is supported); any other argument raises
+  `pknca_error_sparse_unused_argument`.
 
 - options:
 

@@ -110,8 +110,10 @@ and 'AUCall'.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
-<dd><p>For functions other than <code>pk.calc.auxc</code>, these values are passed
-to <code>pk.calc.auxc</code></p></dd>
+<dd><p>Additional arguments.  Only <code>conc.blq</code> (see <code><a href="clean.conc.blq.html">clean.conc.blq()</a></code>)
+is accepted here (wrappers also forward <code>method</code>, where only <code>"linear"</code>
+is supported); any other argument raises
+<code>pknca_error_sparse_unused_argument</code>.</p></dd>
 
 
 <dt id="arg-options">options<a class="anchor" aria-label="anchor" href="#arg-options"></a></dt>
