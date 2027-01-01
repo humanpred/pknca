@@ -859,3 +859,87 @@ test_that("newly registered interval-AUC parameters are caught automatically", {
     )
   )
 })
+
+test_that("assert_intervals() resolves keep_interval_cols from global PKNCA.options()", {
+  saved_opts <- PKNCA.options()
+  withr::defer(do.call(PKNCA.options, saved_opts))
+  PKNCA.options(default = TRUE)
+
+  d_conc <- data.frame(
+    id = 1,
+    time = c(0, 1, 2, 4, 8, 24),
+    conc = c(0, 10, 8, 4, 2, 1)
+  )
+  d_dose <- data.frame(id = 1, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id)
+  iv_visit <- data.frame(start = 0, end = 24, auclast = TRUE, visit = "Day1")
+  iv_arm <- data.frame(start = 0, end = 24, auclast = TRUE, arm = "A")
+
+  # Without keep_interval_cols, the extra column is rejected
+  expect_error(
+    PKNCAdata(o_conc, o_dose, intervals = iv_visit),
+    class = "pknca_error_invalid_interval_columns"
+  )
+
+  # Setting keep_interval_cols globally allows the column in PKNCAdata(),
+  # assert_intervals(), set_intervals(), and pk.nca()
+  PKNCA.options(keep_interval_cols = "visit")
+  o_data <- PKNCAdata(o_conc, o_dose, intervals = iv_visit)
+  expect_identical(assert_intervals(iv_visit, o_data), iv_visit)
+  expect_s3_class(set_intervals(o_data, iv_visit), "PKNCAdata")
+  res_df <- as.data.frame(pk.nca(o_data))
+  expect_identical(res_df$visit, "Day1")
+
+  # Per-data options override the global setting (with another column or NULL)
+  o_data_arm <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = iv_arm,
+    options = list(keep_interval_cols = "arm")
+  )
+  expect_identical(assert_intervals(iv_arm, o_data_arm), iv_arm)
+  expect_error(
+    assert_intervals(iv_visit, o_data_arm),
+    class = "pknca_error_invalid_interval_columns"
+  )
+  expect_error(
+    PKNCAdata(
+      o_conc, o_dose,
+      intervals = iv_visit,
+      options = list(keep_interval_cols = NULL)
+    ),
+    class = "pknca_error_invalid_interval_columns"
+  )
+})
+
+test_that("assert_intervals() and set_intervals() require start and end columns", {
+  d_conc <- data.frame(id = 1, time = c(0, 1, 2, 4), conc = c(0, 6, 4, 2))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_data <- PKNCAdata(o_conc, intervals = data.frame(start = 0, end = 4, cmax = TRUE))
+
+  expect_error(
+    assert_intervals(data.frame(cmax = TRUE), o_data),
+    class = "pknca_error_interval_missing_cols",
+    regexp = "'start', 'end'"
+  )
+  expect_error(
+    assert_intervals(data.frame(end = 4, cmax = TRUE), o_data),
+    class = "pknca_error_interval_missing_cols",
+    regexp = "'start'"
+  )
+  expect_error(
+    assert_intervals(data.frame(start = 0, cmax = TRUE), o_data),
+    class = "pknca_error_interval_missing_cols",
+    regexp = "'end'"
+  )
+  expect_error(
+    set_intervals(o_data, data.frame(cmax = logical(0))),
+    class = "pknca_error_interval_missing_cols",
+    regexp = "'start', 'end'"
+  )
+  expect_error(
+    set_intervals(o_data, data.frame(start = numeric(0), cmax = logical(0))),
+    class = "pknca_error_interval_missing_cols",
+    regexp = "'end'"
+  )
+})

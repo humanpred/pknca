@@ -1,3 +1,19 @@
+# Confirm that the required `start` and `end` columns exist in an interval
+# specification.
+assert_interval_required_cols <- function(x) {
+  missing_required <- setdiff(c("start", "end"), names(x))
+  if (length(missing_required) > 0) {
+    rlang::abort(
+      sprintf(
+        "Column(s) %s missing from interval specification",
+        paste0("'", missing_required, "'", collapse = ", ")
+      ),
+      class = "pknca_error_interval_missing_cols"
+    )
+  }
+  invisible(x)
+}
+
 #' Check the formatting of a calculation interval specification data frame.
 #'
 #' Calculation interval specifications are data frames defining what
@@ -44,16 +60,7 @@ check.interval.specification <- function(x, impute = NA_character_) {
   if (nrow(x) == 0) {
     rlang::abort("interval specification has no rows", class = "pknca_error_interval_no_rows")
   }
-  # Confirm that the minimal columns (start and end) exist
-  if (length(missing.required.cols <- setdiff(c("start", "end"), names(x))) > 0) {
-    rlang::abort(
-      sprintf(
-        "Column(s) %s missing from interval specification",
-        paste0("'", missing.required.cols, "'", collapse = ", ")
-      ),
-      class = "pknca_error_interval_missing_cols"
-    )
-  }
+  assert_interval_required_cols(x)
   interval_cols <- get.interval.cols()
   # Check the edit of each column
   for (n in names(interval_cols)) {

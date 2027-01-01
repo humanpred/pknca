@@ -1271,3 +1271,37 @@ test_that("update() sets user_options from the new data on every path", {
   PKNCA.options(max.missing = 0.5)
   expect_equal(summary(upd_rev_full), expected_nc)
 })
+
+test_that("update() preserves global keep_interval_cols on incremental update", {
+  saved_opts <- PKNCA.options()
+  withr::defer(do.call(PKNCA.options, saved_opts))
+  PKNCA.options(default = TRUE)
+  PKNCA.options(keep_interval_cols = "visit")
+
+  d_conc <- data.frame(
+    Subject = c(1, 1, 1, 2, 2, 2),
+    time = c(0, 1, 2, 0, 1, 2),
+    conc = c(0, 10, 5, 0, 20, 10)
+  )
+  iv <- data.frame(
+    start = c(0, 0),
+    end = c(2, 2),
+    cmax = c(TRUE, TRUE),
+    visit = c("Day1", "Day2")
+  )
+  o_data <- PKNCAdata(PKNCAconc(d_conc, conc ~ time | Subject), intervals = iv)
+  res <- pk.nca(o_data)
+
+  d_conc_edit <- d_conc
+  d_conc_edit$conc[d_conc_edit$Subject == 1 & d_conc_edit$time == 1] <- 30
+  o_data_edit <- PKNCAdata(
+    PKNCAconc(d_conc_edit, conc ~ time | Subject),
+    intervals = iv
+  )
+  expect_no_warning(res_upd <- update(res, data = o_data_edit))
+  df_upd <- as.data.frame(res_upd)
+  df_upd <- df_upd[order(df_upd$Subject, df_upd$visit), , drop = FALSE]
+  expect_equal(df_upd$Subject, c(1, 1, 2, 2))
+  expect_identical(df_upd$visit, c("Day1", "Day2", "Day1", "Day2"))
+  expect_equal(df_upd$PPORRES, c(30, 30, 20, 20))
+})

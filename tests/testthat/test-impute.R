@@ -2053,3 +2053,48 @@ test_that("pknca_interval_table and choose.auc.intervals treat empty-string impu
     "start_predose_conc0"
   )
 })
+
+test_that("interval_keep_cols() resolves keep_interval_cols through PKNCA.choose.option()", {
+  saved_opts <- PKNCA.options()
+  withr::defer(do.call(PKNCA.options, saved_opts))
+  PKNCA.options(default = TRUE)
+
+  d_conc <- data.frame(subject = 1, time = c(0, 1, 2), conc = c(0, 10, 5))
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  iv_plain <- data.frame(start = 0, end = 2, cmax = TRUE)
+  iv_visit <- data.frame(start = 0, end = 2, cmax = TRUE, visit = "Day1")
+  iv_split <- data.frame(
+    start = c(0, 0),
+    end = c(2, 2),
+    cmax = c(TRUE, TRUE),
+    visit = c("Day1", "Day1"),
+    impute = c("start_conc0", NA_character_)
+  )
+
+  # Default global NULL and no imputation split gives NULL
+  expect_null(interval_keep_cols(PKNCAdata(o_conc, intervals = iv_plain)))
+
+  # Global keep_interval_cols is picked up when data$options does not set it
+  PKNCA.options(keep_interval_cols = "visit")
+  o_data_global <- PKNCAdata(o_conc, intervals = iv_visit)
+  expect_identical(interval_keep_cols(o_data_global), "visit")
+
+  # Global keep_interval_cols combines with an imputation split column
+  o_data_split <- PKNCAdata(o_conc, intervals = iv_split)
+  expect_identical(interval_keep_cols(o_data_split), c("visit", "impute"))
+
+  # Per-data keep_interval_cols overrides the global setting (including NULL)
+  iv_arm <- data.frame(start = 0, end = 2, cmax = TRUE, arm = "A")
+  o_data_arm <- PKNCAdata(
+    o_conc,
+    intervals = iv_arm,
+    options = list(keep_interval_cols = "arm")
+  )
+  expect_identical(interval_keep_cols(o_data_arm), "arm")
+  o_data_null <- PKNCAdata(
+    o_conc,
+    intervals = iv_plain,
+    options = list(keep_interval_cols = NULL)
+  )
+  expect_null(interval_keep_cols(o_data_null))
+})

@@ -561,3 +561,40 @@ test_that("exclude() with FUN keeps intervals split by imputation method apart",
   expect_equal(d_excl$impute, c("start_conc0", NA, "start_conc0", NA))
   expect_equal(d_excl$exclude, c(NA, NA, "span.ratio < 2", "span.ratio < 2"))
 })
+
+exclude_keep_col_day2 <- function(x, ...) {
+  if (nrow(x) == 1L && identical(x$visit, "Day2")) {
+    "day2 only"
+  } else {
+    NA_character_
+  }
+}
+
+test_that("exclude() keeps intervals apart by global keep_interval_cols", {
+  saved_opts <- PKNCA.options()
+  withr::defer(do.call(PKNCA.options, saved_opts))
+  PKNCA.options(default = TRUE)
+  PKNCA.options(keep_interval_cols = "visit")
+
+  d_conc <- data.frame(subject = 1, time = c(0, 1, 2), conc = c(0, 10, 5))
+  iv <- data.frame(
+    start = c(0, 0),
+    end = c(2, 2),
+    cmax = c(TRUE, TRUE),
+    visit = c("Day1", "Day2")
+  )
+  o_data <- PKNCAdata(PKNCAconc(d_conc, conc ~ time | subject), intervals = iv)
+  res <- pk.nca(o_data)
+
+  df_excl <- as.data.frame(exclude(res, FUN = exclude_keep_col_day2))
+  expect_identical(df_excl$visit, c("Day1", "Day2"))
+  expect_equal(df_excl$PPORRES, c(10, 10))
+  expect_identical(df_excl$exclude, c(NA_character_, "day2 only"))
+
+  # Unmerged data$options falls back to global PKNCA.options()
+  res_unmerged <- res
+  res_unmerged$data$options <- list()
+  df_unmerged <- as.data.frame(exclude(res_unmerged, FUN = exclude_keep_col_day2))
+  expect_identical(df_unmerged$visit, c("Day1", "Day2"))
+  expect_identical(df_unmerged$exclude, c(NA_character_, "day2 only"))
+})
