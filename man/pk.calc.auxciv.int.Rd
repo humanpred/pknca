@@ -4,7 +4,7 @@
 \alias{pk.calc.auxciv.int}
 \alias{pk.calc.auciv.int}
 \alias{pk.calc.aumciv.int}
-\title{Calculate AUXC (AUC or AUMC) over an interval for IV bolus dosing with C0
+\title{Calculate AUXC (AUC or AUMC) over an interval for IV dosing with C0
 back-extrapolation}
 \usage{
 pk.calc.auxciv.int(
@@ -102,50 +102,52 @@ the calling function names it (\code{auc} or \code{aumc})}
 The AUXC over the interval with C0 back-extrapolated
 }
 \description{
-Calculate AUXC (AUC or AUMC) over an interval for IV bolus dosing with C0
+Calculate AUXC (AUC or AUMC) over an interval for IV dosing with C0
 back-extrapolation
 }
 \details{
-The interval must start at an IV bolus dose.  The AUXC over the
-interval from the AUCint or AUMCint family (\code{auxc}) estimates the
+The interval must start at an IV dose.  For an IV bolus, the AUXC
+over the interval from the AUCint or AUMCint family (\code{auxc}) estimates the
 concentration at the start of the interval from the profile before the
 dose (see \code{\link[=pk.calc.auxcint]{pk.calc.auxcint()}}), which is the trough rather than the
 concentration just after the bolus.  Here, \code{auxc} is adjusted by the
-difference between the interval AUXC of the profile with \eqn{C_0} at
-\code{start} and that of the profile without \eqn{C_0} over \verb{[start, end]}, so
-unchanged segments and tails cancel while every segment's integration
-method (including \eqn{T_{\max}} for \code{"lin-log"}) reflects the profile
-with \eqn{C_0}.  \eqn{C_0} is calculated with the methods of
-\code{\link[=pk.calc.c0]{pk.calc.c0()}} from the concentrations from the dose time to the end of the
-interval or the next dose (with BLQ and missing concentrations
-handled as the AUCint handles them).  As for \code{\link[=pk.calc.c0]{pk.calc.c0()}} and
-\code{aucivlast}, a nonzero concentration measured at the dose time is
-\eqn{C_0} when it is above the first concentration after the dose (the
-AUXCint then already starts from it and is returned unchanged); at or
-below it, it is the trough measured before the dose.  A concentration that
-imputation put at the dose time is not a measurement of \eqn{C_0}:  the
-concentrations measured before imputation (\code{conc.measured}) are used.  A
-post-bolus sample at a later IV bolus dose (strictly above both the
-previous measured sample and that dose's next measured sample in the same
-profile, or strictly above the next when there is no previous sample; BLQ
-counts as 0 and missing values are skipped regardless of \code{conc.blq} and
-\code{conc.na}) belongs only to the later dose and is excluded from this
-interval's \eqn{C_0} and AUXC; a sample at or below a higher previous
-sample (such as from a larger earlier dose) is kept as predose.
+difference between the interval AUXC of the profile with \eqn{C_0} at each
+IV bolus in \verb{[start, end)} and that of the profile without \eqn{C_0} over
+\verb{[start, end]}, so unchanged segments and tails cancel while every
+segment's integration method (including \eqn{T_{\max}} for \code{"lin-log"})
+reflects the profile with \eqn{C_0}.  \eqn{C_0} is calculated with the
+methods of \code{\link[=pk.calc.c0]{pk.calc.c0()}} from the concentrations from each bolus dose
+time to the end of the interval or the next dose (with BLQ and missing
+concentrations handled as the AUCint handles them).  As for \code{\link[=pk.calc.c0]{pk.calc.c0()}}
+and \code{aucivlast}, a nonzero concentration measured at the dose time is
+\eqn{C_0} when it is above the first concentration after the dose (for a
+single bolus at \code{start}, the AUXCint then already starts from it and is
+returned unchanged); at or below it, it is the trough measured before the
+dose.  A concentration that imputation put at the dose time is not a
+measurement of \eqn{C_0}:  the concentrations measured before imputation
+(\code{conc.measured}) are used.  A post-bolus sample at a later IV bolus dose
+(strictly above both the previous measured sample and that dose's next
+measured sample in the same profile, or strictly above the next when there
+is no previous sample; BLQ counts as 0 and missing values are skipped
+regardless of \code{conc.blq} and \code{conc.na}) belongs only to the later dose and
+is excluded from the earlier dose's \eqn{C_0} and AUXC; a sample at or
+below a higher previous sample (such as from a larger earlier dose) is
+kept as predose.
 
-An interval that starts at an IV infusion has nothing to back-extrapolate,
-so the AUXCint is returned unchanged; an interval that does not start at an
-IV dose gives \code{NA}.
+An interval that starts at an IV infusion with no IV boluses in
+\verb{[start, end)} has nothing to back-extrapolate, so the AUXCint is returned
+unchanged; an interval that does not start at an IV dose gives \code{NA}.
+Infusions after an initial bolus add nothing.
 
 Like the AUMCint, the AUMC is weighted by the time since \code{start}.
 }
 \section{Functions}{
 \itemize{
-\item \code{pk.calc.auciv.int()}: Calculate AUC over an interval for IV bolus
-dosing with C0 back-extrapolation
+\item \code{pk.calc.auciv.int()}: Calculate AUC over an interval for IV dosing
+with C0 back-extrapolation
 
-\item \code{pk.calc.aumciv.int()}: Calculate AUMC over an interval for IV bolus
-dosing with C0 back-extrapolation
+\item \code{pk.calc.aumciv.int()}: Calculate AUMC over an interval for IV dosing
+with C0 back-extrapolation
 
 }}
 \seealso{

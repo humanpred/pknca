@@ -163,13 +163,28 @@ Calculates AUC or AUMC for intravenous dosing, with optional back-extrapolation
 to C0.
 }
 \details{
-The AUXC for intravenous (IV) dosing adjusts \code{auxc} by the difference
-between \code{fun_auxc_last} on the profile from \code{time = 0} with \code{c0} at
-\code{time = 0} and on the same profile without \code{c0} (the measured concentration
-at \code{time = 0}, or \code{0} when all samples are after \code{time = 0} and \code{auxc} is
-not \code{NA}).  Segments that \code{c0} does not change cancel, while integration
-methods that depend on \eqn{T_{\max}} (such as \code{"lin-log"}) reflect the
-profile with \code{c0} in place.
+When any dosing or interval argument (\code{start}, \code{end}, \code{time.dose}, \code{route},
+\code{duration.dose}) is supplied (as in \code{\link[=pk.nca]{pk.nca()}}), \code{pk.calc.auxciv()} follows
+the same dosing-aware rule as \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}}:
+\itemize{
+\item After an IV bolus, the profile is back-extrapolated to \eqn{C_0}.
+\item At an IV infusion, nothing is back-extrapolated and the plain AUXC
+is returned; when no sample was taken at the start of the infusion, the
+start concentration is determined by the same rule as
+\code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}}.
+\item With several doses in the interval, the profile is back-extrapolated
+after each IV bolus while infusions in between add nothing.
+\item When the interval does not start at an IV dose, \code{NA} is returned.
+}
+
+When called directly with \code{c0} and without dosing or interval arguments,
+\code{pk.calc.auxciv()} treats the profile as a single IV bolus at time 0 and
+adjusts \code{auxc} by the difference between \code{fun_auxc_last} on the profile from
+\code{time = 0} with \code{c0} at \code{time = 0} and on the same profile without \code{c0} (the
+measured concentration at \code{time = 0}, or \code{0} when all samples are after
+\code{time = 0} and \code{auxc} is not \code{NA}).  Segments that \code{c0} does not change
+cancel, while integration methods that depend on \eqn{T_{\max}} (such as
+\code{"lin-log"}) reflect the profile with \code{c0} in place.
 
 When all samples are after \code{time = 0} and \code{auxc} is \code{NA}, \code{c0} is prepended
 at \code{time = 0} and the AUXC is calculated directly with \code{fun_auxc} using

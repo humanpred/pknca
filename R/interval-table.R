@@ -254,16 +254,20 @@ context_parameters <- function(dosing, route, sample_type, tier, auc_basis) {
   basis_dependent <- sort(unique(unlist(families)))
   chosen <- sort(unique(unlist(families[intersect(auc_basis, names(families))])))
   exempt <- repeated_dose_on_single_dose_aucs(params)
-  if (identical(route, "iv_bolus")) {
-    # On an IV bolus, single-dose AUC parameters use the `auciv*`/`aumciv*`
-    # basis (selecting `deg.fluc.iv` instead of `deg.fluc`).
-    iv_single_roots <- grep(
-      "^au(m)?civ",
-      setdiff(names(families), pknca_interval_auc_roots()),
-      value = TRUE
+  if (!is.null(route)) {
+    # Repeated-dose parameters built on a single-dose AUC follow the route's
+    # single-dose AUC basis (selecting `deg.fluc.iv` for `"iv_bolus"` and
+    # `deg.fluc` otherwise).
+    single_roots <- unique(c(
+      context_auc_basis("single", "obs", "last", route = route),
+      context_auc_basis("single", "pred", "all", route = route)
+    ))
+    on_single_basis <- unique(
+      unlist(families[intersect(single_roots, names(families))])
     )
-    on_iv_single <- unique(unlist(families[iv_single_roots]))
-    exempt <- exempt[!(exempt %in% basis_dependent) | exempt %in% on_iv_single]
+    exempt <- exempt[
+      !(exempt %in% basis_dependent) | exempt %in% on_single_basis
+    ]
   }
   params[!(params %in% basis_dependent) | params %in% chosen | params %in% exempt]
 }

@@ -1069,8 +1069,10 @@ add.interval.col(
   formalsmap = list(cav = "cav.iv.last"),
   pptestcd_cdisc = "DEGFLCIV",
   pptest_cdisc = "Degree of fluctuation (IV)",
-  formula =
-    "$DF_{\\text{iv}} = 100 \\cdot \\frac{C_{\\max} - C_{\\min}}{C_{av,\\text{iv,last}}}$",
+  formula = paste0(
+    "$DF_{\\text{iv}} = 100 \\cdot ",
+    "\\frac{C_{\\max} - C_{\\min}}{C_{av,\\text{iv,last}}}$"
+  ),
   selection = list(dosing = c("multiple", "steady_state"))
 )
 

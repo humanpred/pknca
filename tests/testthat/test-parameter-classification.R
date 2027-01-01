@@ -200,7 +200,7 @@ test_that("the multiple-dose family is the closure of the declared seeds", {
   expect_equal(
     sort(setdiff(tbl$parameter[tbl$dosing == "multiple,steady_state"], names(parameter_renames()))),
     sort(c(
-      "ctrough", "ctrough.dn", "ptr", "deg.fluc", "swing",
+      "ctrough", "ctrough.dn", "ptr", "deg.fluc", "deg.fluc.iv", "swing",
       "aucabove.trough.all",
       # The ratios and metabolite ratios of two of them
       "ratio.ctrough", "ratio.aucabove.trough.all", "mr.ctrough", "mr.aucabove.trough.all"
@@ -483,7 +483,7 @@ test_that("back-extrapolation to c0 is bolus-only", {
   expect_equal(pknca_parameter_table("aucivpext.inf.pred")$route, "iv_bolus")
   expect_equal(pknca_parameter_table("cl.iv.inf.obs")$route, "iv_bolus")
   expect_equal(pknca_parameter_table("vz.iv.inf.obs")$route, "iv_bolus")
-  expect_equal(pknca_parameter_table("mrt.ivint.all")$route, "iv_bolus")
+  expect_equal(pknca_parameter_table("mrt.ivint.all")$route, all_iv)
   # A dose duration without C0 back-extrapolation applies to every IV route
   # (and to a bolus, where the duration is zero)
   expect_equal(pknca_parameter_table("mrt.iv.inf.obs")$route, all_iv)
@@ -601,7 +601,8 @@ test_that("the bolus-only set is what back-extrapolation reaches excluding all-I
     )
   specs <- PKNCA:::set_requires_inputs(names(classification$route))
   needs_duration <- names(specs)[
-    vapply(specs, FUN = function(x) isTRUE(x$requires_dose_dur), FUN.VALUE = TRUE)
+    vapply(specs, FUN = "[[", "requires_dose_dur", FUN.VALUE = logical(1)) %in%
+      TRUE
   ]
   expected_bolus_only <- setdiff(from_back_extrapolation, needs_duration)
   expect_equal(sort(bolus_only), sort(expected_bolus_only))

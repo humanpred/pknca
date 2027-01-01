@@ -15,7 +15,7 @@ test_that("sparse-derived parameters are each registered exactly once", {
   expect_equal(anyDuplicated(names(cols)), 0L)
   # Pin the registry size so that a lost or accumulating registration is
   # caught; update the value when a parameter is added or removed.
-  expect_length(cols, 405)
+  expect_length(cols, 406)
 })
 
 test_that("add.interval.col", {
@@ -748,8 +748,6 @@ snapshot_registry_caches <- function(param) {
   list(
     parameter_classification = PKNCA:::parameter_classification(),
     auc_basis_families = PKNCA:::auc_basis_families(),
-    auc_basis_families_iv_bolus =
-      PKNCA:::auc_basis_families(route = "iv_bolus"),
     interval_consistent_sets = PKNCA:::interval_consistent_sets(),
     interval_auc_params = PKNCA:::interval_auc_params(),
     parameter_deps_index = PKNCA:::parameter_deps_index(),
@@ -1282,7 +1280,7 @@ test_that("re-registering a parameter in place with a new dependency re-sorts th
   }
   # Every parameter in the re-sorted registry appears after all its dependencies
   for (nm in ord_after) {
-    deps <- PKNCA:::spec_all_depends(cols_after[[nm]])
+    deps <- cols_after[[nm]]$depends
     if (length(deps) > 0L) {
       expect_true(all(match(deps, ord_after) < match(nm, ord_after)), info = nm)
     }

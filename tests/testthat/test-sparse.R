@@ -3299,3 +3299,127 @@ test_that("sparse AUC and AUMC estimators stop on numeric conc.na when NAs exist
   res_cmax <- as.data.frame(pk.nca(o_sp_cmax))
   expect_equal(res_cmax$PPORRES, c(10, 10))
 })
+
+sparse_iv_test_conc <- function(t, dur, k = 0.15, t0 = 0) {
+  s <- t - t0
+  ifelse(
+    s <= 0,
+    0,
+    if (dur == 0) {
+      10 * exp(-k * s)
+    } else {
+      ifelse(
+        s <= dur,
+        10 * (1 - exp(-k * s)) / (k * dur),
+        10 * (1 - exp(-k * dur)) / (k * dur) * exp(-k * (s - dur))
+      )
+    }
+  )
+}
+
+sparse_iv_test_run <- function(times, mean_conc, dose_times, dur,
+                               start = 0, end = 24, route = "intravascular") {
+  n_t <- length(times)
+  d_sp <- data.frame(
+    ID = seq_len(n_t * 2L),
+    time = rep(times, each = 2L),
+    conc = rep(mean_conc, each = 2L) * rep(c(0.95, 1.05), n_t)
+  )
+  d_dn <- data.frame(ID = 1L, time = times, conc = mean_conc)
+  dd <- data.frame(time = dose_times, dose = 100, dur = dur)
+  dd_dn <- data.frame(ID = 1L, time = dose_times, dose = 100, dur = dur)
+  iv <- data.frame(
+    start = start, end = end,
+    aucivlast = TRUE, aucivall = TRUE, aucivinf.obs = TRUE,
+    aumcivlast = TRUE, aumcivall = TRUE, aumcivinf.obs = TRUE
+  )
+  o_sp <- suppressWarnings(PKNCAdata(
+    PKNCAconc(d_sp, conc ~ time, subject = "ID", sparse = TRUE),
+    PKNCAdose(dd, dose ~ time, route = route, duration = "dur"),
+    intervals = iv
+  ))
+  o_dn <- suppressWarnings(PKNCAdata(
+    PKNCAconc(d_dn, conc ~ time | ID),
+    PKNCAdose(dd_dn, dose ~ time | ID, route = route, duration = "dur"),
+    intervals = iv,
+    options = list(auc.method = "linear")
+  ))
+  r_sp <- as.data.frame(suppressMessages(suppressWarnings(pk.nca(o_sp))))
+  r_dn <- as.data.frame(suppressMessages(suppressWarnings(pk.nca(o_dn))))
+  list(
+    sp = stats::setNames(r_sp$PPORRES, r_sp$PPTESTCD),
+    sp_exc = stats::setNames(r_sp$exclude, r_sp$PPTESTCD),
+    dn = stats::setNames(r_dn$PPORRES, r_dn$PPTESTCD)
+  )
+}
+
+test_that("sparse IV AUC/AUMC estimators follow the unified bolus, infusion, and multi-dose rule", {
+  t0 <- c(0, 0.5, 1, 2, 4, 8, 12, 24)
+  tn <- t0[-1]
+  t2 <- sort(c(t0, 24 + tn))
+  check_pars <- c(
+    "aucivlast", "aucivall", "aucivinf.obs",
+    "aumcivlast", "aumcivall", "aumcivinf.obs"
+  )
+
+  # Infusion with and without t = 0 sample: matches dense linear AUC/AUMC on
+  # the mean profile, with positive SE
+  r_inf0 <- sparse_iv_test_run(t0, sparse_iv_test_conc(t0, 2), 0, 2)
+  r_inf_no0 <- sparse_iv_test_run(tn, sparse_iv_test_conc(tn, 2), 0, 2)
+  for (p in check_pars) {
+    expect_equal(r_inf0$sp[[p]], r_inf0$dn[[p]], tolerance = 1e-10, info = p)
+    expect_equal(r_inf_no0$sp[[p]], r_inf_no0$dn[[p]], tolerance = 1e-10, info = p)
+    expect_equal(r_inf_no0$sp[[p]], r_inf0$sp[[p]], tolerance = 1e-10, info = p)
+    expect_true(r_inf_no0$sp[[paste0(p, "_se")]] > 0, info = p)
+  }
+
+  # Two boluses with trough at t = 24 and loading bolus + infusion match dense linear
+  r_2b <- sparse_iv_test_run(
+    t2,
+    sparse_iv_test_conc(t2, 0) + sparse_iv_test_conc(t2, 0, t0 = 24),
+    c(0, 24), 0, end = 48
+  )
+  r_li <- sparse_iv_test_run(
+    t2,
+    sparse_iv_test_conc(t2, 0) + sparse_iv_test_conc(t2, 2, t0 = 24),
+    c(0, 24), c(0, 2), end = 48
+  )
+  for (p in check_pars) {
+    expect_equal(r_2b$sp[[p]], r_2b$dn[[p]], tolerance = 1e-10, info = paste("2b", p))
+    expect_equal(r_li$sp[[p]], r_li$dn[[p]], tolerance = 1e-10, info = paste("li", p))
+    expect_true(r_2b$sp[[paste0(p, "_se")]] > 0, info = paste("2b se", p))
+    expect_true(r_li$sp[[paste0(p, "_se")]] > 0, info = paste("li se", p))
+  }
+
+  # Two boluses with a post-bolus sample at t = 24 (strictly above prior and
+  # next samples): back-extrapolation for bolus 1 excludes t = 24 and SE is finite
+  r_2b_pb <- sparse_iv_test_run(
+    c(1, 2, 4, 8, 12, 24, 25, 28, 36),
+    c(11, 8.5, 5.5, 3.1, 1.1, 21, 12.5, 6.25, 2.1),
+    c(0, 24), c(0, 0), end = 48
+  )
+  for (p in c("aucivlast", "aumcivlast")) {
+    expect_equal(r_2b_pb$sp[[p]], r_2b_pb$dn[[p]], tolerance = 1e-10, info = p)
+    expect_true(r_2b_pb$sp[[paste0(p, "_se")]] > 0, info = p)
+  }
+  # Sparse aucivinf.obs adds the single terminal tail after tlast to aucivlast
+  expect_equal(
+    r_2b_pb$sp[["aucivinf.obs"]],
+    r_2b_pb$sp[["aucivlast"]] + 2.1 / r_2b_pb$sp[["lambda.z"]],
+    tolerance = 1e-10
+  )
+  expect_true(r_2b_pb$sp[["aucivinf.obs_se"]] > 0)
+
+  # Non-IV (extravascular) dose gives NA with the standard reason
+  r_ev <- sparse_iv_test_run(
+    t0, sparse_iv_test_conc(t0, 2), 0, 0, route = "extravascular"
+  )
+  for (p in check_pars) {
+    expect_identical(unname(r_ev$sp[[p]]), NA_real_, info = p)
+    expect_identical(
+      unname(r_ev$sp_exc[[p]]),
+      "The interval does not start at an IV bolus dose",
+      info = p
+    )
+  }
+})

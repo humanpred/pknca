@@ -196,7 +196,7 @@ test_that("get.parameter.deps", {
   )
   expect_equal(
     setdiff(get.parameter.deps("cl.inf.obs"), names(parameter_renames())),
-    c("cl.inf.obs", "vss.inf.obs", "vss.iv.inf.obs", "vz.inf.obs"),
+    c("cl.inf.obs", "vss.inf.obs", "vz.inf.obs"),
     info="Parameters with dependencies return them."
   )
 })

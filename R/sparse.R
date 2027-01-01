@@ -447,6 +447,21 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
   times <- sparse_pk_attribute(sparse_pk, "time")
   time_first <- min(times)
   means <- sparse_pk_attribute(sparse_pk, "mean")
+  pb_times <-
+    if (length(inner_boluses) > 0L) {
+      pb_mask <- post_bolus_sample_mask(
+        conc = means,
+        time = times,
+        time.dose = inner_boluses,
+        route = rep("intravascular", length(inner_boluses)),
+        duration.dose = rep(0, length(inner_boluses)),
+        include_first = TRUE,
+        snap = FALSE
+      )
+      times[pb_mask]
+    } else {
+      numeric(0)
+    }
   c0_at_zero <-
     pk.calc.c0.method.c0_above_c1(
       conc = means, time = times,
@@ -463,7 +478,10 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
   c0 <- list(c0 = NA_real_, gradient = numeric(), method = NA_character_)
   if (time_first > 0 && bolus_at_zero) {
     first_c0_end <- if (length(inner_boluses) > 0L) inner_boluses[1L] else Inf
-    c0_mask <- sparse_pk_attribute(sparse_pk, "time") <= first_c0_end
+    first_end_is_pb <- is.finite(first_c0_end) && (first_c0_end %in% pb_times)
+    t_sp <- sparse_pk_attribute(sparse_pk, "time")
+    c0_mask <-
+      if (first_end_is_pb) t_sp < first_c0_end else t_sp <= first_c0_end
     if (!any(c0_mask)) {
       na_ret$estimate <- structure(
         NA_real_,
@@ -557,6 +575,7 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
       values = values,
       c0_start = c0,
       inner_boluses = inner_boluses,
+      pb_times = pb_times,
       moment = moment,
       auc_type_wt = auc_type_wt
     )
@@ -688,18 +707,8 @@ sparse_c0 <- function(sparse_pk, time.dose = 0) {
 # Piecewise linear-trapezoidal estimate and delta-method weights when one or
 # more IV boluses fall inside the interval (at `inner_boluses > 0`).
 sparse_auxc_inner_boluses <- function(sparse_pk, times, means, values,
-                                      c0_start, inner_boluses, moment,
-                                      auc_type_wt) {
-  pb_mask <- post_bolus_sample_mask(
-    conc = means,
-    time = times,
-    time.dose = inner_boluses,
-    route = rep("intravascular", length(inner_boluses)),
-    duration.dose = rep(0, length(inner_boluses)),
-    include_first = TRUE,
-    snap = FALSE
-  )
-  pb_times <- times[pb_mask]
+                                      c0_start, inner_boluses, pb_times,
+                                      moment, auc_type_wt) {
   bounds <- c(0, inner_boluses, Inf)
   n_pieces <- length(bounds) - 1L
   weights <- rep(0, length(sparse_pk))
@@ -707,15 +716,23 @@ sparse_auxc_inner_boluses <- function(sparse_pk, times, means, values,
   for (k in seq_len(n_pieces)) {
     t_lo <- bounds[k]
     t_hi <- bounds[k + 1L]
+    is_last <- k == n_pieces
     hi_is_pb <- is.finite(t_hi) && (t_hi %in% pb_times)
     in_hi <- if (hi_is_pb) times < t_hi else times <= t_hi
+    piece_wt_type <-
+      if (!is_last && identical(auc_type_wt, "AUClast") &&
+          any(means[times > t_hi] > 0, na.rm = TRUE)) {
+        "AUCall"
+      } else {
+        auc_type_wt
+      }
     is_first <- k == 1L
     if (is_first) {
       idx_p <- which(times >= t_lo & in_hi)
       if (length(idx_p) < 2L) next
       sub_pk <- sparse_pk[idx_p]
       class(sub_pk) <- "sparse_pk"
-      sub_pk <- sparse_auc_weight_type(sub_pk, auc.type = auc_type_wt)
+      sub_pk <- sparse_auc_weight_type(sub_pk, auc.type = piece_wt_type)
       w_p <- sparse_pk_attribute(sub_pk, "weight")
       estimate <- estimate + sum(w_p * values[idx_p])
       weights[idx_p] <- weights[idx_p] + w_p
@@ -742,7 +759,7 @@ sparse_auxc_inner_boluses <- function(sparse_pk, times, means, values,
         idx_p <- c(idx_at, idx_after)
         sub_pk <- sparse_pk[idx_p]
         class(sub_pk) <- "sparse_pk"
-        sub_pk <- sparse_auc_weight_type(sub_pk, auc.type = auc_type_wt)
+        sub_pk <- sparse_auc_weight_type(sub_pk, auc.type = piece_wt_type)
         w_p <- sparse_pk_attribute(sub_pk, "weight")
         estimate <- estimate + sum(w_p * values[idx_p])
         weights[idx_p] <- weights[idx_p] + w_p
@@ -760,7 +777,7 @@ sparse_auxc_inner_boluses <- function(sparse_pk, times, means, values,
         ))
         sub_pk <- c(c0_entry, sub_after)
         class(sub_pk) <- "sparse_pk"
-        sub_pk <- sparse_auc_weight_type(sub_pk, auc.type = auc_type_wt)
+        sub_pk <- sparse_auc_weight_type(sub_pk, auc.type = piece_wt_type)
         w_p <- sparse_pk_attribute(sub_pk, "weight")
         val_c0 <- if (moment) t_lo * c0_k$c0 else c0_k$c0
         estimate <- estimate + w_p[1L] * val_c0 +

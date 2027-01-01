@@ -19,12 +19,12 @@
 # AUCinf,pred.  A parameter calculated from no AUC (Cmax, Ctrough, the swing) is
 # consistent with every basis, and so, as pknca_interval_table() treats them,
 # is a repeated-dose parameter built on the single-dose AUCs (such as
-# `deg.fluc`).  The interval clearances and the multiple-dose MRT and Vss are
-# built on interval AUCs, so they are judged; because the multiple-dose MRT and
-# Vss combine an interval AUC with the extrapolation to infinity, they fit both
-# the repeated-dose and single-dose bases on their own Clast basis (obs or
-# pred).  The route and the sample type are
-# not judged:  one interval commonly applies to IV and oral groups of a
+# `deg.fluc` and `deg.fluc.iv`).  The interval clearances and the
+# multiple-dose MRT and Vss are built on interval AUCs, so they are judged;
+# because the multiple-dose MRT and Vss combine an interval AUC with the
+# extrapolation to infinity, they fit both the repeated-dose and single-dose
+# bases on their own Clast basis (obs or pred).  The route and the sample type
+# are not judged:  one interval commonly applies to IV and oral groups of a
 # crossover, or to plasma and urine, and each parameter is only calculated for
 # the profiles it applies to.
 #

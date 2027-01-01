@@ -4,14 +4,12 @@
 #      aumciv*, aucivint.*, aumcivint.*) for every AUC-dependent parameter and
 #      no plain AUC parameter that has a C0 counterpart.
 #   2. Non-bolus routes (iv_infusion, iv_continuous_infusion, extravascular)
-#      never select a parameter that descends from c0 or a bolus-only seed on
-#      that route's dependency graph.
+#      never select a parameter classified as iv_bolus-only or any descendant
+#      of c0.
 #   3. On iv_bolus tables, every c0_only_params() member (c0, ratio.c0, mr.c0)
-#      is always on an impute = NA row and is never imputed at run time.  By
-#      design (design/iv-auc-basis.md), composite c0 + AUC parameters stay on
-#      imputed rows for the table configurations enumerated in
-#      IV_BOLUS_C0_COMPOSITES_ON_IMPUTED_ROW while pk.nca.interval() guards c0
-#      via c0_only_params() (verified by an exact run-time test).
+#      is always on an impute = NA row and is never imputed at run time.
+#      Because auciv*/aumciv* compute C0 internally from unimputed group data,
+#      no c0 descendant sits on an imputed row.
 #   4. pknca_check_parameter_classification() reports zero unclassified
 #      parameters.
 #   5. Analytic 1-compartment truth cases for IV bolus (with and without a
@@ -22,45 +20,6 @@
 # in the registry that appear on iv_bolus tables.  Every entry must have no IV
 # counterpart and must still be selected on at least one iv_bolus table.
 IV_BOLUS_PLAIN_AUC_EXCEPTIONS <- stats::setNames(character(0), character(0))
-
-# By design (design/iv-auc-basis.md), composite c0 + AUC parameters stay on the
-# imputed row so their AUC uses the imputed interval start while
-# pk.nca.interval() evaluates c0 from unimputed data via c0_only_params().
-# Each listed table configuration must place exactly its selected
-# registry-derived c0 + AUC composites on imputed rows; every other
-# configuration must place zero c0 descendants on imputed rows.
-IV_BOLUS_C0_COMPOSITES_ON_IMPUTED_ROW <- c(
-  "single::common::sparse=FALSE" = paste(
-    "single-dose common dense table places single-dose auciv* composites",
-    "on start_predose_conc0"
-  ),
-  "single::common::sparse=TRUE" = paste(
-    "single-dose common sparse table places single-dose auciv* composites",
-    "on start_predose_conc0"
-  ),
-  "single::all::sparse=FALSE" = paste(
-    "single-dose all dense table places single-dose auciv*/aumciv*",
-    "composites on start_predose_conc0"
-  ),
-  "single::all::sparse=TRUE" = paste(
-    "single-dose all sparse table places single-dose auciv*/aumciv*",
-    "composites on start_predose_conc0"
-  ),
-  "multiple::all::sparse=FALSE" = paste(
-    "multiple-dose all dense table places deg.fluc on start_cmin"
-  ),
-  "multiple::all::sparse=TRUE" = paste(
-    "multiple-dose all sparse table places deg.fluc on start_cmin"
-  ),
-  "steady_state::all::sparse=FALSE" = paste(
-    "steady-state all dense table places deg.fluc, mrt.ivmd.inf.*, and",
-    "vss.ivmd.inf.* on start_predose"
-  ),
-  "steady_state::all::sparse=TRUE" = paste(
-    "steady-state all sparse table places deg.fluc, mrt.ivmd.inf.*, and",
-    "vss.ivmd.inf.* on start_predose"
-  )
-)
 
 iv_basis_is_bolus_only_seed <- function(spec) {
   identical(spec$selection$route, "iv_bolus")
@@ -91,7 +50,8 @@ iv_basis_plain_counterpart_exists <- function(param, all_names) {
       param
     ),
     sub("^(mr|ratio)\\.au(m?)c", "\\1.au\\2civ", param),
-    sub("^(mr|ratio)\\.cav\\.", "\\1.cav.iv.", param)
+    sub("^(mr|ratio)\\.cav\\.", "\\1.cav.iv.", param),
+    paste0(param, ".iv")
   ))
   candidates <- setdiff(candidates, param)
   any(candidates %in% all_names)
@@ -147,7 +107,7 @@ iv_basis_extract_results <- function(o_res, filter_requested = TRUE) {
 test_that("iv_bolus interval tables select only C0-back-extrapolated AUC parameters", {
   all_intervals <- get.interval.cols()
   all_names <- setdiff(names(all_intervals), c("start", "end"))
-  families_bolus <- PKNCA:::auc_basis_families(route = "iv_bolus")
+  families_bolus <- PKNCA:::auc_basis_families()
   iv_roots <- grep("^au(m)?civ", names(families_bolus), value = TRUE)
   plain_roots <- setdiff(names(families_bolus), iv_roots)
 
@@ -275,18 +235,23 @@ test_that("iv_bolus interval tables select only C0-back-extrapolated AUC paramet
   expect_equal(intersect(choose_sel, plain_with_counterpart), character(0))
 })
 
-test_that("non-bolus interval tables never select c0 or bolus-only descendants", {
+test_that("non-bolus interval tables never select c0 or bolus-only parameters", {
   all_intervals <- get.interval.cols()
   all_intervals <- all_intervals[setdiff(names(all_intervals), c("start", "end"))]
   bolus_seeds <- iv_basis_bolus_seeds(all_intervals)
   expect_setequal(
     bolus_seeds,
     c(
+      "aucivall", "aucivinf.obs", "aucivinf.pred", "aucivlast",
       "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred", "aucivint.last",
+      "aumcivall", "aumcivinf.obs", "aumcivinf.pred", "aumcivlast",
       "aumcivint.all", "aumcivint.inf.obs", "aumcivint.inf.pred",
       "aumcivint.last",
+      "mr.aucivall", "mr.aucivinf.obs", "mr.aucivinf.pred", "mr.aucivlast",
       "mr.aucivint.all", "mr.aucivint.inf.obs",
       "mr.aucivint.inf.pred", "mr.aucivint.last",
+      "ratio.aucivall", "ratio.aucivinf.obs", "ratio.aucivinf.pred",
+      "ratio.aucivlast",
       "ratio.aucivint.all", "ratio.aucivint.inf.obs",
       "ratio.aucivint.inf.pred", "ratio.aucivint.last"
     )
@@ -295,6 +260,9 @@ test_that("non-bolus interval tables never select c0 or bolus-only descendants",
   pt <- pknca_parameter_table()
   bolus_only_classified <- pt$parameter[pt$route == "iv_bolus"]
   expect_true("c0" %in% bolus_only_classified)
+  expect_true("deg.fluc.iv" %in% bolus_only_classified)
+  c0_desc <- get.parameter.deps("c0")
+  expect_true("c0" %in% c0_desc)
 
   non_bolus_routes <- setdiff(pknca_routes(), "iv_bolus")
   expect_setequal(
@@ -307,13 +275,6 @@ test_that("non-bolus interval tables never select c0 or bolus-only descendants",
     required = c("single", "steady_state")
   )
   for (route in non_bolus_routes) {
-    bolus_desc <- PKNCA:::deps_union(
-      params = c("c0", bolus_seeds),
-      all_intervals = all_intervals,
-      route = route
-    )
-    expect_true("c0" %in% bolus_desc, info = route)
-
     for (dosing in dosing_patterns) {
       for (tier in c("common", "all")) {
         for (auc_type in c("last", "all")) {
@@ -335,7 +296,7 @@ test_that("non-bolus interval tables never select c0 or bolus-only descendants",
                 route, dosing, tier, auc_type, clast_type, sparse
               )
               expect_equal(
-                intersect(selected, bolus_desc),
+                intersect(selected, c0_desc),
                 character(0),
                 info = ctx
               )
@@ -352,23 +313,13 @@ test_that("non-bolus interval tables never select c0 or bolus-only descendants",
   }
 })
 
-test_that("iv_bolus c0 rows are unimputed and imputed c0 descendants match the design set", {
+test_that("iv_bolus c0 rows are unimputed and no c0 descendant sits on an imputed row", {
   all_intervals <- get.interval.cols()
   all_names <- setdiff(names(all_intervals), c("start", "end"))
-  c0_desc <- PKNCA:::parameter_deps_for_route("c0", route = "iv_bolus")
-  c0_only <- PKNCA:::c0_only_params(
-    all_names,
-    all_intervals = all_intervals,
-    route = "iv_bolus"
-  )
-  families_bolus <- PKNCA:::auc_basis_families(route = "iv_bolus")
-  iv_roots <- grep("^au(m)?civ", names(families_bolus), value = TRUE)
-  on_iv <- unique(unlist(families_bolus[iv_roots], use.names = FALSE))
-  # Registry-derived composite set: c0 descendants that also depend on an IV
-  # AUC/AUMC root (disjoint from c0_only_params()), including single-dose
-  # aucivpbext.* parameters which stay on the imputed row by design.
-  c0_composites <- intersect(c0_desc, on_iv)
+  c0_desc <- get.parameter.deps("c0")
+  c0_only <- PKNCA:::c0_only_params(all_names, all_intervals = all_intervals)
   expect_setequal(c0_only, c("c0", "mr.c0", "ratio.c0"))
+  expect_setequal(c0_desc, c("c0", "mr.c0", "ratio.c0"))
   expect_setequal(
     PKNCA:::params_by_fun("pk.calc.auciv_pbext", all_intervals = all_intervals),
     c(
@@ -378,47 +329,7 @@ test_that("iv_bolus c0 rows are unimputed and imputed c0 descendants match the d
       "aucivpbextint.all", "aucivpbextint.last", "aucivpbextlast"
     )
   )
-  expect_setequal(
-    c0_composites,
-    c(
-      "aucivall", "aucivall_df", "aucivall_se",
-      "aucivinf.obs", "aucivinf.obs_df", "aucivinf.obs_se",
-      "aucivinf.pred",
-      "aucivlast", "aucivlast_df", "aucivlast_se",
-      "aucivpbext.all", "aucivpbext.inf.obs", "aucivpbext.inf.pred",
-      "aucivpbext.last",
-      "aucivpbextall", "aucivpbextinf.obs", "aucivpbextinf.pred",
-      "aucivpbextlast",
-      "aucivpext.inf.obs", "aucivpext.inf.pred",
-      "aumcivall", "aumcivall_df", "aumcivall_se",
-      "aumcivinf.obs", "aumcivinf.obs_df", "aumcivinf.obs_se",
-      "aumcivinf.pred",
-      "aumcivlast", "aumcivlast_df", "aumcivlast_se",
-      "cav.iv.all", "cav.iv.last",
-      "cl.iv.all", "cl.iv.inf.obs", "cl.iv.inf.pred", "cl.iv.last",
-      "cl.iv.obs", "cl.iv.pred",
-      "deg.fluc",
-      "kel.iv.all", "kel.iv.inf.obs", "kel.iv.inf.pred", "kel.iv.last",
-      "kel.iv.obs", "kel.iv.pred",
-      "mr.aucivall", "mr.aucivinf.obs", "mr.aucivinf.pred", "mr.aucivlast",
-      "mr.cav.iv.all", "mr.cav.iv.last",
-      "mrt.iv.all", "mrt.iv.inf.obs", "mrt.iv.inf.pred", "mrt.iv.last",
-      "mrt.iv.obs", "mrt.iv.pred",
-      "mrt.ivmd.inf.obs", "mrt.ivmd.inf.pred", "mrt.ivmd.obs", "mrt.ivmd.pred",
-      "ratio.aucivall", "ratio.aucivinf.obs", "ratio.aucivinf.pred",
-      "ratio.aucivlast", "ratio.cav.iv.all", "ratio.cav.iv.last",
-      "thalf.eff.iv.all", "thalf.eff.iv.inf.obs", "thalf.eff.iv.inf.pred",
-      "thalf.eff.iv.last", "thalf.eff.iv.obs", "thalf.eff.iv.pred",
-      "vss.iv.all", "vss.iv.inf.obs", "vss.iv.inf.pred", "vss.iv.last",
-      "vss.iv.obs", "vss.iv.pred",
-      "vss.ivmd.inf.obs", "vss.ivmd.inf.pred", "vss.ivmd.obs", "vss.ivmd.pred",
-      "vz.iv.all", "vz.iv.inf.obs", "vz.iv.inf.pred", "vz.iv.last",
-      "vz.iv.obs", "vz.iv.pred"
-    )
-  )
-  expect_setequal(intersect(c0_composites, c0_only), character(0))
 
-  seen_composite_configs <- character(0)
   dosing_patterns <- expect_registry_members(
     pknca_dosing(),
     required = c("single", "steady_state")
@@ -427,10 +338,6 @@ test_that("iv_bolus c0 rows are unimputed and imputed c0 descendants match the d
   for (dosing in dosing_patterns) {
     for (tier in c("common", "all")) {
       for (sparse in c(FALSE, TRUE)) {
-        cfg_key <- sprintf("%s::%s::sparse=%s", dosing, tier, sparse)
-        is_composite_cfg <-
-          cfg_key %in% names(IV_BOLUS_C0_COMPOSITES_ON_IMPUTED_ROW)
-
         for (auc_type in c("last", "all")) {
           for (clast_type in c("obs", "pred")) {
             tbl <- pknca_interval_table(
@@ -444,37 +351,21 @@ test_that("iv_bolus c0 rows are unimputed and imputed c0 descendants match the d
               sparse = sparse
             )
             ctx <- sprintf(
-              "%s auc=%s clast=%s",
-              cfg_key, auc_type, clast_type
+              "%s::%s::sparse=%s auc=%s clast=%s",
+              dosing, tier, sparse, auc_type, clast_type
             )
-            selected <- PKNCA:::interval_requested_params(tbl, expand = FALSE)
             imputed <- iv_basis_imputed_params(tbl)
             unimputed <- iv_basis_unimputed_params(tbl)
 
             # c0 (and every selected c0-only parameter) is always on impute = NA
             expect_true("c0" %in% unimputed, info = ctx)
             expect_setequal(intersect(imputed, c0_only), character(0))
-
-            c0_desc_imputed <- intersect(imputed, c0_desc)
-            if (is_composite_cfg) {
-              expected_composites <- intersect(selected, c0_composites)
-              expect_true(length(expected_composites) > 0L, info = ctx)
-              expect_setequal(c0_desc_imputed, expected_composites)
-              seen_composite_configs <- union(seen_composite_configs, cfg_key)
-            } else {
-              expect_setequal(c0_desc_imputed, character(0))
-            }
+            expect_setequal(intersect(imputed, c0_desc), character(0))
           }
         }
       }
     }
   }
-
-  # Every listed composite configuration must still produce imputed composites
-  expect_setequal(
-    seen_composite_configs,
-    names(IV_BOLUS_C0_COMPOSITES_ON_IMPUTED_ROW)
-  )
 
   # Secondary c0-only parameters (ratio.c0, mr.c0) included explicitly sit on
   # the impute = NA row alongside c0
@@ -517,11 +408,10 @@ test_that("pk.nca() never imputes c0 across iv_bolus dosing patterns", {
     duration = 0
   )
 
-  # Single-dose tables expand c0 as a dependency of auciv* on the imputed row
-  # alongside the unimputed c0 row (2 rows); repeated-dose common tables use
-  # aucivint.*, which computes C0 internally without expanding c0 (1 row).
+  # auciv* and aucivint.* both compute C0 internally from unimputed group data
+  # without expanding c0, so only the unimputed c0 row produces a c0 result.
   expected_c0_rows <- c(
-    single = 2L,
+    single = 1L,
     first_dose = 1L,
     multiple = 1L,
     steady_state = 1L
@@ -610,8 +500,8 @@ test_that("pk.nca.interval() guard computes unimputed c0 alongside imputed-start
     pk.nca(PKNCAdata(o_conc_no_predose, o_dose, intervals = ivl_tbl))
   )
   c0_tbl <- df_tbl[df_tbl$PPTESTCD == "c0", , drop = FALSE]
-  expect_equal(nrow(c0_tbl), 2L)
-  expect_equal(c0_tbl$PPORRES, c(expected_c0, expected_c0), tolerance = 1e-12)
+  expect_equal(nrow(c0_tbl), 1L)
+  expect_equal(c0_tbl$PPORRES, expected_c0, tolerance = 1e-12)
   expect_false(any(grepl("^Imputation:", c0_tbl$PPANMETH)))
 
   auclast_tbl <- df_tbl[df_tbl$PPTESTCD == "auclast", , drop = FALSE]
@@ -936,7 +826,10 @@ test_that("IV infusion default table uses plain AUC basis and matches analytic M
   expect_equal(vals_req[["vss.iv.inf.obs"]], vss_true, tolerance = 0.05)
   expect_equal(vals_req[["vss.iv.last"]], vss_true, tolerance = 0.05)
 
-  # Plain basis only: c0 and auciv*/aumciv* are never expanded for an infusion
+  # c0 is never expanded for an infusion, while auciv*/aumciv* compute the
+  # plain AUC/AUMC for mrt.iv.* and vss.iv.*
   expect_false("c0" %in% df_all$PPTESTCD)
-  expect_false(any(grepl("^au(m)?civ", df_all$PPTESTCD)))
+  vals_all <- iv_basis_extract_results(o_res, filter_requested = FALSE)
+  expect_equal(vals_all[["aucivlast"]], vals_all[["auclast"]], tolerance = 1e-12)
+  expect_equal(vals_all[["aucivinf.obs"]], vals_all[["aucinf.obs"]], tolerance = 1e-12)
 })

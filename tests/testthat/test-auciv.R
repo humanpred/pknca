@@ -134,10 +134,10 @@ test_that("NA data are removed from concentrations for calculation of AUCiv (#35
   d_iv_353alt <- data.frame(conc = c(NA, 4, 2, 1, 0.45), time = c(0, 5, 15, 30, 60))
   d_intervals <- data.frame(start = 0, end = Inf, aucivinf.obs = TRUE)
   o_conc_353alt <- PKNCAconc(data = d_iv_353alt, conc~time)
-  o_dose <- PKNCAdose(data = data.frame(time = 0), ~time)
+  o_dose <- PKNCAdose(data = data.frame(time = 0), ~time, route = "intravascular")
   o_data_353alt <- PKNCAdata(o_conc_353alt, o_dose, intervals = d_intervals)
   # aucinf.obs cannot start before the first measurement and warns once.  The NA
-  # concentration at time 0 is dropped, so aucivinf.obs is calculated from c0
+  # concentration at time 0 is dropped, so aucivinf.obs is calculated from C0
   # rather than from aucinf.obs.
   expect_warning(
     o_nca <- pk.nca(o_data_353alt),
@@ -153,17 +153,22 @@ test_that("NA data are removed from concentrations for calculation of AUCiv (#35
   expect_true(is.na(result$PPORRES[result$PPTESTCD == "aucinf.obs"]))
 })
 
-test_that("missing dose information does not cause NA time (#353)", {
+test_that("missing dose information reports missing dose and returns NA (#353)", {
   d_iv_nodose <- data.frame(conc = c(4, 2, 1, 0.45), time = c(5, 15, 30, 60))
   d_intervals <- data.frame(start = 0, end = Inf, aucivinf.obs = TRUE)
   o_conc_nodose <- PKNCAconc(data = d_iv_nodose, conc ~ time)
-  o_data_nodose <- PKNCAdata(o_conc_nodose, intervals = d_intervals, impute = "start_conc0")
-  
-  expect_warning(
+  o_data_nodose <- PKNCAdata(
+    o_conc_nodose, intervals = d_intervals, impute = "start_conc0"
+  )
+  expect_message(
     o_nca <- pk.nca(o_data_nodose),
-    regexp = "time.dose is NA"
+    class = "pknca_message_missing_dose"
   )
   expect_s3_class(o_nca, "PKNCAresults")
+  res <- as.data.frame(o_nca)
+  row_iv <- res[res$PPTESTCD == "aucivinf.obs", , drop = FALSE]
+  expect_identical(row_iv$PPORRES, NA_real_)
+  expect_identical(row_iv$exclude, "dose time is missing")
 })
 
 # ============================================================================
@@ -362,12 +367,13 @@ test_that("pk.calc.auciv_pbext returns 0 when both auc and auciv are 0", {
     data.frame(subject = "1", time = c(0, 1, 2, 4, 8), conc = rep(0, 5)),
     conc ~ time | subject
   )
-  o_dose <- PKNCAdose(
+  o_dose_iv <- PKNCAdose(
     data.frame(subject = "1", time = 0, dose = 100),
-    dose ~ time | subject
+    dose ~ time | subject,
+    route = "intravascular"
   )
   o_data <- PKNCAdata(
-    o_conc, o_dose,
+    o_conc, o_dose_iv,
     intervals = data.frame(
       start = 0, end = Inf,
       aucivpbext.last = TRUE,
@@ -385,11 +391,6 @@ test_that("pk.calc.auciv_pbext returns 0 when both auc and auciv are 0", {
   }
 
   # Interval forms on an all-zero IV bolus profile also give 0
-  o_dose_iv <- PKNCAdose(
-    data.frame(subject = "1", time = 0, dose = 100),
-    dose ~ time | subject,
-    route = "intravascular"
-  )
   res_int <- as.data.frame(pk.nca(PKNCAdata(
     o_conc, o_dose_iv,
     intervals = data.frame(
@@ -546,6 +547,7 @@ d_iv_352_t0 <- data.frame(conc = c(0, 4, 2, 1, 0.45), time = c(0, 5, 15, 30, 60)
 d_dose_352 <- data.frame(dose = 100, time = 0)
 params_352_inf <-
   c(
+    "c0",
     "aucivlast", "aucivall",
     "aucivinf.obs", "aucivinf.pred",
     "aumcivlast", "aumcivall",
@@ -3372,5 +3374,289 @@ test_that("pk.calc.auciv_pbext honors conc.blq and conc.na in ... and rejects un
       c(0, 10, 5), 0:2, auc = 10, auciv = 20, bogus_arg = 999
     ),
     class = "pknca_error_unknown_argument"
+  )
+})
+
+# ============================================================================
+# One rule for IV AUCs: bolus, infusion, steady state, multi-dose, BLQ, non-IV
+# ============================================================================
+
+auciv_test_analytic_conc <- function(t, dur, k = 0.15, t0 = 0) {
+  s <- t - t0
+  ifelse(
+    s <= 0,
+    0,
+    if (dur == 0) {
+      10 * exp(-k * s)
+    } else {
+      ifelse(
+        s <= dur,
+        10 * (1 - exp(-k * s)) / (k * dur),
+        10 * (1 - exp(-k * dur)) / (k * dur) * exp(-k * (s - dur))
+      )
+    }
+  )
+}
+
+auciv_test_run_profile <- function(times, conc, dose_times, dur, pars,
+                                   start = 0, end = 24, dose = 100,
+                                   route = "intravascular", options = list()) {
+  d <- data.frame(ID = 1, t = times, c = conc)
+  dd <- data.frame(ID = 1, t = dose_times, d = dose, dur = dur)
+  iv <- data.frame(start = start, end = end)
+  iv[pars] <- TRUE
+  o <- suppressWarnings(PKNCAdata(
+    PKNCAconc(d, c ~ t | ID),
+    PKNCAdose(dd, d ~ t | ID, route = route, duration = "dur"),
+    intervals = iv,
+    options = options
+  ))
+  r <- as.data.frame(suppressMessages(suppressWarnings(pk.nca(o))))
+  list(
+    values = stats::setNames(r$PPORRES, r$PPTESTCD),
+    exclude = stats::setNames(r$exclude, r$PPTESTCD)
+  )
+}
+
+test_that("one rule for IV AUCs covers closed-form infusion, bolus, steady state, multi-dose, BLQ, and non-IV", {
+  pars <- c(
+    "auclast", "aucivlast", "aucall", "aucivall",
+    "aucinf.obs", "aucivinf.obs", "aucinf.pred", "aucivinf.pred",
+    "aumclast", "aumcivlast", "aumcall", "aumcivall",
+    "aumcinf.obs", "aumcivinf.obs",
+    "aucint.last", "aucivint.last", "aumcint.last", "aumcivint.last",
+    "aucivpbext.last", "aucivpbext.all", "aucivpbext.inf.obs",
+    "aucivpbext.int.last",
+    "cl.last", "cl.iv.last", "cl.iv.inf.obs", "cl.ivint.last",
+    "mrt.last", "mrt.iv.last", "mrt.iv.all", "mrt.iv.inf.obs",
+    "mrt.ivint.last", "vss.iv.last", "vss.iv.all",
+    "deg.fluc", "deg.fluc.iv"
+  )
+  t0 <- c(0, 0.5, 1, 2, 4, 8, 12, 24)
+  tn <- t0[-1]
+  t2 <- sort(c(t0, 24 + tn))
+
+  # 1. Closed-form 2 h infusion with sample at t = 0
+  r_inf0 <- auciv_test_run_profile(
+    t0, auciv_test_analytic_conc(t0, 2), 0, 2, pars
+  )$values
+  expect_equal(r_inf0[["auclast"]], 64.4779019979, tolerance = 1e-8)
+  expect_equal(r_inf0[["aucivlast"]], 64.4779019979, tolerance = 1e-8)
+  expect_equal(r_inf0[["aucivall"]], 64.4779019979, tolerance = 1e-8)
+  expect_equal(r_inf0[["aucivinf.obs"]], 66.6022230988, tolerance = 1e-8)
+  expect_equal(r_inf0[["aucivint.last"]], 64.4779019979, tolerance = 1e-8)
+  expect_equal(r_inf0[["aumcivlast"]], 446.7428920704, tolerance = 1e-8)
+  expect_equal(r_inf0[["aucivpbext.last"]], 0)
+  expect_equal(r_inf0[["aucivpbext.all"]], 0)
+  expect_equal(r_inf0[["aucivpbext.inf.obs"]], 0)
+  expect_equal(r_inf0[["aucivpbext.int.last"]], 0)
+  expect_equal(r_inf0[["cl.iv.last"]], 1.5509189490, tolerance = 1e-8)
+  expect_equal(r_inf0[["cl.iv.inf.obs"]], 1.5014513833, tolerance = 1e-8)
+  expect_equal(r_inf0[["mrt.iv.last"]], 5.9286201664, tolerance = 1e-8)
+  expect_equal(
+    r_inf0[["mrt.iv.last"]],
+    r_inf0[["aumcivlast"]] / r_inf0[["aucivlast"]] - 1,
+    tolerance = 1e-12
+  )
+  expect_equal(r_inf0[["mrt.iv.last"]], r_inf0[["mrt.ivint.last"]], tolerance = 1e-12)
+  expect_equal(r_inf0[["mrt.iv.all"]], 5.9286201664, tolerance = 1e-8)
+  expect_equal(r_inf0[["mrt.iv.inf.obs"]], 6.6857605549, tolerance = 1e-8)
+  expect_equal(r_inf0[["vss.iv.last"]], 9.1948093575, tolerance = 1e-8)
+  expect_equal(r_inf0[["vss.iv.all"]], 9.1948093575, tolerance = 1e-8)
+  expect_equal(r_inf0[["deg.fluc"]], 321.5759462230, tolerance = 1e-8)
+  expect_equal(r_inf0[["deg.fluc.iv"]], r_inf0[["deg.fluc"]], tolerance = 1e-12)
+
+  # 2. Closed-form 2 h infusion without a sample at t = 0
+  r_inf_no0 <- auciv_test_run_profile(
+    tn, auciv_test_analytic_conc(tn, 2), 0, 2, pars
+  )$values
+  expect_true(is.na(r_inf_no0[["auclast"]]))
+  expect_equal(r_inf_no0[["aucivlast"]], 64.4779019979, tolerance = 1e-8)
+  expect_equal(r_inf_no0[["aucivall"]], 64.4779019979, tolerance = 1e-8)
+  expect_equal(r_inf_no0[["aucivinf.obs"]], 66.6022230988, tolerance = 1e-8)
+  expect_equal(r_inf_no0[["aucivint.last"]], 64.4779019979, tolerance = 1e-8)
+  expect_equal(r_inf_no0[["mrt.iv.last"]], 5.9286201664, tolerance = 1e-8)
+  expect_equal(r_inf_no0[["mrt.iv.last"]], r_inf_no0[["mrt.ivint.last"]], tolerance = 1e-12)
+  expect_equal(r_inf_no0[["mrt.iv.all"]], 5.9286201664, tolerance = 1e-8)
+  expect_equal(r_inf_no0[["vss.iv.last"]], 9.1948093575, tolerance = 1e-8)
+  expect_true(is.na(r_inf_no0[["aucivpbext.last"]]))
+
+  # 3. Infusion at steady state with a trough at t = 0
+  r_ss <- auciv_test_run_profile(
+    t0, auciv_test_analytic_conc(t0, 2) + 1.5 * exp(-0.15 * t0), 0, 2, pars
+  )$values
+  expect_equal(r_ss[["auclast"]], 74.2075647340, tolerance = 1e-8)
+  expect_equal(r_ss[["aucivlast"]], 74.2075647340, tolerance = 1e-8)
+  expect_equal(r_ss[["aucivall"]], 74.2075647340, tolerance = 1e-8)
+  expect_equal(r_ss[["aucivinf.obs"]], 76.6051230594, tolerance = 1e-8)
+  expect_equal(r_ss[["aucivpbext.last"]], 0)
+  expect_equal(r_ss[["mrt.iv.last"]], 5.8051726586, tolerance = 1e-8)
+  expect_equal(
+    r_ss[["mrt.iv.last"]],
+    r_ss[["aumcivlast"]] / r_ss[["aucivlast"]] - 1,
+    tolerance = 1e-12
+  )
+  expect_equal(r_ss[["mrt.iv.last"]], r_ss[["mrt.ivint.last"]], tolerance = 1e-12)
+  expect_equal(r_ss[["deg.fluc"]], 303.7206115518, tolerance = 1e-8)
+  expect_equal(r_ss[["deg.fluc.iv"]], r_ss[["deg.fluc"]], tolerance = 1e-12)
+
+  # 4. Single IV bolus (unchanged from previous values; deg.fluc.iv matches
+  # former deg.fluc) and BLQ at t = 0 (with keep and drop)
+  r_bolus <- auciv_test_run_profile(
+    tn, auciv_test_analytic_conc(tn, 0), 0, 0, pars
+  )$values
+  expect_equal(r_bolus[["aucivlast"]], 64.8450851702, tolerance = 1e-8)
+  expect_equal(r_bolus[["aucivall"]], 64.8450851702, tolerance = 1e-8)
+  expect_equal(r_bolus[["aucivinf.obs"]], 200 / 3, tolerance = 1e-8)
+  expect_equal(r_bolus[["aucivint.last"]], 64.8450851702, tolerance = 1e-8)
+  expect_equal(r_bolus[["aumcivlast"]], 388.5826118855, tolerance = 1e-8)
+  expect_equal(r_bolus[["cl.iv.last"]], 1.5421369212, tolerance = 1e-8)
+  expect_equal(r_bolus[["cl.iv.inf.obs"]], 1.5, tolerance = 1e-8)
+  expect_equal(r_bolus[["mrt.iv.last"]], 5.9924759273, tolerance = 1e-8)
+  expect_equal(r_bolus[["mrt.iv.inf.obs"]], 20 / 3, tolerance = 1e-8)
+  expect_equal(r_bolus[["mrt.iv.last"]], r_bolus[["mrt.ivint.last"]], tolerance = 1e-12)
+  expect_equal(r_bolus[["vss.iv.last"]], 9.2412183769, tolerance = 1e-8)
+  expect_equal(r_bolus[["deg.fluc.iv"]], 333.2569349926, tolerance = 1e-8)
+
+  r_bolus_blq0 <- auciv_test_run_profile(
+    t0, c(0, auciv_test_analytic_conc(tn, 0)), 0, 0, pars
+  )$values
+  expect_equal(r_bolus_blq0[["aucivlast"]], 64.8450851702, tolerance = 1e-8)
+  expect_equal(r_bolus_blq0[["aucivpbext.last"]], 3.8518604595, tolerance = 1e-8)
+  expect_equal(r_bolus_blq0[["deg.fluc.iv"]], 343.3697960832, tolerance = 1e-8)
+
+  r_inf_blq_drop <- auciv_test_run_profile(
+    t0, auciv_test_analytic_conc(t0, 2), 0, 2,
+    c("aucivlast", "aucivint.last"),
+    options = list(conc.blq = "drop")
+  )$values
+  expect_equal(r_inf_blq_drop[["aucivlast"]], 64.4779019979, tolerance = 1e-8)
+  expect_equal(r_inf_blq_drop[["aucivint.last"]], 64.4779019979, tolerance = 1e-8)
+
+  r_bolus_blq_drop <- auciv_test_run_profile(
+    t0, c(0, auciv_test_analytic_conc(tn, 0)), 0, 0,
+    c("aucivlast", "aucivint.last"),
+    options = list(conc.blq = "drop")
+  )$values
+  expect_equal(r_bolus_blq_drop[["aucivlast"]], 64.8450851702, tolerance = 1e-8)
+  expect_equal(r_bolus_blq_drop[["aucivint.last"]], 64.8450851702, tolerance = 1e-8)
+
+  # 5. Two boluses (back-extrapolates after each bolus)
+  r_2b <- auciv_test_run_profile(
+    t2,
+    auciv_test_analytic_conc(t2, 0) + auciv_test_analytic_conc(t2, 0, t0 = 24),
+    c(0, 24), 0, pars, end = 48
+  )$values
+  expect_equal(r_2b[["aucivlast"]], 131.4619794496, tolerance = 1e-8)
+  expect_equal(r_2b[["aucivall"]], 131.4619794496, tolerance = 1e-8)
+  expect_equal(r_2b[["aucivint.last"]], 131.4619794496, tolerance = 1e-8)
+  expect_equal(r_2b[["aucivinf.obs"]], 400 / 3, tolerance = 1e-8)
+  expect_equal(r_2b[["cl.iv.inf.obs"]], 1.5, tolerance = 1e-8)
+  expect_equal(r_2b[["mrt.iv.last"]], 6.1542086914, tolerance = 1e-8)
+  expect_equal(r_2b[["mrt.iv.last"]], r_2b[["mrt.ivint.last"]], tolerance = 1e-12)
+  expect_equal(r_2b[["mrt.iv.inf.obs"]], 20 / 3, tolerance = 1e-8)
+  expect_equal(r_2b[["vss.iv.last"]], 9.3627202590, tolerance = 1e-8)
+
+  # 6. Two infusions (plain AUC, zero back-extrapolation)
+  r_2i <- auciv_test_run_profile(
+    t2,
+    auciv_test_analytic_conc(t2, 2) + auciv_test_analytic_conc(t2, 2, t0 = 24),
+    c(0, 24), 2, pars, end = 48
+  )$values
+  expect_equal(r_2i[["aucivlast"]], 131.0226967814, tolerance = 1e-8)
+  expect_equal(r_2i[["aucivlast"]], r_2i[["auclast"]], tolerance = 1e-12)
+  expect_equal(r_2i[["aucivint.last"]], 131.0226967814, tolerance = 1e-8)
+  expect_equal(r_2i[["aucivpbext.last"]], 0)
+  expect_equal(r_2i[["mrt.iv.last"]], 6.1030684024, tolerance = 1e-8)
+  expect_equal(r_2i[["mrt.iv.last"]], r_2i[["mrt.ivint.last"]], tolerance = 1e-12)
+  expect_equal(r_2i[["deg.fluc.iv"]], r_2i[["deg.fluc"]], tolerance = 1e-12)
+
+  # 7. Loading bolus at t = 0 followed by 2 h infusion at t = 24
+  r_li <- auciv_test_run_profile(
+    t2,
+    auciv_test_analytic_conc(t2, 0) + auciv_test_analytic_conc(t2, 2, t0 = 24),
+    c(0, 24), c(0, 2), pars, end = 48
+  )$values
+  expect_equal(r_li[["aucivlast"]], 131.0953245288, tolerance = 1e-8)
+  expect_equal(r_li[["aucivall"]], 131.0953245288, tolerance = 1e-8)
+  expect_equal(r_li[["aucivint.last"]], 131.0953245288, tolerance = 1e-8)
+  expect_equal(r_li[["mrt.iv.last"]], 6.0814589990, tolerance = 1e-8)
+  expect_equal(r_li[["mrt.iv.last"]], r_li[["mrt.ivint.last"]], tolerance = 1e-12)
+  expect_equal(r_li[["vss.iv.last"]], 9.2779190376, tolerance = 1e-8)
+  expect_equal(r_li[["vss.iv.all"]], 9.2779190376, tolerance = 1e-8)
+
+  # 8. Two boluses with middle BLQ at t = 12 and t = 24
+  r_mid_blq <- auciv_test_run_profile(
+    c(0, 1, 4, 12, 24, 25, 28, 36),
+    c(0, 8, 2, 0, 0, 10, 4, 1),
+    c(0, 24), c(0, 0),
+    c("aucivlast", "aucivall", "aucivint.last"),
+    end = 36
+  )$values
+  expect_equal(r_mid_blq[["aucivlast"]], 79.8055693412, tolerance = 1e-8)
+  expect_equal(r_mid_blq[["aucivall"]], 79.8055693412, tolerance = 1e-8)
+  expect_equal(r_mid_blq[["aucivint.last"]], 79.8055693412, tolerance = 1e-8)
+
+  # 9. Extravascular (non-IV) dose returns NA as aucivint.* does
+  r_ev <- auciv_test_run_profile(
+    t0, auciv_test_analytic_conc(t0, 2), 0, 0,
+    c("aucivlast", "aucivall", "aucivinf.obs", "aucivint.last",
+      "aumcivlast", "aumcivall", "aumcivinf.obs"),
+    route = "extravascular"
+  )
+  for (p in c("aucivlast", "aucivall", "aucivinf.obs", "aucivint.last",
+              "aumcivlast", "aumcivall", "aumcivinf.obs")) {
+    expect_identical(unname(r_ev$values[[p]]), NA_real_, info = p)
+    expect_identical(
+      unname(r_ev$exclude[[p]]),
+      "The interval does not start at an IV bolus dose",
+      info = p
+    )
+  }
+
+  # 10. Degenerate inputs in dosing mode: empty, all-NA, single point, missing duration
+  expect_identical(
+    pk.calc.auciv(
+      conc = numeric(0), time = numeric(0), auc = NA_real_,
+      start = 0, end = 24, time.dose = 0, route = "intravascular",
+      duration.dose = 2
+    ),
+    structure(
+      NA_real_,
+      exclude = "no concentration data before the dose after the interval",
+      method = "AUC: lin up/log down"
+    )
+  )
+  expect_identical(
+    pk.calc.auciv(
+      conc = c(NA_real_, NA_real_), time = c(1, 2), auc = NA_real_,
+      start = 0, end = 24, time.dose = 0, route = "intravascular",
+      duration.dose = 0
+    ),
+    structure(
+      NA_real_,
+      exclude = "No concentration after the IV bolus dose in the interval"
+    )
+  )
+  expect_identical(
+    pk.calc.auciv(
+      conc = c(0, 8, 4), time = c(0, 1, 2), auc = 10,
+      start = 0, end = 24, time.dose = 0, route = "intravascular",
+      duration.dose = NA_real_
+    ),
+    structure(NA_real_, exclude = "dose duration is missing")
+  )
+  expect_identical(
+    pk.calc.aumciv(
+      conc = 10, time = 0, aumc = NA_real_,
+      start = 0, end = 24, time.dose = 0, route = "intravascular",
+      duration.dose = 0
+    ),
+    structure(
+      NA_real_,
+      exclude = "AUC is not calculated",
+      exclude_fallback = TRUE,
+      method = "AUC: lin up/log down"
+    )
   )
 })
