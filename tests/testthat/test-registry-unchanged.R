@@ -159,6 +159,21 @@ registry_test_read_fixture <- function() {
   readRDS(testthat::test_path("fixtures", "registry-expected.rds"))
 }
 
+registry_test_expect_summary_equal <- function(live_summary, expected_summary) {
+  # Under covr, namespace functions are replaced with instrumented copies after
+  # PKNCA.set.summary() stores the originals, so identical() cannot match point
+  # or spread functions to their namespace bindings.
+  if (identical(Sys.getenv("R_COVR"), "true")) {
+    fn_cols <- c("point", "spread")
+    keep_live <- setdiff(names(live_summary), fn_cols)
+    keep_expected <- setdiff(names(expected_summary), fn_cols)
+    live_summary <- live_summary[, keep_live, drop = FALSE]
+    expected_summary <- expected_summary[, keep_expected, drop = FALSE]
+  }
+  diff_msg <- registry_test_first_diff(live_summary, expected_summary)
+  expect_equal(live_summary, expected_summary, info = diff_msg)
+}
+
 test_that("live registry matches registry-expected.rds field by field and in order", {
   fixture <- registry_test_read_fixture()
   live_cols <- registry_test_dump_interval_cols()
@@ -203,12 +218,44 @@ test_that("pknca_cdisc_codes() matches registry-expected.rds", {
 
 test_that("PKNCA.set.summary() matches registry-expected.rds", {
   fixture <- registry_test_read_fixture()
-  live_summary <- registry_test_dump_summary()
-  expected_summary <- fixture$summary
+  registry_test_expect_summary_equal(
+    registry_test_dump_summary(),
+    fixture$summary
+  )
+})
 
-  expect_equal(nrow(live_summary), nrow(expected_summary))
-  diff_msg <- registry_test_first_diff(live_summary, expected_summary)
-  expect_equal(live_summary, expected_summary, info = diff_msg)
+test_that("registry_test_expect_summary_equal() omits point and spread only under covr", {
+  expected <- registry_test_read_fixture()$summary
+  covr_like <- expected
+  covr_like$point <- paste0("OTHER:", covr_like$point)
+  covr_like$spread <- paste0("OTHER:", covr_like$spread)
+
+  withr::with_envvar(c(R_COVR = "true"), {
+    registry_test_expect_summary_equal(covr_like, expected)
+
+    bad_desc <- covr_like
+    bad_desc$description[[1]] <- "changed description"
+    expect_failure(registry_test_expect_summary_equal(bad_desc, expected))
+
+    bad_rounding <- covr_like
+    bad_rounding$rounding[[1]] <- "list(signif = 9)"
+    expect_failure(registry_test_expect_summary_equal(bad_rounding, expected))
+
+    bad_rows <- covr_like[-1, , drop = FALSE]
+    expect_failure(registry_test_expect_summary_equal(bad_rows, expected))
+  })
+
+  withr::with_envvar(c(R_COVR = ""), {
+    registry_test_expect_summary_equal(expected, expected)
+
+    bad_point <- expected
+    bad_point$point[[1]] <- "OTHER:fn"
+    expect_failure(registry_test_expect_summary_equal(bad_point, expected))
+
+    bad_spread <- expected
+    bad_spread$spread[[1]] <- "OTHER:fn"
+    expect_failure(registry_test_expect_summary_equal(bad_spread, expected))
+  })
 })
 
 test_that("simple_param_registry table and helpers validate inputs and rebuild cleanly", {
@@ -224,7 +271,10 @@ test_that("simple_param_registry table and helpers validate inputs and rebuild c
   expect_equal(register_simple_family("cav"), rebuilt$name[rebuilt$family == "cav"])
   expect_equal(register_simple_summaries(), rebuilt$name)
   expect_equal(registry_test_dump_interval_cols(), fixture$interval_cols)
-  expect_equal(registry_test_dump_summary(), fixture$summary)
+  registry_test_expect_summary_equal(
+    registry_test_dump_summary(),
+    fixture$summary
+  )
 
   # Empty table is a clean no-op for summaries
   empty_reg <- rebuilt[0, , drop = FALSE]

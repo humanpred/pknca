@@ -1321,12 +1321,8 @@ test_that("superposition_unwrap_results reports unexpected worker failures", {
 })
 
 test_that("every pkg:: namespace used in R/ is declared in DESCRIPTION", {
-  pkg_dir <- test_path("..", "..")
+  pkg_dir <- skip_if_no_package_source()
   desc_path <- file.path(pkg_dir, "DESCRIPTION")
-  skip_if_not(
-    file.exists(desc_path) && dir.exists(file.path(pkg_dir, "R")),
-    "The package source is needed"
-  )
   dcf <- read.dcf(desc_path)
   imports <- description_field_packages(dcf, "Imports")
   r_files <- list.files(

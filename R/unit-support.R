@@ -288,13 +288,14 @@ pknca_units_table.default <- function(concu, doseu, amountu, timeu,
         class = "pknca_error_units_pporresu_duplicated"
       )
     # PPSTRESU may be duplicated because some differing original units may
-    # converge (e.g. cmax.dn and vss)
+    # converge (e.g. f.obs and deg.fluc)
     if (length(setdiff(names(conversions), c("PPORRESU", "PPSTRESU", "conversion_factor"))) != 0)
       rlang::abort(
         "conversions must only have columns named 'PPORRESU', 'PPSTRESU', and 'conversion_factor'",
         class = "pknca_error_units_conversions_extra_cols"
       )
-    if (any(is.na(conversions$conversion_factor)) && !requireNamespace("units", quietly=TRUE)) {
+    if (any(is.na(conversions$conversion_factor)) &&
+        !pknca_has_package("units")) {
       rlang::abort("The units package is required for automatic unit conversion", class = "pknca_error_missing_units_package")  # nocov
     }
     for (idx in which(is.na(conversions$conversion_factor))) {
@@ -1389,7 +1390,7 @@ pknca_units_auto_conversions <- function(units, doseu, timeu, volumeu = NULL) {
   unit_type <- vapply(X = all_cols[units$PPTESTCD], FUN = "[[", FUN.VALUE = "", "unit_type", USE.NAMES = FALSE)
   row_target <- match(unit_type, targets$unit_type)
   candidates <- unique(units$PPORRESU[!is.na(row_target) & !is.na(units$PPORRESU)])
-  if (length(candidates) > 0 && !requireNamespace("units", quietly = TRUE)) {
+  if (length(candidates) > 0 && !pknca_has_package("units")) {
     # Reached only where the Suggests-level `units` package is not installed
     rlang::inform( # nocov start
       "Volumes and clearances are not converted automatically without the units package installed",
@@ -1423,7 +1424,7 @@ pknca_units_auto_conversions <- function(units, doseu, timeu, volumeu = NULL) {
 # the automatic volume and clearance units.  Checked only with the `units`
 # package, which is what does the conversion.
 pknca_units_assert_volume <- function(volumeu) {
-  if (!useless(volumeu) && requireNamespace("units", quietly = TRUE) &&
+  if (!useless(volumeu) && pknca_has_package("units") &&
       is.na(pknca_unit_reconcile_factor(from = "L", to = volumeu))) {
     rlang::abort(
       sprintf("`volumeu_pref` must be a unit of volume, not '%s'", volumeu),
@@ -1557,7 +1558,7 @@ pknca_unit_reconcile_factor <- function(from, to) {
     # Identical units need no conversion, so an analysis whose two sides already
     # agree does not need the `units` package installed.
     1
-  } else if (!requireNamespace("units", quietly = TRUE)) {
+  } else if (!pknca_has_package("units")) {
     # Reached only where the Suggests-level `units` package is not installed
     NA_real_ # nocov
   } else {
@@ -1644,6 +1645,8 @@ pknca_unit_conversion.data.frame <- function(object, units, ..., allow_partial_m
     # Units from an earlier conversion are replaced, never joined beside the new
     # ones
     ret <- ret[, setdiff(names(ret), c("PPORRESU", "PPSTRESU", "PPSTRES")), drop = FALSE]
+    unit_value_cols <- c("PPORRESU", "PPSTRESU", "conversion_factor")
+    assert_units_has_key_cols(units, unit_value_cols)
     units <- pknca_units_table_join_pairs(units, ret)
     # A result that names no reference group (nothing linked two intervals, or a
     # secondary parameter was calculated within one interval) can only be
@@ -1655,8 +1658,7 @@ pknca_unit_conversion.data.frame <- function(object, units, ..., allow_partial_m
     # Key explicitly by PPTESTCD and any group/_ref columns of `units`, never
     # by unit-value columns.  The units table that PKNCAdata() builds holds
     # group values as character, so keys are matched as character.
-    unit_value_cols <- c("PPORRESU", "PPSTRESU", "conversion_factor")
-    unit_key_cols <- setdiff(names(units), unit_value_cols)
+    unit_key_cols <- assert_units_has_key_cols(units, unit_value_cols)
     ret <- pknca_join_keyed(
       x = ret,
       y = units,
@@ -1692,6 +1694,27 @@ pknca_unit_conversion.data.frame <- function(object, units, ..., allow_partial_m
     }
   }
   ret
+}
+
+# Extract key columns of a units table (columns other than unit-value columns)
+# and abort when none remain so the join never falls back to a cross join.
+assert_units_has_key_cols <- function(
+  units,
+  unit_value_cols = c("PPORRESU", "PPSTRESU", "conversion_factor"),
+  call = rlang::caller_env()
+) {
+  unit_key_cols <- setdiff(names(units), unit_value_cols)
+  if (length(unit_key_cols) == 0L) {
+    rlang::abort(
+      paste0(
+        "`units` must have a `PPTESTCD` column (and may have group ",
+        "columns) to say which results each unit applies to."
+      ),
+      class = "pknca_error_units_missing_cols",
+      call = call
+    )
+  }
+  unit_key_cols
 }
 
 # The units table to join to `result`, with the reference-keyed rows of the

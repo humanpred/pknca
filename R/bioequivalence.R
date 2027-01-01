@@ -1474,7 +1474,9 @@ print.be_within_var <- function(x, ...) {
       stats::relevel(factor(x_chr), ref = ref)
     }
   if (contrasts && nlevels(out) >= 2) {
-    stats::contrasts(out) <- stats::contr.treatment
+    # Pass the matrix so contrast columns carry the level names on every
+    # supported R version.
+    stats::contrasts(out) <- stats::contr.treatment(levels(out))
   }
   out
 }
@@ -1495,7 +1497,9 @@ print.be_within_var <- function(x, ...) {
       next
     }
     if (nm %in% design_cols || is.null(attr(col, "contrasts"))) {
-      stats::contrasts(data[[nm]]) <- stats::contr.treatment
+      # Pass the matrix so contrast columns carry the level names on every
+      # supported R version.
+      stats::contrasts(data[[nm]]) <- stats::contr.treatment(levels(col))
     }
   }
   data

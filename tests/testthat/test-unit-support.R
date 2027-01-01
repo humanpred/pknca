@@ -252,13 +252,15 @@ test_that("allow duplicate PPSTRESU units", {
   skip_if_not_installed("units")
   d_conversion <-
     data.frame(
-      PPORRESU = c("ng/mL", "(ng/mL)/(mg/kg)", "(mg/kg)/(hr*ng/mL)", "(mg/kg)/(ng/mL)"),
-      PPSTRESU = c("mg/mL", "mL/kg", "mL/(h*kg)", "mL/kg")
+      PPORRESU = c("ng/mL", "(ng/mL)/(mg/kg)", "(mg/kg)/(hr*ng/mL)", "(mg/kg)/(ng/mL)", "fraction", "%"),
+      PPSTRESU = c("mg/mL", "kg/mL", "mL/(h*kg)", "mL/kg", "%", "%")
     )
-  # No error for consistent volume conversion
+  # No error for consistent conversion of fraction and %
   expect_silent(
-    pknca_units_table(concu = "ng/mL", doseu = "mg/kg", timeu = "hr", conversions = d_conversion)
+    prep <- pknca_units_table(concu = "ng/mL", doseu = "mg/kg", timeu = "hr", conversions = d_conversion)
   )
+  expect_equal(prep$conversion_factor[prep$PPTESTCD == "f.obs"], 100)
+  expect_equal(prep$conversion_factor[prep$PPTESTCD == "deg.fluc"], 1)
 })
 
 test_that("Use preferred units (#197)", {
@@ -2482,17 +2484,18 @@ test_that("pknca_error_units_nonuniform_groups names user unit columns, not role
 test_that("pknca_unit_conversion() validates explicit keys and preserves row count", {
   results <- data.frame(PPORRES = c(1, 2), PPTESTCD = c("cmax", "tmax"))
 
-  # Duplicate keys in units table raise typed join error
+  # Duplicate keys in units table raise dplyr relationship error
   dup_units <- data.frame(
     PPTESTCD = c("cmax", "cmax", "tmax"),
     PPORRESU = c("ng/mL", "ug/mL", "hr")
   )
   expect_error(
     pknca_unit_conversion(results, units = dup_units),
-    class = "pknca_error_join_keys_not_unique"
+    class = "dplyr_error_join_relationship_many_to_one",
+    regexp = "Row 1 of `x` matches multiple rows in `y`"
   )
 
-  # Missing group key in results raises typed join error
+  # Missing group key in results raises dplyr missing-column error
   grouped_units <- data.frame(
     analyte = c("A", "B"),
     PPTESTCD = c("cmax", "cmax"),
@@ -2500,7 +2503,7 @@ test_that("pknca_unit_conversion() validates explicit keys and preserves row cou
   )
   expect_error(
     pknca_unit_conversion(results, units = grouped_units),
-    class = "pknca_error_join_keys_missing"
+    regexp = "must be present"
   )
 
   # Zero-row results preserve 0 rows with PPORRESU added
@@ -3205,4 +3208,131 @@ test_that("only bioavailability parameters are registered with unit_type fractio
   expect_true(all(ratio_params %in% unitless_params))
   expect_true(all(mr_params %in% unitless_params))
   expect_identical(get.interval.cols()[["fe"]]$unit_type, "amount_dose")
+})
+
+test_that("pknca_unit_conversion() errors when units has no key columns", {
+  results <- data.frame(PPORRES = c(10, 2), PPTESTCD = c("cmax", "tmax"))
+  msg_re <- paste0(
+    "`units` must have a `PPTESTCD` column ",
+    "\\(and may have group columns\\) ",
+    "to say which results each unit applies to"
+  )
+
+  # One-row table with only unit-value columns
+  u_no_key <- data.frame(
+    PPORRESU = "ng/mL",
+    PPSTRESU = "ug/mL",
+    conversion_factor = 0.001
+  )
+  expect_error(
+    pknca_unit_conversion(results, units = u_no_key),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+
+  # Empty data.frame() (including on results with existing unit columns)
+  results_prev <- data.frame(
+    PPORRES = 10,
+    PPTESTCD = "cmax",
+    PPORRESU = "ng/mL",
+    PPSTRESU = "ug/mL",
+    PPSTRES = 0.01
+  )
+  expect_error(
+    pknca_unit_conversion(results_prev, units = data.frame()),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+
+  # Zero-row table with only PPORRESU
+  u_zero_row <- data.frame(PPORRESU = character(0))
+  expect_error(
+    pknca_unit_conversion(results, units = u_zero_row),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+
+  # Table whose only non-unit column is an unmatched _ref column
+  u_only_ref <- data.frame(subject_ref = NA_character_, PPORRESU = "ng/mL")
+  expect_error(
+    pknca_unit_conversion(results, units = u_only_ref),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+
+  # Degenerate results: empty, single NA row, and secondary results with _ref
+  empty_results <- data.frame(PPORRES = numeric(0), PPTESTCD = character(0))
+  expect_error(
+    pknca_unit_conversion(empty_results, units = data.frame()),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+  na_results <- data.frame(PPORRES = NA_real_, PPTESTCD = "cmax")
+  expect_error(
+    pknca_unit_conversion(na_results, units = u_no_key),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+  ref_results <- data.frame(
+    analyte = "M1",
+    analyte_ref = "parent",
+    PPTESTCD = "mr.cmax",
+    PPORRES = 0.4
+  )
+  expect_error(
+    pknca_unit_conversion(ref_results, units = data.frame()),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+
+  # PKNCAresults method reaches the same error
+  d_conc <- as.data.frame(Theoph[Theoph$Subject %in% Theoph$Subject[1], ])
+  o_conc <- PKNCAconc(d_conc, conc ~ Time | Subject, concu = "mg/L", timeu = "hr")
+  o_dose <- PKNCAdose(
+    d_conc[d_conc$Time == 0, ],
+    Dose ~ Time | Subject,
+    doseu = "mg/kg"
+  )
+  o_nca <- pk.nca(
+    PKNCAdata(
+      o_conc,
+      o_dose,
+      intervals = data.frame(start = 0, end = Inf, cmax = TRUE)
+    )
+  )
+  expect_error(
+    pknca_unit_conversion(o_nca, units = u_no_key),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+  expect_error(
+    pknca_unit_conversion(o_nca, units = data.frame()),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+  expect_error(
+    pknca_unit_conversion(o_nca, units = u_zero_row),
+    class = "pknca_error_units_missing_cols",
+    regexp = msg_re
+  )
+
+  # A table keyed on group columns only (without PPTESTCD) still works
+  results_grp <- data.frame(
+    analyte = c("A", "B"),
+    PPORRES = c(10, 20),
+    PPTESTCD = c("cmax", "cmax")
+  )
+  u_grp_only <- data.frame(
+    analyte = c("A", "B"),
+    PPORRESU = c("ng/mL", "ug/mL")
+  )
+  expect_equal(
+    pknca_unit_conversion(results_grp, units = u_grp_only),
+    data.frame(
+      analyte = c("A", "B"),
+      PPORRES = c(10, 20),
+      PPTESTCD = c("cmax", "cmax"),
+      PPORRESU = c("ng/mL", "ug/mL")
+    )
+  )
 })

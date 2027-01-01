@@ -231,6 +231,18 @@ degenerate_classify_error <- function(err) {
   "typed_error"
 }
 
+# NA and NaN are classified together: R does not guarantee which of the two an
+# arithmetic result mixing NA and NaN returns across platforms (see ?NaN).
+degenerate_classify_value <- function(v, exclude) {
+  if (is.infinite(v)) {
+    "inf"
+  } else if (is.na(v)) {
+    if (!is.na(exclude) && nzchar(exclude)) "na_with_reason" else "na_no_reason"
+  } else {
+    "numeric"
+  }
+}
+
 degenerate_capture_error <- function(err) {
   list(ok = FALSE, error = err)
 }
@@ -348,15 +360,7 @@ degenerate_run_one <- function(param, spec, o_conc, o_dose, base_data, inp, inpu
 
   v <- sub$PPORRES[1]
   ex <- sub$exclude[1]
-  outcome <- if (is.nan(v)) {
-    "nan"
-  } else if (is.infinite(v)) {
-    "inf"
-  } else if (is.na(v)) {
-    if (!is.na(ex) && nzchar(ex)) "na_with_reason" else "na_no_reason"
-  } else {
-    "numeric"
-  }
+  outcome <- degenerate_classify_value(v = v, exclude = ex)
 
   data.frame(
     input = input_name,
@@ -470,8 +474,9 @@ degenerate_check_rules <- function(grid, ptab) {
     "all_na_no_spurious_value"
   )
 
-  # Rule 3: all-zero input gives 0, NA with a reason, or a typed error for
-  # AUC-type parameters (never NaN, Inf, nonzero, or an untyped error).
+  # Rule 3: all-zero input gives 0, NA/NaN with a reason, or a typed error for
+  # AUC-type parameters (never unexplained NA/NaN, Inf, nonzero, or an untyped
+  # error).
   is_all_zero <- grid$input %in% c("all_zero", "all_zero_finite")
   is_auc_type <- concepts %in% c("auc", "aumc", "auc_above_conc", "auc_extrapolation")
   ok_all_zero_auc <- (grid$outcome == "numeric" & grid$value == 0) |
@@ -483,8 +488,8 @@ degenerate_check_rules <- function(grid, ptab) {
   )
 
   # Rule 4: empty or single-sample inputs produce valid NA-with-reason,
-  # expected numeric/no_row, or typed errors (never na_no_reason, NaN, Inf,
-  # or untyped errors).
+  # expected numeric/no_row, or typed errors (never na_no_reason, Inf, or
+  # untyped errors).
   bad_empty_group <- grid$input == "empty_group" &
     !(grid$outcome %in% c("no_row", "typed_error"))
   bad_empty_ivl <- grid$input %in% c("interval_no_samples", "zero_length_interval") &
@@ -496,14 +501,14 @@ degenerate_check_rules <- function(grid, ptab) {
     "empty_or_single_valid"
   )
 
-  # Rule 5: no unexplained NA (na_no_reason) or NaN on any remaining cell.
+  # Rule 5: no unexplained NA or NaN (na_no_reason) on any remaining cell.
   already_flagged <- paste(
     c(v_untyped$input, v_all_na$input, v_all_zero$input, v_empty_single$input),
     c(v_untyped$param, v_all_na$param, v_all_zero$param, v_empty_single$param),
     sep = "::"
   )
   row_pair <- paste(grid$input, grid$param, sep = "::")
-  bad_na_nan <- (grid$outcome %in% c("na_no_reason", "nan")) &
+  bad_na_nan <- (grid$outcome == "na_no_reason") &
     !(row_pair %in% already_flagged)
   v_na_nan <- degenerate_make_violation(
     grid[bad_na_nan, , drop = FALSE],
@@ -737,6 +742,49 @@ test_that("degenerate_classify_error distinguishes diagnosed pknca_error_* chain
   expect_identical(degenerate_classify_error(err_purrr_typed), "typed_error")
 })
 
+test_that("degenerate_classify_value treats NA and NaN alike while preserving Inf and numeric", {
+  expect_identical(
+    degenerate_classify_value(NA_real_, "Too few points"),
+    "na_with_reason"
+  )
+  expect_identical(
+    degenerate_classify_value(NaN, "Too few points"),
+    "na_with_reason"
+  )
+  expect_identical(
+    degenerate_classify_value(NA_real_, NA_character_),
+    "na_no_reason"
+  )
+  expect_identical(
+    degenerate_classify_value(NaN, NA_character_),
+    "na_no_reason"
+  )
+  expect_identical(
+    degenerate_classify_value(NA_real_, ""),
+    "na_no_reason"
+  )
+  expect_identical(
+    degenerate_classify_value(NaN, ""),
+    "na_no_reason"
+  )
+  expect_identical(
+    degenerate_classify_value(Inf, NA_character_),
+    "inf"
+  )
+  expect_identical(
+    degenerate_classify_value(-Inf, "reason"),
+    "inf"
+  )
+  expect_identical(
+    degenerate_classify_value(0, NA_character_),
+    "numeric"
+  )
+  expect_identical(
+    degenerate_classify_value(-2.5, NA_character_),
+    "numeric"
+  )
+})
+
 test_that("degenerate gap keys include outcome so a changed failure mode is flagged as stale", {
   entry <- list(
     input = "negative_conc",
@@ -774,8 +822,8 @@ test_that("degenerate gap keys include outcome so a changed failure mode is flag
   changed_input <- data.frame(
     input = "negative_conc",
     param = "mrt.last",
-    outcome = "nan",
-    value = NaN,
+    outcome = "inf",
+    value = Inf,
     exclude = NA_character_,
     error_class = "",
     error_msg = "",
@@ -784,7 +832,7 @@ test_that("degenerate gap keys include outcome so a changed failure mode is flag
   changed_v <- degenerate_make_violation(changed_input, "no_unexplained_na_or_nan")
   expect_identical(
     changed_v$key,
-    "negative_conc::mrt.last::no_unexplained_na_or_nan::nan"
+    "negative_conc::mrt.last::no_unexplained_na_or_nan::inf"
   )
   expect_identical(setdiff(gap_key, changed_v$key), gap_key)
   expect_identical(setdiff(changed_v$key, gap_key), changed_v$key)
