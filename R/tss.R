@@ -379,10 +379,12 @@ pk.tss <- function(...,
 tss_assert_dots <- function(.fun, ..., .allowed = character(),
                             .unrequested = list(),
                             .call = rlang::caller_env()) {
-  if (...length() == 0L) return(invisible(NULL))
   prep <- pk.tss.data.prep
   formals(prep)$check <- NULL
-  extra <- match.call(prep, quote(prep(...)), expand.dots = FALSE)[["..."]]
+  # Expand this function's own `...`, not its caller's.
+  extra <- match.call(
+    prep, quote(prep(...)), expand.dots = FALSE, envir = environment()
+  )[["..."]]
   if (length(extra) == 0L) return(invisible(NULL))
   dot_names <- names(extra) %||% rep("", length(extra))
   hint <- ""

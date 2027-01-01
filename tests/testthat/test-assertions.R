@@ -1008,6 +1008,17 @@ test_that("assert_unknown_dots() accepts empty or allowed dots and aborts on unu
   )
 })
 
+test_that("assert_unknown_dot_names() returns NULL for empty and NULL inputs", {
+  expect_identical(
+    expect_invisible(assert_unknown_dot_names(character())),
+    NULL
+  )
+  expect_identical(
+    expect_invisible(assert_unknown_dot_names(NULL)),
+    NULL
+  )
+})
+
 test_that("assert_auc_check(), assert_auc_lambdaz(), and assert_auc_clast() validate inputs", {
   expect_identical(assert_auc_check(TRUE), TRUE)
   expect_identical(assert_auc_check(FALSE), FALSE)
