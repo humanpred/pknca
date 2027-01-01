@@ -95,7 +95,7 @@ sparse_bootstrap <- function(object, n_boot = 200, seed = NULL, paired = NULL,
   subject_col <- object$columns$subject
   group_cols <- object$columns$groups$group_vars
   analyte_cols <- object$columns$groups$group_analyte
-  data <- as.data.frame(object)
+  data <- pknca_conc_table(object)
   if (
     length(subject_col) != 1L ||
     is.na(subject_col) ||
@@ -156,9 +156,9 @@ sparse_bootstrap <- function(object, n_boot = 200, seed = NULL, paired = NULL,
         data = data, strata = strata, replicate_col = replicate_col, subject_col_new = subject_col_new
       )
     )
-  ret <- object
-  ret$data_sparse <- do.call(rbind, c(list(original), replicates))
-  rownames(ret$data_sparse) <- NULL
+  boot_data <- do.call(rbind, c(list(original), replicates))
+  rownames(boot_data) <- NULL
+  ret <- pknca_replace_data(object, boot_data)
   idx_subject <- which(group_cols == subject_col)
   if (length(idx_subject) == 1L) {
     ret$columns$groups$group_vars <-
@@ -245,7 +245,7 @@ sparse_bootstrap_draw <- function(current_boot, data, strata, replicate_col, sub
 # `groups` columns
 sparse_bootstrap_animals <- function(conc, groups) {
   bootstrap <- conc$bootstrap
-  data <- as.data.frame(conc)
+  data <- pknca_conc_table(conc)
   data <- data[data[[bootstrap$replicate_col]] == "original", , drop = FALSE]
   orig_subject <- conc_original_subject_col(conc)
   unique(data.frame(data[groups], .subject = data[[orig_subject]]))
@@ -306,7 +306,7 @@ summary.PKNCAresults_sparse_bootstrap <- function(object, ..., drop_group = char
   # the original data from the concentrations
   animals <-
     sparse_bootstrap_animals(
-      conc, setdiff(dplyr::group_vars(conc), c(replicate_col, conc$columns$subject))
+      conc, setdiff(pknca_conc_group_cols(conc), replicate_col)
     )
   # The replicates are summarized like subjects; the original data and the
   # sparse standard errors of single replicates are not part of that

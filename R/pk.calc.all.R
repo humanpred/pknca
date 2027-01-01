@@ -305,8 +305,7 @@ frac_unbound_conc_rows <- function(splitdata, idx, sparse) {
 #' @noRd
 pk_nca_frac_unbound_data <- function(data) {
   conc <- as_PKNCAconc(data)
-  dat_name <- getDataName(conc)
-  dat <- as.data.frame(conc)
+  dat <- pknca_conc_table(conc)
   fu_col <- conc$columns$frac_unbound
   conc_col <- conc$columns$concentration
   lloq_col <- conc$columns$lloq
@@ -319,8 +318,7 @@ pk_nca_frac_unbound_data <- function(data) {
   if (isTRUE(lloq_col %in% names(dat))) {
     dat[[lloq_col]] <- dat[[lloq_col]] * fu
   }
-  conc[[dat_name]] <- dat
-  data$conc <- conc
+  data$conc <- pknca_replace_data(conc, dat)
   data
 }
 

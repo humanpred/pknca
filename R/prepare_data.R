@@ -69,10 +69,9 @@ assert_dose_join_keys <- function(o_conc, o_dose) {
     return(invisible(NULL))
   }
   checkmate::assert_class(o_dose, "PKNCAdose")
-  conc_groups <- dplyr::group_vars(o_conc)
+  conc_groups <- pknca_conc_group_cols(o_conc)
   dose_groups <- dplyr::group_vars(o_dose)
   if (is_sparse_pk(o_conc)) {
-    conc_groups <- setdiff(conc_groups, o_conc$columns$subject)
     dose_groups <- setdiff(dose_groups, conc_original_subject_col(o_conc))
   }
   unmatched <- setdiff(dose_groups, conc_groups)
@@ -213,7 +212,7 @@ prepare_PKNCA_general <- function(.dat, cols, exclude, group_cols, data_name, in
 prepare_PKNCAconc_dense <- function(.dat, needed_cols, group_cols_selected) {
   ret <-
     prepare_PKNCA_general(
-      .dat=.dat$data,
+      .dat = pknca_conc_table(.dat),
       exclude=.dat$columns$exclude,
       cols=needed_cols,
       data_name="data_conc",
@@ -226,11 +225,11 @@ prepare_PKNCAconc_sparse <- function(.dat, needed_cols, group_cols_selected) {
   needed_cols$subject <- .dat$columns$subject
   ret <-
     prepare_PKNCA_general(
-      .dat=as.data.frame(.dat),
+      .dat = pknca_conc_table(.dat),
       exclude=.dat$columns$exclude,
       cols=needed_cols,
       data_name="data_sparse_conc",
-      group_cols=setdiff(group_cols_selected, .dat$columns$subject)
+      group_cols = group_cols_selected
     )
   # Generate the mean profile for non-sparse parameters
   ret$data_conc <- lapply(X = ret$data_sparse_conc, FUN = sparse_mean_profile)
@@ -273,7 +272,7 @@ prepare_PKNCAconc <- function(.dat, extra_cols = character()) {
     )
   needed_cols <- append(needed_cols, stats::setNames(nm = extra_cols))
   data_name <- getDataName(.dat)
-  group_cols_selected <- unlist(.dat$columns$groups)
+  group_cols_selected <- pknca_conc_group_cols(.dat)
   if (is_sparse_pk(.dat)) {
     ret <-
       prepare_PKNCAconc_sparse(

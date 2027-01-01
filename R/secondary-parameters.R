@@ -2105,7 +2105,9 @@ interval_collection_ends <- function(intervals, test_rows, conc) {
   if (is.null(duration_col) || is.null(time_col)) {
     return(NULL)
   }
-  conc_data <- conc$data[is.na(normalize_exclude(conc)), , drop = FALSE]
+  conc_data <- pknca_conc_table(conc)[
+    is.na(normalize_exclude(conc)), , drop = FALSE
+  ]
   scope_cols <-
     intersect(
       setdiff(interval_describe_cols(intervals), c("start", "end")),
