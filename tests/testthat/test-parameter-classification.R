@@ -171,10 +171,10 @@ test_that("nothing calculated from c0 is available extravascularly", {
   classification <- PKNCA:::parameter_classification()
   from_c0 <- expect_registry_members(
     intersect(
-      PKNCA:::parameter_deps_for_route("c0", route = "extravascular"),
+      get.parameter.deps("c0"),
       names(classification$route)
     ),
-    required = c("c0", "aucivlast")
+    required = c("c0", "mr.c0", "ratio.c0")
   )
   extravascular <-
     from_c0[vapply(classification$route[from_c0], function(x) "extravascular" %in% x, TRUE)]
@@ -490,69 +490,50 @@ test_that("back-extrapolation to c0 is bolus-only", {
   expect_equal(pknca_parameter_table("vss.iv.inf.obs")$route, all_iv)
 })
 
-test_that("classify_routes() keeps C0-based duration parameters bolus-only and plain IV parameters on all IV routes", {
+test_that("classify_routes() keeps bolus-only parameters on iv_bolus and duration-taking IV parameters on all IV routes", {
   routes <- PKNCA:::classify_routes(get.interval.cols())
-  bolus_targets <- c(
-    "mrt.iv.all", "vss.iv.all", "kel.iv.all", "thalf.eff.iv.all",
-    "mrt.ivint.all", "vss.ivint.inf.obs"
-  )
-  expect_equal(
-    routes[bolus_targets],
-    stats::setNames(rep(list("iv_bolus"), length(bolus_targets)), bolus_targets)
-  )
   bolus_family <- c(
+    "c0", "deg.fluc.iv",
+    "aucivlast", "aucivall", "aucivinf.obs", "aucivinf.pred",
+    "aumcivlast", "aumcivall", "aumcivinf.obs", "aumcivinf.pred",
     "cav.iv.last", "cav.iv.all",
     "cav.ivint.last", "cav.ivint.all", "cav.ivint.inf.obs", "cav.ivint.inf.pred",
-    "mrt.ivint.last", "mrt.ivint.inf.obs", "mrt.ivint.inf.pred",
-    "vss.ivint.last", "vss.ivint.all", "vss.ivint.inf.pred",
-    "kel.ivint.last", "kel.ivint.all", "kel.ivint.inf.obs", "kel.ivint.inf.pred",
-    "thalf.eff.ivint.last", "thalf.eff.ivint.all", "thalf.eff.ivint.inf.obs",
-    "thalf.eff.ivint.inf.pred"
+    "cl.iv.last", "cl.iv.all", "cl.iv.inf.obs", "cl.iv.inf.pred",
+    "vz.iv.last", "vz.iv.all", "vz.iv.inf.obs", "vz.iv.inf.pred"
   )
   for (p in bolus_family) {
     expect_equal(routes[[p]], "iv_bolus", info = p)
   }
   all_iv <- c("iv_bolus", "iv_infusion", "iv_continuous_infusion")
   iv_family <- c(
-    "mrt.iv.inf.obs", "mrt.iv.inf.pred", "mrt.iv.last",
-    "vss.iv.inf.obs", "vss.iv.inf.pred", "vss.iv.last",
-    "kel.iv.inf.obs", "kel.iv.inf.pred", "kel.iv.last",
+    "mrt.iv.inf.obs", "mrt.iv.inf.pred", "mrt.iv.last", "mrt.iv.all",
+    "vss.iv.inf.obs", "vss.iv.inf.pred", "vss.iv.last", "vss.iv.all",
+    "kel.iv.inf.obs", "kel.iv.inf.pred", "kel.iv.last", "kel.iv.all",
     "thalf.eff.iv.inf.obs", "thalf.eff.iv.inf.pred", "thalf.eff.iv.last",
+    "thalf.eff.iv.all",
+    "mrt.ivint.last", "mrt.ivint.all", "mrt.ivint.inf.obs", "mrt.ivint.inf.pred",
+    "vss.ivint.last", "vss.ivint.all", "vss.ivint.inf.obs", "vss.ivint.inf.pred",
+    "kel.ivint.last", "kel.ivint.all", "kel.ivint.inf.obs", "kel.ivint.inf.pred",
+    "thalf.eff.ivint.last", "thalf.eff.ivint.all", "thalf.eff.ivint.inf.obs",
+    "thalf.eff.ivint.inf.pred",
     "mrt.ivmd.inf.obs", "mrt.ivmd.inf.pred",
     "vss.ivmd.inf.obs", "vss.ivmd.inf.pred"
   )
   for (p in iv_family) {
     expect_equal(routes[[p]], all_iv, info = p)
   }
+  expect_equal(routes[["deg.fluc"]], pknca_routes())
 })
 
-test_that("every parameter descending from c0 on a non-bolus route is bolus-only unless it declares otherwise", {
+test_that("every parameter descending from c0 is bolus-only unless it declares otherwise", {
   all_intervals <- get.interval.cols()
   routes <- PKNCA:::classify_routes(all_intervals)
-  from_c0_inf <- intersect(
-    PKNCA:::parameter_deps_for_route("c0", route = "iv_infusion"),
-    names(routes)
-  )
-  expect_gt(length(from_c0_inf), 0L)
-  for (p in from_c0_inf) {
+  from_c0 <- intersect(get.parameter.deps("c0"), names(routes))
+  expect_setequal(from_c0, c("c0", "mr.c0", "ratio.c0"))
+  for (p in from_c0) {
     declared <- all_intervals[[p]]$selection$route
     expected <- if (is.null(declared)) "iv_bolus" else declared
     expect_equal(routes[[p]], expected, info = p)
-  }
-  # Parameters descending from c0 only through a by_route$iv_bolus override
-  # stay on all routes that their non-bolus dependencies allow
-  all_iv <- c("iv_bolus", "iv_infusion", "iv_continuous_infusion")
-  bolus_only_override <- setdiff(
-    intersect(get.parameter.deps("c0"), names(routes)),
-    from_c0_inf
-  )
-  expect_true(all(c(
-    "deg.fluc", "mrt.iv.inf.obs", "vss.iv.inf.obs", "kel.iv.inf.obs",
-    "thalf.eff.iv.inf.obs", "mrt.ivmd.inf.obs", "vss.ivmd.inf.obs"
-  ) %in% bolus_only_override))
-  expect_equal(routes[["deg.fluc"]], pknca_routes())
-  for (p in setdiff(bolus_only_override, "deg.fluc")) {
-    expect_equal(routes[[p]], all_iv, info = p)
   }
 })
 
@@ -580,8 +561,8 @@ test_that("classify_routes() handles empty, single-parameter, and custom registr
     unit_type = "time",
     pretty_name = "Test C0 duration",
     desc = "Test: from c0, needs a dose duration",
-    formalsmap = list(auc = "aucivall", aumc = "aumcivall"),
-    depends = c("aucivall", "aumcivall")
+    formalsmap = list(auc = "c0", aumc = "aumcivall"),
+    depends = c("c0", "aumcivall")
   )
   add.interval.col(
     "pknca_test_c0_declared_",
@@ -590,8 +571,8 @@ test_that("classify_routes() handles empty, single-parameter, and custom registr
     unit_type = "time",
     pretty_name = "Test C0 declared",
     desc = "Test: from c0, declared route",
-    formalsmap = list(auc = "aucivall", aumc = "aumcivall"),
-    depends = c("aucivall", "aumcivall"),
+    formalsmap = list(auc = "c0", aumc = "aumcivall"),
+    depends = c("c0", "aumcivall"),
     selection = list(route = "iv_infusion")
   )
   routes <- PKNCA:::classify_routes(get.interval.cols())
@@ -599,28 +580,33 @@ test_that("classify_routes() handles empty, single-parameter, and custom registr
   expect_equal(routes[["pknca_test_c0_declared_"]], "iv_infusion")
 })
 
-test_that("the bolus-only set is exactly what back-extrapolation reaches", {
+test_that("the bolus-only set is what back-extrapolation reaches excluding all-IV duration parameters", {
   classification <- PKNCA:::parameter_classification()
+  all_intervals <- get.interval.cols()
   bolus_only <-
     names(classification$route)[
       vapply(classification$route, identical, TRUE, y = "iv_bolus")
     ]
-  # The c0 parameter, and the IV interval AUCs and AUMCs that back-extrapolate
-  # C0 of the dose that starts the interval themselves (evaluated on a
-  # non-bolus route so parameters that use C0 only via by_route$iv_bolus stay
-  # on all IV routes)
-  seeds <- c("c0", "aucivint.last", "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred",
-             "aumcivint.last", "aumcivint.all", "aumcivint.inf.obs", "aumcivint.inf.pred")
+  seeds <- c(
+    "c0",
+    "aucivlast", "aucivall", "aucivinf.obs", "aucivinf.pred",
+    "aumcivlast", "aumcivall", "aumcivinf.obs", "aumcivinf.pred",
+    "aucivint.last", "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred",
+    "aumcivint.last", "aumcivint.all", "aumcivint.inf.obs", "aumcivint.inf.pred"
+  )
   from_back_extrapolation <-
     intersect(
-      unique(unlist(lapply(seeds, PKNCA:::parameter_deps_for_route, route = "iv_infusion"))),
+      unique(unlist(lapply(seeds, get.parameter.deps))),
       names(classification$route)
     )
-  expect_equal(sort(bolus_only), sort(from_back_extrapolation))
+  specs <- PKNCA:::set_requires_inputs(names(classification$route))
+  needs_duration <- names(specs)[
+    vapply(specs, FUN = function(x) isTRUE(x$requires_dose_dur), FUN.VALUE = TRUE)
+  ]
+  expected_bolus_only <- setdiff(from_back_extrapolation, needs_duration)
+  expect_equal(sort(bolus_only), sort(expected_bolus_only))
   bolus_only_current <- setdiff(bolus_only, names(parameter_renames()))
-  expect_length(bolus_only_current, 109L)
-  # 15 of them are the ratios, and 15 the metabolite ratios, of the others that
-  # have one
+  expect_length(bolus_only_current, 90L)
   expect_equal(
     sort(bolus_only_current[startsWith(bolus_only_current, "ratio.")]),
     sort(intersect(paste0("ratio.", bolus_only_current), bolus_only_current))
@@ -948,48 +934,4 @@ test_that("pknca_parameter_table() errors for a name that is not a parameter", {
     pknca_parameter_table("nonexistent"),
     class = "pknca_error_invalid_param_name"
   )
-})
-
-pknca_test_route_cls_iv <- function(auc, duration.dose) {
-  auc + duration.dose
-}
-
-test_that("classify_routes() uses per-route dependency graphs for by_route parameters", {
-  # Reaches c0/aucivlast only on iv_bolus; default reaches auclast -> all 4 routes
-  local_by_route_param(
-    "pknca_test_cls_all_routes",
-    plain = "auclast",
-    iv_bolus = "aucivlast",
-    pretty_name = "Test all routes",
-    desc = "Test all routes"
-  )
-  # Also takes duration.dose -> all 3 IV routes, not extravascular, not bolus-only
-  local_by_route_param(
-    "pknca_test_cls_iv_routes",
-    plain = "auclast",
-    iv_bolus = "aucivlast",
-    fun = pknca_test_route_cls_iv,
-    fun_name = "pknca_test_route_cls_iv",
-    pretty_name = "Test IV routes",
-    desc = "Test IV routes"
-  )
-  # Default reaches c0 -> stays bolus-only
-  add.interval.col(
-    "pknca_test_cls_bolus_only",
-    FUN = "pknca_test_double_auc",
-    values = c(FALSE, TRUE),
-    unit_type = "auc",
-    pretty_name = "Test bolus only",
-    desc = "Test bolus only",
-    formalsmap = list(auc = "aucivlast"),
-    depends = "aucivlast"
-  )
-
-  cls <- PKNCA:::parameter_classification()
-  expect_equal(cls$route[["pknca_test_cls_all_routes"]], pknca_routes())
-  expect_equal(
-    cls$route[["pknca_test_cls_iv_routes"]],
-    c("iv_bolus", "iv_infusion", "iv_continuous_infusion")
-  )
-  expect_equal(cls$route[["pknca_test_cls_bolus_only"]], "iv_bolus")
 })

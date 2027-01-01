@@ -4161,29 +4161,6 @@ test_that("secondary reference exclusion helpers handle degenerate inputs", {
   expect_identical(propagate_secondary_exclusions(renamed_obj), renamed_obj)
 })
 
-test_that("interval_requested_params() expands by_route dependencies with the union over routes", {
-  local_by_route_param(
-    "pknca_test_sec_br",
-    plain = "auclast",
-    iv_bolus = "aucivlast",
-    pretty_name = "Test sec by route",
-    desc = "Test sec by route"
-  )
-
-  row <- check.interval.specification(
-    data.frame(start = 0, end = 24, pknca_test_sec_br = TRUE)
-  )
-  expanded <- PKNCA:::interval_requested_params(row, expand = TRUE)
-  expect_equal(
-    sort(expanded),
-    c("aucivlast", "auclast", "c0", "pknca_test_sec_br")
-  )
-  expect_equal(
-    PKNCA:::interval_requested_params(row, expand = FALSE),
-    "pknca_test_sec_br"
-  )
-})
-
 test_that("group_row_mask() matches rows with defaults and degenerate inputs", {
   d <- data.frame(
     trt = c("A", "A", "B", NA_character_),

@@ -1628,37 +1628,6 @@ test_that("exclude_nca_tmax_coverage checks each imputation method of a split in
   )
 })
 
-test_that("exclude_nca_max.aucinf.pext excludes a route-switching parameter on both infusions and boluses", {
-  local_by_route_param(
-    "pknca_test_excl_br",
-    plain = "aucinf.obs",
-    iv_bolus = "aucivinf.obs",
-    pretty_name = "Test excl by route",
-    desc = "Test excl by route"
-  )
-
-  rule <- exclude_nca_max.aucinf.pext(20)
-  # Infusion result has aucpext.inf.obs > 20 (no aucivpext.inf.obs)
-  slice_inf <- data.frame(
-    PPTESTCD = c("cmax", "aucpext.inf.obs", "aucinf.obs", "pknca_test_excl_br"),
-    PPORRES = c(10, 30, 100, 200)
-  )
-  expect_equal(
-    rule(slice_inf),
-    c(NA_character_, "aucpext > 20", "aucpext > 20", "aucpext > 20")
-  )
-
-  # Bolus result has aucivpext.inf.obs > 20 (no aucpext.inf.obs)
-  slice_bolus <- data.frame(
-    PPTESTCD = c("cmax", "aucivpext.inf.obs", "aucivinf.obs", "pknca_test_excl_br"),
-    PPORRES = c(10, 30, 120, 240)
-  )
-  expect_equal(
-    rule(slice_bolus),
-    c(NA_character_, "aucivpext > 20", "aucivpext > 20", "aucivpext > 20")
-  )
-})
-
 # Collect environments of exclude_nca_by_param() closures inside a rule
 exclude_rule_param_envs <- function(fun, visited = list()) {
   env <- environment(fun)

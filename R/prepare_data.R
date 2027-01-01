@@ -140,12 +140,7 @@ check_pknca_absent_inputs <- function(conc, dose, intervals) {
       class = "pknca_error_missing_conc_input"
     )
   }
-  missing_dose_params <-
-    uncalculable_without(
-      intervals,
-      absent_dose_inputs(dose),
-      route = if (identical(dose, NA)) "extravascular" else NULL
-    )
+  missing_dose_params <- uncalculable_without(intervals, absent_dose_inputs(dose))
   if (length(missing_dose_params) > 0L) {
     rlang::inform(
       sprintf(

@@ -439,39 +439,22 @@ pknca_register_exclude_rule(
   parameters = "span.ratio"
 )
 
-# Parameters depending on `plain_param` without going through `iv_param` on
-# at least one route.  A parameter that uses `plain_param` on an infusion and
-# `iv_param` on an IV bolus is kept here so `aucpext.inf.*` still excludes it
-# on infusions while `aucivpext.inf.*` excludes it on boluses.
-exclude_nca_plain_aucinf_deps <- function(plain_param, iv_param) {
-  ret <- character(0)
-  for (r in pknca_routes()) {
-    plain_deps <- parameter_deps_for_route(plain_param, route = r)
-    iv_deps <- parameter_deps_for_route(iv_param, route = r)
-    ret <- union(ret, setdiff(plain_deps, iv_deps))
-  }
-  sort(ret)
-}
-
 #' @eval pknca_rd_exclude_rule("exclude_nca_max.aucinf.pext")
 #' @export
 exclude_nca_max.aucinf.pext <- function(max.aucinf.pext) {
   if (missing(max.aucinf.pext)) {
     max.aucinf.pext <- exclude_nca_option("max.aucinf.pext")
   }
-  # Exclude for both obs and pred, on the plain and IV bolus bases.  The IV
-  # bolus AUCs are built on the plain ones, so the plain percent extrapolated
-  # does not exclude them:  `aucivpext.inf.*` judges them.  Route-switching
-  # parameters (such as mrt.iv.* and vss.iv.*) are judged by `aucivpext.inf.*`
-  # only when that result is present and not NA in the interval, and by
-  # `aucpext.inf.*` otherwise.
-  plain_obs_deps <- exclude_nca_plain_aucinf_deps("aucinf.obs", "aucivinf.obs")
-  plain_pred_deps <-
-    exclude_nca_plain_aucinf_deps("aucinf.pred", "aucivinf.pred")
+  # Exclude for both obs and pred, on the plain and IV bases.  The IV AUCs
+  # depend on the plain ones; when `aucivpext.inf.*` is present and non-NA in
+  # the interval, it judges `aucivinf.*` and everything downstream of it
+  # (suppressing plain `aucpext.inf.*` on that set), while without
+  # `aucivpext.inf.*` (such as on an infusion table), `aucpext.inf.*` judges
+  # all dependents of `aucinf.*` (including `mrt.iv.inf.*` and `vss.iv.inf.*`).
+  plain_obs_deps <- get.parameter.deps("aucinf.obs")
+  plain_pred_deps <- get.parameter.deps("aucinf.pred")
   iv_obs_deps <- get.parameter.deps("aucivinf.obs")
   iv_pred_deps <- get.parameter.deps("aucivinf.pred")
-  dual_obs <- intersect(plain_obs_deps, iv_obs_deps)
-  dual_pred <- intersect(plain_pred_deps, iv_pred_deps)
   exc_obs <-
     exclude_nca_by_param(
       parameter = "aucpext.inf.obs",
@@ -500,11 +483,11 @@ exclude_nca_max.aucinf.pext <- function(max.aucinf.pext) {
     limit <- exclude_nca_resolve_threshold(max.aucinf.pext, object = object)
     res_obs <- exc_obs(x, object = object, ...)
     if (any(x$PPTESTCD == "aucivpext.inf.obs" & !is.na(x$PPORRES))) {
-      res_obs[x$PPTESTCD %in% dual_obs] <- NA_character_
+      res_obs[x$PPTESTCD %in% iv_obs_deps] <- NA_character_
     }
     res_pred <- exc_pred(x, object = object, ...)
     if (any(x$PPTESTCD == "aucivpext.inf.pred" & !is.na(x$PPORRES))) {
-      res_pred[x$PPTESTCD %in% dual_pred] <- NA_character_
+      res_pred[x$PPTESTCD %in% iv_pred_deps] <- NA_character_
     }
     res_plain <- dplyr::coalesce(res_obs, res_pred)
     if (any(!is.na(res_plain))) {

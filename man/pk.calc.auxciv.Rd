@@ -10,13 +10,22 @@
 pk.calc.auxciv(
   conc,
   time,
-  c0,
+  c0 = NA,
   auxc,
   fun_auxc_last,
   fun_auxc,
   auc.type = NULL,
   lambda.z = NA,
   clast = NA,
+  start = NULL,
+  end = NULL,
+  time.dose = NULL,
+  route = NULL,
+  duration.dose = NULL,
+  conc.measured = conc,
+  time.measured = time,
+  fun_auxcint_last = NULL,
+  fun_auxcint = NULL,
   ...,
   options = list(),
   check = TRUE,
@@ -26,11 +35,18 @@ pk.calc.auxciv(
 pk.calc.auciv(
   conc,
   time,
-  c0,
+  c0 = NA,
   auc,
   auc.type = NULL,
   lambda.z = NA,
   clast = NA,
+  start = NULL,
+  end = NULL,
+  time.dose = NULL,
+  route = NULL,
+  duration.dose = NULL,
+  conc.measured = conc,
+  time.measured = time,
   ...,
   options = list(),
   check = TRUE
@@ -49,11 +65,18 @@ pk.calc.auciv_pbext(
 pk.calc.aumciv(
   conc,
   time,
-  c0,
+  c0 = NA,
   aumc,
   auc.type = NULL,
   lambda.z = NA,
   clast = NA,
+  start = NULL,
+  end = NULL,
+  time.dose = NULL,
+  route = NULL,
+  duration.dose = NULL,
+  conc.measured = conc,
+  time.measured = time,
   ...,
   options = list(),
   check = TRUE
@@ -92,6 +115,23 @@ passed to \code{fun_auxc} when \code{time = 0} is absent, \code{auxc} is \code{N
 \code{auc.type} is \code{"AUCinf"}, and \code{clast} is given (\code{clast.obs} gives
 AUCinf,obs and \code{clast.pred} gives AUCinf,pred; when omitted or \code{NA},
 \code{fun_auxc} uses the observed Clast)}
+
+\item{start, end}{Optional start and end times of the interval.  When any
+dosing or interval argument (\code{start}, \code{end}, \code{time.dose}, \code{route},
+\code{duration.dose}) is supplied, \code{pk.calc.auxciv()} follows the dosing-aware
+rule of \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}} (back-extrapolating after each IV bolus in
+\verb{[start, end)}, returning the plain AUXC for an infusion, and returning
+\code{NA} when the interval does not start at an IV dose).  When none is
+supplied, \code{c0} is used directly for a single IV bolus at time 0.}
+
+\item{time.dose, route, duration.dose}{Optional dosing times, routes, and
+durations (as in \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}})}
+
+\item{conc.measured, time.measured}{Optional unimputed concentrations and
+times (as in \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}})}
+
+\item{fun_auxcint_last, fun_auxcint}{Optional interval AUXC functions used
+when dosing information is supplied (as in \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}})}
 
 \item{...}{For functions other than \code{pk.calc.auxc}, these values are passed
 to \code{pk.calc.auxc}}

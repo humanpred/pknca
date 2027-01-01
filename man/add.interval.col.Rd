@@ -23,8 +23,7 @@ add.interval.col(
   formula_note = NULL,
   tier = "uncommon",
   selection = NULL,
-  historical_names = NULL,
-  by_route = list()
+  historical_names = NULL
 )
 }
 \arguments{
@@ -119,9 +118,10 @@ carries no \code{\link[=pknca_concept]{pknca_concept()}} and the concept cannot 
 \code{depends}.}
 \item{\code{route}}{The routes of administration the parameter applies to
 (see \code{\link[=pknca_routes]{pknca_routes()}}).  Derived as IV bolus for anything calculated
-from \code{c0} or from a parameter declared bolus-only (even when it also
-needs a dose duration), as intravenous for anything else needing a
-dose duration, and as any route otherwise.}
+from \code{c0} (even when it also needs a dose duration), as intravenous
+for anything else needing a dose duration, as IV bolus for anything
+else calculated from a parameter declared bolus-only, and as any route
+otherwise.}
 \item{\code{dosing}}{The dosing patterns the parameter applies to (see
 \code{\link[=pknca_dosing]{pknca_dosing()}}).  Derived as single-dose for anything calculated
 from an extrapolation to infinity.  By default (\code{dosing_propagates = TRUE}; see \code{dosing_propagates} below), a declared value propagates to
@@ -174,15 +174,6 @@ so registering it again does not drop them.  Registering a parameter
 under a name that is an earlier name of another parameter replaces the
 alias for the session, with a \code{pknca_message_historical_name_replaced}
 message.  See \code{\link[=pknca_parameter_renames]{pknca_parameter_renames()}}.}
-
-\item{by_route}{A named list keyed by route classes from \code{\link[=pknca_routes]{pknca_routes()}}
-(\code{"extravascular"}, \code{"iv_bolus"}, \code{"iv_infusion"},
-\code{"iv_continuous_infusion"}), each element a named list with \code{formalsmap}
-and/or \code{depends}.  For an interval whose route class is named, the given
-\code{formalsmap} and/or \code{depends} replace the parameter's defaults (an element
-that gives only one keeps the other).  Not supported when \code{FUN} is \code{NA}
-(including sparse-only parameters), and \code{by_route} formalsmaps may not
-contain \code{\link[=pknca_ref]{pknca_ref()}}.  Defaults to \code{list()}.}
 }
 \value{
 NULL (Calling this function has a side effect of changing the

@@ -334,6 +334,12 @@ sparse_pk_weighted <- function(sparse_pk) {
 #'   [pk.calc.sparse_auc()])
 #' @param iv_bolus Back-extrapolate to \eqn{C_0} when there is no concentration
 #'   at time 0?
+#' @param bolus_times Optional numeric vector of IV bolus times relative to the
+#'   interval start (`0`).  When `NULL` (default), `iv_bolus` controls whether
+#'   time `0` is back-extrapolated.
+#' @param start_conc Optional numeric concentration to place at time `0` as a
+#'   known (zero-variance) value when `0` is not in `bolus_times` and the first
+#'   sample is after time `0` (used for IV infusions without a time-0 sample).
 #' @param lambda_z_se How the standard error accounts for `lambda.z` (see
 #'   Details and the `sparse_lambda_z_se` option of [PKNCA.options()])
 #' @inheritParams pk.calc.sparse_auc
@@ -367,7 +373,8 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
                             lambda.z.time.first = NA, lambda.z.time.last = NA,
                             lambda.z.n.points = NA,
                             moment = FALSE, extrapolate = TRUE, auc.type = "AUClast",
-                            iv_bolus = FALSE, lambda_z_se = "delta",
+                            iv_bolus = FALSE, bolus_times = NULL,
+                            start_conc = NA_real_, lambda_z_se = "delta",
                             hl_method = "log-linear",
                             conc.blq = NULL, options = list(),
                             .call = rlang::caller_env()) {
@@ -430,6 +437,11 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
       )
     return(na_ret)
   }
+  if (is.null(bolus_times)) {
+    bolus_times <- if (iv_bolus) 0 else numeric(0)
+  }
+  bolus_at_zero <- any(bolus_times == 0)
+  inner_boluses <- sort(unique(bolus_times[bolus_times > 0]))
   # The area starts at time 0 (the start of the interval in pk.nca()), as for
   # the sparse AUClast
   times <- sparse_pk_attribute(sparse_pk, "time")
@@ -440,7 +452,7 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
       conc = means, time = times,
       time.dose = 0, check = FALSE
     )
-  if (iv_bolus && time_first == 0 && is.na(c0_at_zero)) {
+  if (bolus_at_zero && time_first == 0 && is.na(c0_at_zero)) {
     # As in pk.calc.c0(), a mean at time 0 is C0 after an IV bolus only when
     # it is above the next mean: a zero (measured or imputed, as by
     # start_conc0) or a trough is not, so C0 is back-extrapolated.
@@ -449,8 +461,19 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
     time_first <- min(sparse_pk_attribute(sparse_pk, "time"))
   }
   c0 <- list(c0 = NA_real_, gradient = numeric(), method = NA_character_)
-  if (time_first > 0 && iv_bolus) {
-    c0 <- sparse_c0(sparse_pk)
+  if (time_first > 0 && bolus_at_zero) {
+    first_c0_end <- if (length(inner_boluses) > 0L) inner_boluses[1L] else Inf
+    c0_mask <- sparse_pk_attribute(sparse_pk, "time") <= first_c0_end
+    if (!any(c0_mask)) {
+      na_ret$estimate <- structure(
+        NA_real_,
+        exclude = "No concentration after the IV bolus dose in the interval"
+      )
+      return(na_ret)
+    }
+    sub_pk_0 <- sparse_pk[c0_mask]
+    class(sub_pk_0) <- "sparse_pk"
+    c0 <- sparse_c0(sub_pk_0, time.dose = 0)
     # C0 enters the mean profile as a known (imputed) concentration; its
     # uncertainty is in its gradient below
     c0_entry <-
@@ -463,6 +486,20 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
         mean_method = "arithmetic mean, <=50% BLQ"
       ))
     sparse_pk <- c(c0_entry, sparse_pk)
+    class(sparse_pk) <- "sparse_pk"
+  } else if (time_first > 0 && !is.na(start_conc)) {
+    # IV infusion without a sample at time 0: insert the start concentration as
+    # a known fixed point (zero variance), matching dense aucivint/auciv.
+    start_entry <-
+      list(list(
+        time = 0,
+        conc = start_conc,
+        subject = NA,
+        imputed = TRUE,
+        mean = start_conc,
+        mean_method = "arithmetic mean, <=50% BLQ"
+      ))
+    sparse_pk <- c(start_entry, sparse_pk)
     class(sparse_pk) <- "sparse_pk"
   } else if (time_first > 0) {
     warn_message <-
@@ -479,14 +516,8 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
   }
   # The extrapolation to infinity starts from tlast; the profile is already
   # cleaned above so a prepended C0 is not removed by conc.blq.
-  sparse_pk <-
-    sparse_auc_weight_type(
-      sparse_pk,
-      auc.type = if (extrapolate) "AUClast" else auc.type
-    )
   times <- sparse_pk_attribute(sparse_pk, "time")
   means <- sparse_pk_attribute(sparse_pk, "mean")
-  weights <- sparse_pk_attribute(sparse_pk, "weight")
   idx_last <- max(c(0L, which(!(means %in% c(NA, 0)))))
   if (extrapolate && (idx_last == 0L || is.na(lambda.z) || lambda.z <= 0)) {
     return(na_ret)
@@ -505,11 +536,36 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
   } else {
     values <- means
   }
-  estimate <- sum(weights*values)
-  if (!is.na(c0$c0) && !moment) {
-    # The weight of C0 (the first trapezoid) passes to the means it comes from;
-    # time 0 is first, and the gradient is over the measured times after it
-    weights[-1] <- weights[-1] + weights[1]*c0$gradient
+  auc_type_wt <- if (extrapolate) "AUClast" else auc.type
+  if (length(inner_boluses) == 0L) {
+    sparse_pk <- sparse_auc_weight_type(sparse_pk, auc.type = auc_type_wt)
+    weights <- sparse_pk_attribute(sparse_pk, "weight")
+    estimate <- sum(weights * values)
+    if (!is.na(c0$c0) && !moment) {
+      # The weight of C0 (the first trapezoid) passes to the means it comes
+      # from; time 0 is first, and the gradient is over the measured times
+      # after it.
+      n_grad <- length(c0$gradient)
+      idx_grad <- seq.int(2L, 1L + n_grad)
+      weights[idx_grad] <- weights[idx_grad] + weights[1L] * c0$gradient
+    }
+  } else {
+    piece_res <- sparse_auxc_inner_boluses(
+      sparse_pk = sparse_pk,
+      times = times,
+      means = means,
+      values = values,
+      c0_start = c0,
+      inner_boluses = inner_boluses,
+      moment = moment,
+      auc_type_wt = auc_type_wt
+    )
+    if (!is.null(piece_res$exclude)) {
+      na_ret$estimate <- structure(NA_real_, exclude = piece_res$exclude)
+      return(na_ret)
+    }
+    estimate <- piece_res$estimate
+    weights <- piece_res$weights
   }
   if (extrapolate) {
     tlast <- times[idx_last]
@@ -602,29 +658,120 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
 #'   `sparse_pk`, and the `method` used
 #' @keywords Internal
 #' @noRd
-sparse_c0 <- function(sparse_pk) {
+sparse_c0 <- function(sparse_pk, time.dose = 0) {
   times <- sparse_pk_attribute(sparse_pk, "time")
   means <- sparse_pk_attribute(sparse_pk, "mean")
   gradient <- rep(0, length(means))
   for (method in c("logslope", "c1", "cmin", "set0")) {
     c0 <-
       c0_first_method(
-        conc = means, time = times, time.dose = 0, method = method
+        conc = means, time = times, time.dose = time.dose, method = method
       )
     if (!is.na(c0)) {
       break
     }
   }
   if (method == "logslope") {
-    gradient[1] <- c0*times[2]/((times[2] - times[1])*means[1])
-    gradient[2] <- -c0*times[1]/((times[2] - times[1])*means[2])
+    dt1 <- times[1L] - time.dose
+    dt2 <- times[2L] - time.dose
+    gradient[1L] <- c0 * dt2 / ((dt2 - dt1) * means[1L])
+    gradient[2L] <- -c0 * dt1 / ((dt2 - dt1) * means[2L])
   } else if (method == "c1") {
-    gradient[1] <- 1
+    gradient[1L] <- 1
   } else if (method == "cmin" && c0 > 0) {
     # A mean of zero is set by the BLQ rule, not estimated, so it has no gradient
     gradient[which.min(means)] <- 1
   }
   list(c0 = c0, gradient = gradient, method = method)
+}
+
+# Piecewise linear-trapezoidal estimate and delta-method weights when one or
+# more IV boluses fall inside the interval (at `inner_boluses > 0`).
+sparse_auxc_inner_boluses <- function(sparse_pk, times, means, values,
+                                      c0_start, inner_boluses, moment,
+                                      auc_type_wt) {
+  pb_mask <- post_bolus_sample_mask(
+    conc = means,
+    time = times,
+    time.dose = inner_boluses,
+    route = rep("intravascular", length(inner_boluses)),
+    duration.dose = rep(0, length(inner_boluses)),
+    include_first = TRUE,
+    snap = FALSE
+  )
+  pb_times <- times[pb_mask]
+  bounds <- c(0, inner_boluses, Inf)
+  n_pieces <- length(bounds) - 1L
+  weights <- rep(0, length(sparse_pk))
+  estimate <- 0
+  for (k in seq_len(n_pieces)) {
+    t_lo <- bounds[k]
+    t_hi <- bounds[k + 1L]
+    hi_is_pb <- is.finite(t_hi) && (t_hi %in% pb_times)
+    in_hi <- if (hi_is_pb) times < t_hi else times <= t_hi
+    is_first <- k == 1L
+    if (is_first) {
+      idx_p <- which(times >= t_lo & in_hi)
+      if (length(idx_p) < 2L) next
+      sub_pk <- sparse_pk[idx_p]
+      class(sub_pk) <- "sparse_pk"
+      sub_pk <- sparse_auc_weight_type(sub_pk, auc.type = auc_type_wt)
+      w_p <- sparse_pk_attribute(sub_pk, "weight")
+      estimate <- estimate + sum(w_p * values[idx_p])
+      weights[idx_p] <- weights[idx_p] + w_p
+      if (!is.na(c0_start$c0) && !moment) {
+        n_grad <- length(c0_start$gradient)
+        idx_g <- idx_p[seq.int(2L, 1L + n_grad)]
+        weights[idx_g] <- weights[idx_g] + w_p[1L] * c0_start$gradient
+      }
+    } else {
+      idx_after <- which(times > t_lo & in_hi)
+      if (length(idx_after) == 0L) {
+        return(list(
+          exclude = "No concentration after the IV bolus dose in the interval"
+        ))
+      }
+      idx_at <- which(times == t_lo)
+      c0_at <- pk.calc.c0.method.c0_above_c1(
+        conc = means[c(idx_at, idx_after)],
+        time = times[c(idx_at, idx_after)],
+        time.dose = t_lo, check = FALSE
+      )
+      if (!is.na(c0_at)) {
+        c0_k <- list(c0 = c0_at, gradient = numeric(0), method = "c0_above_c1")
+        idx_p <- c(idx_at, idx_after)
+        sub_pk <- sparse_pk[idx_p]
+        class(sub_pk) <- "sparse_pk"
+        sub_pk <- sparse_auc_weight_type(sub_pk, auc.type = auc_type_wt)
+        w_p <- sparse_pk_attribute(sub_pk, "weight")
+        estimate <- estimate + sum(w_p * values[idx_p])
+        weights[idx_p] <- weights[idx_p] + w_p
+      } else {
+        sub_after <- sparse_pk[idx_after]
+        class(sub_after) <- "sparse_pk"
+        c0_k <- sparse_c0(sub_after, time.dose = t_lo)
+        c0_entry <- list(list(
+          time = t_lo,
+          conc = c0_k$c0,
+          subject = NA,
+          imputed = TRUE,
+          mean = c0_k$c0,
+          mean_method = "arithmetic mean, <=50% BLQ"
+        ))
+        sub_pk <- c(c0_entry, sub_after)
+        class(sub_pk) <- "sparse_pk"
+        sub_pk <- sparse_auc_weight_type(sub_pk, auc.type = auc_type_wt)
+        w_p <- sparse_pk_attribute(sub_pk, "weight")
+        val_c0 <- if (moment) t_lo * c0_k$c0 else c0_k$c0
+        estimate <- estimate + w_p[1L] * val_c0 +
+          sum(w_p[-1L] * values[idx_after])
+        grad_scale <- if (moment) t_lo / times[idx_after] else 1
+        weights[idx_after] <-
+          weights[idx_after] + w_p[-1L] + w_p[1L] * grad_scale * c0_k$gradient
+      }
+    }
+  }
+  list(estimate = estimate, weights = weights, exclude = NULL)
 }
 
 #' Calculate the variance for the AUC of sparsely sampled PK

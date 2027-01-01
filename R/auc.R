@@ -643,7 +643,8 @@ pk.calc.aumcinf.obs_sparse <- function(conc, time, subject, lambda.z,
 sparse_auxc_result <- function(conc, time, subject, lambda.z = NA,
                                lambda.z.time.first = NA, lambda.z.time.last = NA,
                                lambda.z.n.points = NA, moment, extrapolate,
-                               auc.type = "AUClast", iv_bolus = FALSE, name,
+                               auc.type = "AUClast", iv_bolus = FALSE,
+                               bolus_times = NULL, start_conc = NA_real_, name,
                                ..., options) {
   # The errors name the argument of the exported estimator that called this
   call <- rlang::caller_env()
@@ -674,7 +675,8 @@ sparse_auxc_result <- function(conc, time, subject, lambda.z = NA,
       conc=conc, time=time, subject=subject, lambda.z=lambda.z,
       lambda.z.time.first=lambda.z.time.first, lambda.z.time.last=lambda.z.time.last,
       lambda.z.n.points=lambda.z.n.points, moment=moment, extrapolate=extrapolate,
-      auc.type=auc.type, iv_bolus=iv_bolus, lambda_z_se=lambda_z_se,
+      auc.type=auc.type, iv_bolus=iv_bolus, bolus_times=bolus_times,
+      start_conc=start_conc, lambda_z_se=lambda_z_se,
       hl_method=PKNCA.choose.option(name="hl_method", options=options),
       conc.blq=dots$conc.blq, options=options, .call = call
     )

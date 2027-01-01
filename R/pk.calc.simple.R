@@ -1053,15 +1053,24 @@ add.interval.col(
   desc = "Degree of fluctuation",
   depends = c("cmax", "cmin", "cav.last"),
   formalsmap = list(cav = "cav.last"),
-  by_route = list(
-    iv_bolus = list(
-      formalsmap = list(cav = "cav.iv.last"),
-      depends = c("cmax", "cmin", "cav.iv.last")
-    )
-  ),
   pptestcd_cdisc = "DEGFLUC",
   pptest_cdisc = "Degree of fluctuation",
   formula = "$DF = 100 \\cdot \\frac{C_{\\max} - C_{\\min}}{C_{av}}$",
+  selection = list(dosing = c("multiple", "steady_state"))
+)
+
+add.interval.col(
+  "deg.fluc.iv",
+  FUN = "pk.calc.deg.fluc",
+  unit_type = "%",
+  pretty_name = "Degree of fluctuation (IV dosing)",
+  desc = "Degree of fluctuation (IV)",
+  depends = c("cmax", "cmin", "cav.iv.last"),
+  formalsmap = list(cav = "cav.iv.last"),
+  pptestcd_cdisc = "DEGFLCIV",
+  pptest_cdisc = "Degree of fluctuation (IV)",
+  formula =
+    "$DF_{\\text{iv}} = 100 \\cdot \\frac{C_{\\max} - C_{\\min}}{C_{av,\\text{iv,last}}}$",
   selection = list(dosing = c("multiple", "steady_state"))
 )
 
@@ -1391,7 +1400,7 @@ PKNCA.set.summary(
   name = c(
     "aucpext.inf.obs", "aucpext.inf.pred",
     "aucivpext.inf.obs", "aucivpext.inf.pred",
-    "deg.fluc", "swing"
+    "deg.fluc", "deg.fluc.iv", "swing"
   ),
   description = "arithmetic mean and standard deviation",
   point = business.mean,

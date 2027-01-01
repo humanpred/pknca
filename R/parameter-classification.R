@@ -46,22 +46,14 @@ is_dose_normalized <- function(spec) {
   identical(spec$FUN, "pk.calc.dn")
 }
 
-# Union of parameter_deps_for_route() over several parameters, skipping any
-# that are not registered (another package may have removed one).  With
-# `route = NULL`, uses the union dependency graph across all routes; with a
-# route class from pknca_routes(), uses that route's dependency graph.
-deps_union <- function(params, all_intervals, route = NULL) {
+# Union of get.parameter.deps() over several parameters, skipping any that are
+# not registered (another package may have removed one).
+deps_union <- function(params, all_intervals) {
   params <- intersect(params, names(all_intervals))
   if (length(params) == 0) {
     return(character(0))
   }
-  sort(
-    unique(
-      unlist(
-        lapply(X = params, FUN = parameter_deps_for_route, route = route)
-      )
-    )
-  )
+  sort(unique(unlist(lapply(X = params, FUN = get.parameter.deps))))
 }
 
 # Resolve the concept for every parameter at once:  the declared concept, then
@@ -101,7 +93,7 @@ classify_concepts <- function(all_intervals) {
             checkmate::test_string(spec$formalsmap$parameter)) {
           spec$formalsmap$parameter
         } else {
-          spec_all_depends(spec)
+          spec$depends
         }
       inherited <- unique(stats::na.omit(ret[sources]))
       if (length(inherited) == 1) {
@@ -112,47 +104,35 @@ classify_concepts <- function(all_intervals) {
   ret
 }
 
-# Which routes each parameter applies to.  Declared wins.  Otherwise a
-# parameter is judged on each route using that route's own dependency graph:
+# Which routes each parameter applies to.  Declared wins.  Otherwise:
 #
-#   `c0` is the concentration back-extrapolated to the time of an intravenous
-#   bolus.  There is no back-extrapolated triangle for an infusion, so a
-#   parameter that reaches `c0` or a bolus-only seed on a non-bolus route
-#   does not apply to that route; a parameter reaching `c0` only through its
-#   `iv_bolus` variant stays available on the other routes where its inputs
-#   are valid.
+#   `c0` and anything calculated from `c0` is bolus-only (even if it also
+#   needs a dose duration).
 #
-#   A parameter needing a dose duration on the extravascular route does not
-#   apply extravascularly, and applies to every intravenous route where it
-#   does not reach `c0` or a bolus-only seed.
+#   Anything else needing a dose duration applies to every intravenous route
+#   (bolus, infusion, continuous infusion), including `mrt.iv.*`, `vss.iv.*`,
+#   `mrt.ivint.*`, `vss.ivint.*`, `mrt.ivmd.*`, and `vss.ivmd.*`.
+#
+#   Anything else calculated from a parameter declared bolus-only (the `auciv*`
+#   and `aucivint.*` families: `cl.iv.*`, `vz.iv.*`, `cav.iv.*`, `deg.fluc.iv`,
+#   and their interval counterparts) applies to IV bolus only, so infusion
+#   tables keep the plain family.
 #
 # `ceoi` declares itself, because a continuous infusion never reaches an end
 # of infusion.
 classify_routes <- function(all_intervals) {
-  specs <- set_requires_inputs(names(all_intervals), route = "extravascular")
+  specs <- set_requires_inputs(names(all_intervals))
   needs_duration <-
     names(specs)[vapply(specs, function(x) isTRUE(x$requires_dose_dur), TRUE)]
-  # Back-extrapolation to C0 needs a bolus, whether from the c0 parameter or
-  # within a parameter declared bolus-only (the IV interval AUCs back-extrapolate
-  # C0 of the dose that starts the interval themselves), and so does everything
-  # calculated from one
+  from_c0 <- deps_union("c0", all_intervals)
   bolus_seeds <-
     names(all_intervals)[vapply(
       X = all_intervals,
       FUN = function(x) identical(x$selection$route, "iv_bolus"),
       FUN.VALUE = TRUE
     )]
-  non_bolus <- setdiff(pknca_routes(), "iv_bolus")
-  back_extrapolated <-
-    stats::setNames(
-      lapply(
-        X = non_bolus,
-        FUN = deps_union,
-        params = c("c0", bolus_seeds),
-        all_intervals = all_intervals
-      ),
-      non_bolus
-    )
+  from_bolus_seeds <- deps_union(bolus_seeds, all_intervals)
+  all_iv <- setdiff(pknca_routes(), "extravascular")
   lapply(
     X = stats::setNames(names(all_intervals), names(all_intervals)),
     FUN = function(n) {
@@ -160,17 +140,16 @@ classify_routes <- function(all_intervals) {
       if (!is.null(declared)) {
         return(declared)
       }
-      routes <- pknca_routes()
-      keep <- stats::setNames(rep(TRUE, length(routes)), routes)
-      for (r in non_bolus) {
-        if (n %in% back_extrapolated[[r]]) {
-          keep[[r]] <- FALSE
-        }
+      if (n %in% from_c0) {
+        return("iv_bolus")
       }
       if (n %in% needs_duration) {
-        keep[["extravascular"]] <- FALSE
+        return(all_iv)
       }
-      routes[keep]
+      if (n %in% from_bolus_seeds) {
+        return("iv_bolus")
+      }
+      pknca_routes()
     }
   )
 }
@@ -259,7 +238,7 @@ dosing_reported_with <- function(seed, all_intervals) {
     names(all_intervals)[vapply(
       X = all_intervals,
       FUN = function(x) {
-        is_dose_normalized(x) && any(spec_all_depends(x) %in% outputs)
+        is_dose_normalized(x) && any(x$depends %in% outputs)
       },
       FUN.VALUE = TRUE
     )]

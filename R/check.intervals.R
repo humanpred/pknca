@@ -454,21 +454,13 @@ check_interval_ref_vary_cols <- function(x) {
   x
 }
 
-# Helper function to get.parameter.deps to determine the function map.  When
-# `route` is a route class from pknca_routes(), uses that route's formalsmap;
-# when `route` is NULL (union over routes), includes any `by_route` overrides
-# so parameters only share a key when their route behavior matches too.
-get.parameter.deps_helper_funmap <- function(x, all_intervals, route = NULL) {
+# Helper function to get.parameter.deps to determine the function map.
+get.parameter.deps_helper_funmap <- function(x, all_intervals) {
   own_fun <- interval_col_fun(x)
   if (!is.na(own_fun)) {
     # Its own calculation function, which for a sparse-only parameter is its
     # sparse estimator
-    fm <- spec_formalsmap_for_route(x, route = route)
-    ret <- append(list(own_fun), fm)
-    if (is.null(route) && length(x$by_route) > 0L) {
-      ret <- append(ret, list(by_route = x$by_route))
-    }
-    return(ret)
+    return(append(list(own_fun), interval_col_formalsmap(x)))
   }
   if (is.null(x$depends)) {
     # For columnns like "start" and "end"
@@ -500,23 +492,12 @@ get.parameter.deps_helper_funkey <- function(x) {
 }
 
 # The index get.parameter.deps() searches, built once per state of the
-# registry and route class:  the calculation of each parameter
+# registry:  the calculation of each parameter
 # (get.parameter.deps_helper_funkey()) and each dependency as a pair of
-# parameter names (`from` depends on `to`).  With `route = NULL`, edges are
-# the union across the default and every `by_route` override; with a route
-# class from pknca_routes(), edges follow that route's `depends`.
-parameter_deps_index <- function(route = NULL) {
-  if (!is.null(route)) {
-    route <- match.arg(route, choices = pknca_routes())
-  }
+# parameter names (`from` depends on `to`).
+parameter_deps_index <- function() {
   all_intervals <- get.interval.cols()
-  route_key <- route %||% ".all"
-  cached <-
-    interval_cols_cache_get(
-      "parameter_deps_index",
-      all_intervals,
-      key = route_key
-    )
+  cached <- interval_cols_cache_get("parameter_deps_index", all_intervals)
   if (!is.null(cached)) {
     return(cached)
   }
@@ -524,27 +505,16 @@ parameter_deps_index <- function(route = NULL) {
     lapply(
       X = all_intervals,
       FUN = get.parameter.deps_helper_funmap,
-      all_intervals = all_intervals,
-      route = route
+      all_intervals = all_intervals
     )
-  depends <-
-    if (is.null(route)) {
-      lapply(X = all_intervals, FUN = spec_all_depends)
-    } else {
-      lapply(X = all_intervals, FUN = spec_depends_for_route, route = route)
-    }
+  depends <- lapply(X = all_intervals, FUN = "[[", "depends")
   value <-
     list(
       fun_key = vapply(X = funmap, FUN = get.parameter.deps_helper_funkey, FUN.VALUE = ""),
       from = rep(names(depends), lengths(depends)),
       to = unlist(depends, use.names = FALSE)
     )
-  interval_cols_cache_set(
-    "parameter_deps_index",
-    value,
-    all_intervals,
-    key = route_key
-  )
+  interval_cols_cache_set("parameter_deps_index", value, all_intervals)
   value
 }
 
@@ -560,17 +530,6 @@ assert_deps_parameter <- function(x, all_intervals = get.interval.cols()) {
     )
   }
   invisible(all_intervals)
-}
-
-# Parameters depending on `x` for one route class (from pknca_routes()), or
-# the union over every route when `route` is NULL.
-parameter_deps_for_route <- function(x, route = NULL) {
-  assert_deps_parameter(x)
-  sort(
-    get.parameter.deps_helper_searchdeps(
-      x, parameter_deps_index(route = route)
-    )
-  )
 }
 
 # Helper function to get.parameter.deps to find all parameters that are
@@ -612,17 +571,11 @@ pknca_requires_inputs <-
 # The registry entries for `params`, each with its `requires_*` values added.
 # Those are worked out on first use, because a parameter may be registered
 # before what it depends on, and cached outside the registry (see
-# interval_cols_derived()).  When `route` is a route class from
-# pknca_routes(), requirements follow that route's inputs; when NULL, the
-# union over all routes is used.
-set_requires_inputs <- function(params, route = NULL) {
-  if (!is.null(route)) {
-    route <- match.arg(route, choices = pknca_routes())
-  }
+# interval_cols_derived()).
+set_requires_inputs <- function(params) {
   all_intervals <- get.interval.cols()
   params <- intersect(params, names(all_intervals))
-  cache_type <- if (is.null(route)) "requires" else paste0("requires_", route)
-  known <- interval_cols_derived(all_intervals)[[cache_type]] %||% list()
+  known <- interval_cols_derived(all_intervals)$requires %||% list()
   unknown <- setdiff(params, names(known))
   if (length(unknown) > 0) {
     new_requires <- list()
@@ -631,8 +584,7 @@ set_requires_inputs <- function(params, route = NULL) {
         parameter_source_inputs(
           current_param,
           all_intervals = all_intervals,
-          optional_dose = FALSE,
-          route = route
+          optional_dose = FALSE
         )
       current_requires <- list()
       for (current_input in names(pknca_requires_inputs)) {
@@ -641,7 +593,7 @@ set_requires_inputs <- function(params, route = NULL) {
       }
       new_requires[[current_param]] <- current_requires
     }
-    set_interval_cols_derived(cache_type, new_requires)
+    set_interval_cols_derived("requires", new_requires)
     known[names(new_requires)] <- new_requires
   }
   ret <- all_intervals[params]
@@ -653,13 +605,13 @@ set_requires_inputs <- function(params, route = NULL) {
 
 # Which requested parameters need any of `absent`, the inputs that were not
 # given.  Names are those of `pknca_requires_inputs`.
-uncalculable_without <- function(intervals, absent, route = NULL) {
+uncalculable_without <- function(intervals, absent) {
   checkmate::assert_subset(absent, names(pknca_requires_inputs))
   params <- interval_requested_params(intervals, expand = FALSE)
   if (length(params) == 0 || length(absent) == 0) {
     return(character(0))
   }
-  specs <- set_requires_inputs(params, route = route)
+  specs <- set_requires_inputs(params)
   keep <-
     vapply(
       X = specs,
@@ -711,14 +663,16 @@ absent_conc_inputs <- function(o_conc) {
 # the whole terminal-phase family as uncalculable whenever dosing is absent.
 # The AUCint family bounds its interpolation and extrapolation by the doses
 # around the interval when dosing is available and falls back to interpolating
-# across the whole profile when it is not (#539).  The IV interval AUCs need the
-# dose times to find the bolus that starts the interval, but take the route and
-# duration only to tell a bolus from an infusion, so those do not make them
-# infusion parameters.
+# across the whole profile when it is not (#539).  The IV AUCs and IV interval
+# AUCs need the dose times to locate IV doses in the interval, but take the
+# route and duration only to tell a bolus from an infusion, so those do not
+# make them infusion-only parameters.
 pknca_optional_dose_args <-
   c(
     list(pk.calc.half.life = c("time.dose", "duration.dose")),
     list(
+      pk.calc.auciv = c("route", "duration.dose"),
+      pk.calc.aumciv = c("route", "duration.dose"),
       pk.calc.auciv.int = c("route", "duration.dose"),
       pk.calc.aumciv.int = c("route", "duration.dose")
     ),
@@ -760,11 +714,8 @@ parameter_direct_refs_one <- function(spec_fun, fun, spec_formalsmap, deps,
 # What a single parameter is calculated from: its function's formals after the
 # formalsmap is applied, plus the parameters it declares a dependency on.  A
 # parameter with `FUN = NA` is produced by another parameter's function, so the
-# chain continues through `depends`.  With `route = NULL`, returns the union
-# over the default and all `by_route` variants; with a route class from
-# pknca_routes(), uses that route's `formalsmap` and `depends`.
-parameter_direct_refs <- function(x, all_intervals, optional_dose,
-                                  route = NULL) {
+# chain continues through `depends`.
+parameter_direct_refs <- function(x, all_intervals, optional_dose) {
   spec <- all_intervals[[x]]
   if (is.null(spec)) {
     return(character(0))
@@ -777,48 +728,18 @@ parameter_direct_refs <- function(x, all_intervals, optional_dose,
   if (is.null(fun)) {
     return(unique(spec$depends))  # nocov
   }
-  if (!is.null(route)) {
-    return(
-      parameter_direct_refs_one(
-        spec_fun = spec_fun,
-        fun = fun,
-        spec_formalsmap = spec_formalsmap_for_route(spec, route = route),
-        deps = spec_depends_for_route(spec, route = route),
-        optional_dose = optional_dose
-      )
-    )
-  }
-  ret <-
-    parameter_direct_refs_one(
-      spec_fun = spec_fun,
-      fun = fun,
-      spec_formalsmap = interval_col_formalsmap(spec),
-      deps = spec$depends,
-      optional_dose = optional_dose
-    )
-  if (length(spec$by_route) > 0L) {
-    for (current_route in names(spec$by_route)) {
-      ret <-
-        c(
-          ret,
-          parameter_direct_refs_one(
-            spec_fun = spec_fun,
-            fun = fun,
-            spec_formalsmap =
-              spec_formalsmap_for_route(spec, route = current_route),
-            deps = spec_depends_for_route(spec, route = current_route),
-            optional_dose = optional_dose
-          )
-        )
-    }
-  }
-  unique(ret)
+  parameter_direct_refs_one(
+    spec_fun = spec_fun,
+    fun = fun,
+    spec_formalsmap = interval_col_formalsmap(spec),
+    deps = spec$depends,
+    optional_dose = optional_dose
+  )
 }
 
 # Everything `x` is calculated from, following each reference to a source input.
 parameter_source_inputs <- function(x, all_intervals = get.interval.cols(),
-                                    optional_dose = TRUE, seen = character(0),
-                                    route = NULL) {
+                                    optional_dose = TRUE, seen = character(0)) {
   if (x %in% seen) {
     return(character(0))
   }
@@ -826,8 +747,7 @@ parameter_source_inputs <- function(x, all_intervals = get.interval.cols(),
   ret <- character(0)
   refs <-
     parameter_direct_refs(
-      x, all_intervals = all_intervals, optional_dose = optional_dose,
-      route = route
+      x, all_intervals = all_intervals, optional_dose = optional_dose
     )
   for (current_ref in refs) {
     if (current_ref %in% names(all_intervals)) {
@@ -836,7 +756,7 @@ parameter_source_inputs <- function(x, all_intervals = get.interval.cols(),
           ret,
           parameter_source_inputs(
             current_ref, all_intervals = all_intervals,
-            optional_dose = optional_dose, seen = seen, route = route
+            optional_dose = optional_dose, seen = seen
           )
         )
     } else {
@@ -868,12 +788,6 @@ parameter_source_inputs <- function(x, all_intervals = get.interval.cols(),
 #'   arguments of the calculation functions, such as `"options"`, `"check"`,
 #'   and `"manually.selected.points"`.
 #'
-#'   For a parameter registered with route-specific inputs (the `by_route`
-#'   argument of [add.interval.col()]), both directions take the union over
-#'   every route:  with `recursive = FALSE`, a parameter that depends on `x`
-#'   for any route is included, and with `recursive = TRUE`, every input used
-#'   on any route is included.
-#'
 #'   Both directions follow `depends`, which links parameters calculated in
 #'   the same interval.  A secondary parameter that reads `x` from another
 #'   interval through [pknca_ref()] (such as `clr.inf.obs` reading the plasma
@@ -883,11 +797,11 @@ parameter_source_inputs <- function(x, all_intervals = get.interval.cols(),
 #' @export
 get.parameter.deps <- function(x, recursive = FALSE) {
   checkmate::assert_flag(recursive)
+  all_intervals <- assert_deps_parameter(x)
   if (recursive) {
-    all_intervals <- assert_deps_parameter(x)
     return(sort(parameter_source_inputs(x, all_intervals = all_intervals, optional_dose = TRUE)))
   }
-  parameter_deps_for_route(x, route = NULL)
+  sort(get.parameter.deps_helper_searchdeps(x, parameter_deps_index()))
 }
 
 #' Get interval bounds as numbers for comparison

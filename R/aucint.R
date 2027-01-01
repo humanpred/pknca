@@ -109,6 +109,8 @@
 #'   `0`).
 #' @param .clast_name The name of `clast` in an error message:  the argument
 #'   as the calling function names it (such as `clast.obs`)
+#' @param .time_origin Internal: time origin for AUMC weighting (defaults to
+#'   the interval start)
 #' @param fun_linear,fun_log,fun_inf Integration functions for linear,
 #'   logarithmic, and infinite extrapolation methods.
 #' @param ... For `pk.calc.auxcint()`, only `conc.origin` (passed to
@@ -142,7 +144,8 @@ pk.calc.auxcint <- function(conc, time,
                             fun_log,
                             fun_inf,
                             ...,
-                            .clast_name = "clast") {
+                            .clast_name = "clast",
+                            .time_origin = NULL) {
   # Check inputs
   call <- rlang::caller_env()
   dots <- assert_unknown_dots(NULL, ..., allowed = "conc.origin", call = call)
@@ -248,7 +251,8 @@ pk.calc.auxcint <- function(conc, time,
       )
     }
     pieces[[k]] <- auxcint_single(
-      data = sub_data, interval = sub_int, time_origin = interval[1L],
+      data = sub_data, interval = sub_int,
+      time_origin = .time_origin %||% interval[1L],
       clast_given = is_last && clast_given, clast = clast_val,
       lambda.z = lambda.z, dose_aware = dose_aware,
       time.dose = sub_doses$time.dose, route = sub_doses$route,
