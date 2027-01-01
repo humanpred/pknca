@@ -340,3 +340,74 @@ test_that("pknca_unique_names avoids existing names and handles edge cases", {
   expect_error(pknca_unique_names("a", ""))
   expect_error(pknca_unique_names(1L, "a"))
 })
+
+test_that("pknca_unique_rows handles zero-column and one-column data frames and tibbles", {
+  # data.frame with 0 columns and 0, 1, and 3 rows
+  df_0x0 <- data.frame(a = 1:3)[0L, character(0), drop = FALSE]
+  df_1x0 <- data.frame(a = 1L)[, character(0), drop = FALSE]
+  df_3x0 <- data.frame(a = 1:3)[, character(0), drop = FALSE]
+
+  res_df_0 <- pknca_unique_rows(df_0x0)
+  expect_identical(class(res_df_0), "data.frame")
+  expect_identical(dim(res_df_0), c(0L, 0L))
+  expect_identical(res_df_0, data.frame())
+
+  res_df_1 <- pknca_unique_rows(df_1x0)
+  expect_identical(class(res_df_1), "data.frame")
+  expect_identical(dim(res_df_1), c(1L, 0L))
+  expect_identical(res_df_1, data.frame(row.names = 1L))
+
+  res_df_3 <- pknca_unique_rows(df_3x0)
+  expect_identical(class(res_df_3), "data.frame")
+  expect_identical(dim(res_df_3), c(1L, 0L))
+  expect_identical(res_df_3, data.frame(row.names = 1L))
+
+  # tibble with 0 columns and 0, 1, and 3 rows
+  tb_0x0 <- tibble::tibble(a = 1:3)[0L, character(0), drop = FALSE]
+  tb_1x0 <- tibble::tibble(a = 1L)[, character(0), drop = FALSE]
+  tb_3x0 <- tibble::tibble(a = 1:3)[, character(0), drop = FALSE]
+
+  res_tb_0 <- pknca_unique_rows(tb_0x0)
+  expect_identical(class(res_tb_0), c("tbl_df", "tbl", "data.frame"))
+  expect_identical(dim(res_tb_0), c(0L, 0L))
+  expect_identical(res_tb_0, tibble::tibble())
+
+  res_tb_1 <- pknca_unique_rows(tb_1x0)
+  expect_identical(class(res_tb_1), c("tbl_df", "tbl", "data.frame"))
+  expect_identical(dim(res_tb_1), c(1L, 0L))
+  expect_identical(res_tb_1, tibble::tibble(.rows = 1L))
+
+  res_tb_3 <- pknca_unique_rows(tb_3x0)
+  expect_identical(class(res_tb_3), c("tbl_df", "tbl", "data.frame"))
+  expect_identical(dim(res_tb_3), c(1L, 0L))
+  expect_identical(res_tb_3, tibble::tibble(.rows = 1L))
+
+  # One-column data.frame and tibble (duplicates, NA, single row, empty)
+  expect_identical(
+    pknca_unique_rows(data.frame(x = c("a", "a", "b", NA_character_))),
+    data.frame(x = c("a", "b", NA_character_), row.names = c(1L, 3L, 4L))
+  )
+  expect_identical(
+    pknca_unique_rows(data.frame(x = "a")),
+    data.frame(x = "a")
+  )
+  expect_identical(
+    pknca_unique_rows(data.frame(x = character(0))),
+    data.frame(x = character(0))
+  )
+  expect_identical(
+    pknca_unique_rows(tibble::tibble(x = c("a", "a", "b", NA_character_))),
+    tibble::tibble(x = c("a", "b", NA_character_))
+  )
+  expect_identical(
+    pknca_unique_rows(tibble::tibble(x = "a")),
+    tibble::tibble(x = "a")
+  )
+  expect_identical(
+    pknca_unique_rows(tibble::tibble(x = character(0))),
+    tibble::tibble(x = character(0))
+  )
+
+  # Non-data.frame input fails validation
+  expect_error(pknca_unique_rows(1:3), regexp = "data\\.frame")
+})
