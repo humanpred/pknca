@@ -28,7 +28,9 @@ reports.
 
 ## Details
 
-ptr is `cmax/ctrough`.
+`ptr` is `cmax/ctrough`. It is registered with `unit_type = "unitless"`
+because it is a ratio of two concentrations rather than a fraction of a
+whole, so converting `"fraction"` to `"%"` leaves it unchanged.
 
 ## See also
 

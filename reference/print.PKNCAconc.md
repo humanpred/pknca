@@ -40,3 +40,7 @@ summary(object, n = 0, summarize = TRUE, ...)
 - object:
 
   The object to summarize
+
+## Value
+
+`x` (or `object`), invisibly.

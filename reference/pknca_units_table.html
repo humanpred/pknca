@@ -163,13 +163,14 @@ per kg.</p></li>
 kg.</p></li>
 <li><p>The fraction excreted (<code>fe</code>):  <code>"fraction"</code>.</p></li>
 </ul><p>The dose is per kg when its units (<code>doseu_pref</code>, or <code>doseu</code> when there is
-no <code>doseu_pref</code>) contain <code>"/kg"</code>.  <code>&lt;time&gt;</code> is <code>timeu_pref</code>, or <code>timeu</code>
-when there is no <code>timeu_pref</code>.  <code>volumeu_pref</code> replaces <code>"L"</code> and <code>"mL"</code>
-in all of these:  with <code>volumeu_pref = "mL"</code>, volumes and collected
-volumes are in <code>"mL"</code>, and clearances and renal clearances in
-<code>"mL/&lt;time&gt;"</code>.  The other preferred units (<code>concu_pref</code>, <code>amountu_pref</code>)
-do not change these targets.  <code>volumeu_pref</code> is used only by automatic
-conversion; with <code>auto_convert = FALSE</code>, it is ignored with a warning
+no <code>doseu_pref</code>) have <code>"kg"</code> in the denominator (such as <code>"mg/kg"</code> or
+<code>"mg kg-1"</code>).  <code>&lt;time&gt;</code> is <code>timeu_pref</code>, or <code>timeu</code> when there is no
+<code>timeu_pref</code>.  <code>volumeu_pref</code> replaces <code>"L"</code> and <code>"mL"</code> in all of these:
+with <code>volumeu_pref = "mL"</code>, volumes and collected volumes are in <code>"mL"</code>,
+and clearances and renal clearances in <code>"mL/&lt;time&gt;"</code>.  The other
+preferred units (<code>concu_pref</code>, <code>amountu_pref</code>) do not change these
+targets.  <code>volumeu_pref</code> is used only by automatic conversion; with
+<code>auto_convert = FALSE</code>, it is ignored with a warning
 (<code>pknca_warning_volumeu_pref_without_auto_convert</code>).</p>
 <p>A unit is converted only when the <code>units</code> package can convert it to the
 target, so a dose per m^2 or a concentration in <code>"IU/mL"</code> keeps its units.
@@ -198,8 +199,10 @@ result that names no reference – every primary parameter, and a secondary
 parameter calculated without a reference – hold <code>NA</code> in the <code>_ref</code>
 columns, and results carrying no reference group join to them.  A quotient
 whose two sides are convertible into one another is dimensionless, and such
-a row also gets "PPSTRESU" of "fraction" with the "conversion_factor" that
-turns the raw quotient into that number.</p>
+a row also gets "PPSTRESU" of "fraction" (for bioavailability <code>f.*</code>) or
+"unitless" (for <code>ratio.*</code>, and for <code>mr.*</code> when the units are neither mass
+nor molar) with the "conversion_factor" that turns the raw quotient into
+that number.</p>
 <p>With one set of units for every group there is no reference side to name
 and no <code>_ref</code> column is added.</p>
 <p>The standardized value of a secondary result is the quotient of its two
@@ -227,7 +230,7 @@ of amount is read from the numerator of the unit (what it measures):  a
 mass such as <code>"ng/mL"</code> or <code>"hr*ng/mL"</code>, or an amount of substance such as
 <code>"nmol/L"</code> or <code>"nM"</code>.  Any other unit (an activity or a count such as
 <code>"IU/mL"</code> or <code>"cpm/g"</code>, an equivalent such as <code>"ng eq/mL"</code>, or a unit
-written in capitals) leaves the ratio a <code>"fraction"</code>.  When the units of
+written in capitals) leaves the ratio <code>"unitless"</code>.  When the units of
 one analyte are a mass and of the other an amount of substance, the ratio
 is an error (<code>pknca_error_mr_units_mixed</code>), and so is one whose two
 analytes a given table does not both describe
@@ -249,99 +252,99 @@ parameter.  See <code><a href="../articles/v09-secondary-parameters.html">vignet
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="fu">pknca_units_table</span><span class="op">(</span><span class="op">)</span> <span class="co"># only parameters that are unitless</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     PPORRESU                   PPTESTCD</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1   unitless                  r.squared</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2   unitless              adj.r.squared</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3   unitless            lambda.z.corrxy</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4   unitless             tobit.residual</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5   unitless         adj.tobit.residual</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6   unitless         adj_tobit_residual</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 7   unitless             tobit_residual</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 8   fraction                        ptr</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 9   fraction                 ratio.cmax</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 10  fraction              ratio.auclast</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 11  fraction          ratio.aucint.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12  fraction           ratio.aucint.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 13  fraction                 span.ratio</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 14  fraction                     f.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 15  fraction                      f.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 16  fraction                 f.int.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 17  fraction                  f.int.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 18  fraction                  f.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 19  fraction                 f.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 20  fraction              f.int.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 21  fraction             f.int.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 22  fraction           ratio.aucinf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 23  fraction          ratio.aucinf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 24  fraction               ratio.aucall</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 25  fraction        ratio.aucivint.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 26  fraction         ratio.aucivint.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 27  fraction                   ratio.c0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 28  fraction                 ratio.cmin</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 29  fraction            ratio.clast.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 30  fraction             ratio.cav.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 31  fraction         ratio.cav.int.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 32  fraction          ratio.cav.int.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 33  fraction              ratio.cav.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 34  fraction       ratio.cav.ivint.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 35  fraction        ratio.cav.ivint.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 36  fraction              ratio.ctrough</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 37  fraction               ratio.cstart</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 38  fraction                 ratio.ceoi</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 39  fraction ratio.aucabove.predose.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 40  fraction  ratio.aucabove.trough.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 41  fraction                   ratio.ae</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 42  fraction            ratio.aucivlast</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 43  fraction             ratio.aucivall</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 44  fraction          ratio.cav.iv.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 45  fraction           ratio.cav.iv.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 46  fraction       ratio.aucint.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 47  fraction      ratio.aucint.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 48  fraction     ratio.aucivint.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 49  fraction    ratio.aucivint.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 50  fraction         ratio.aucivinf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 51  fraction        ratio.aucivinf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 52  fraction      ratio.cav.int.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 53  fraction     ratio.cav.int.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 54  fraction    ratio.cav.ivint.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 55  fraction   ratio.cav.ivint.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 56  fraction                 mr.auclast</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 57  fraction                  mr.aucall</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 58  fraction             mr.aucint.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 59  fraction              mr.aucint.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 60  fraction           mr.aucivint.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 61  fraction            mr.aucivint.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 62  fraction                      mr.c0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 63  fraction                    mr.cmax</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 64  fraction                    mr.cmin</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 65  fraction               mr.clast.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 66  fraction                mr.cav.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 67  fraction            mr.cav.int.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 68  fraction             mr.cav.int.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 69  fraction                 mr.cav.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 70  fraction          mr.cav.ivint.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 71  fraction           mr.cav.ivint.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 72  fraction                 mr.ctrough</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 73  fraction                  mr.cstart</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 74  fraction                    mr.ceoi</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 75  fraction    mr.aucabove.predose.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 76  fraction     mr.aucabove.trough.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 77  fraction                      mr.ae</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 78  fraction               mr.aucivlast</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 79  fraction                mr.aucivall</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 80  fraction             mr.cav.iv.last</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 81  fraction              mr.cav.iv.all</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 82  fraction              mr.aucinf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 83  fraction             mr.aucinf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 84  fraction          mr.aucint.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 85  fraction         mr.aucint.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 86  fraction        mr.aucivint.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 87  fraction       mr.aucivint.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 88  fraction            mr.aucivinf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 89  fraction           mr.aucivinf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 90  fraction         mr.cav.int.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 91  fraction        mr.cav.int.inf.pred</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 92  fraction       mr.cav.ivint.inf.obs</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 93  fraction      mr.cav.ivint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   unitless                        ptr</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2   unitless                 ratio.cmax</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3   unitless              ratio.auclast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4   unitless          ratio.aucint.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5   unitless           ratio.aucint.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6   unitless                  r.squared</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7   unitless              adj.r.squared</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8   unitless            lambda.z.corrxy</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9   unitless                 span.ratio</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 10  unitless             tobit.residual</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 11  unitless         adj.tobit.residual</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12  unitless           ratio.aucinf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 13  unitless          ratio.aucinf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 14  unitless               ratio.aucall</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 15  unitless        ratio.aucivint.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 16  unitless         ratio.aucivint.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 17  unitless                   ratio.c0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 18  unitless                 ratio.cmin</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 19  unitless            ratio.clast.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 20  unitless             ratio.cav.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 21  unitless         ratio.cav.int.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 22  unitless          ratio.cav.int.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 23  unitless              ratio.cav.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 24  unitless       ratio.cav.ivint.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 25  unitless        ratio.cav.ivint.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 26  unitless              ratio.ctrough</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 27  unitless               ratio.cstart</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 28  unitless                 ratio.ceoi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 29  unitless ratio.aucabove.predose.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 30  unitless  ratio.aucabove.trough.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 31  unitless                   ratio.ae</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 32  unitless            ratio.aucivlast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 33  unitless             ratio.aucivall</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 34  unitless          ratio.cav.iv.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 35  unitless           ratio.cav.iv.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 36  unitless       ratio.aucint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 37  unitless      ratio.aucint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 38  unitless     ratio.aucivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 39  unitless    ratio.aucivint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 40  unitless         ratio.aucivinf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 41  unitless        ratio.aucivinf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 42  unitless      ratio.cav.int.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 43  unitless     ratio.cav.int.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 44  unitless    ratio.cav.ivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 45  unitless   ratio.cav.ivint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 46  unitless                 mr.auclast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 47  unitless                  mr.aucall</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 48  unitless             mr.aucint.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 49  unitless              mr.aucint.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 50  unitless           mr.aucivint.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 51  unitless            mr.aucivint.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 52  unitless                      mr.c0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 53  unitless                    mr.cmax</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 54  unitless                    mr.cmin</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 55  unitless               mr.clast.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 56  unitless                mr.cav.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 57  unitless            mr.cav.int.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 58  unitless             mr.cav.int.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 59  unitless                 mr.cav.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 60  unitless          mr.cav.ivint.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 61  unitless           mr.cav.ivint.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 62  unitless                 mr.ctrough</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 63  unitless                  mr.cstart</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 64  unitless                    mr.ceoi</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 65  unitless    mr.aucabove.predose.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 66  unitless     mr.aucabove.trough.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 67  unitless                      mr.ae</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 68  unitless               mr.aucivlast</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 69  unitless                mr.aucivall</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 70  unitless             mr.cav.iv.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 71  unitless              mr.cav.iv.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 72  unitless              mr.aucinf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 73  unitless             mr.aucinf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 74  unitless          mr.aucint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 75  unitless         mr.aucint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 76  unitless        mr.aucivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 77  unitless       mr.aucivint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 78  unitless            mr.aucivinf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 79  unitless           mr.aucivinf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 80  unitless         mr.cav.int.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 81  unitless        mr.cav.int.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 82  unitless       mr.cav.ivint.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 83  unitless      mr.cav.ivint.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 84  unitless         adj_tobit_residual</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85  unitless             tobit_residual</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 86  fraction                     f.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 87  fraction                      f.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 88  fraction                 f.int.last</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 89  fraction                  f.int.all</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 90  fraction                  f.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 91  fraction                 f.inf.pred</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 92  fraction              f.int.inf.obs</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 93  fraction             f.int.inf.pred</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 94  fraction                  f.int.obs</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 95  fraction                 f.int.pred</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 96  fraction                      f.obs</span>
@@ -658,99 +661,99 @@ parameter.  See <code><a href="../articles/v09-secondary-parameters.html">vignet
 <span class="r-in"><span>  concu<span class="op">=</span><span class="st">"ng/mL"</span>, doseu<span class="op">=</span><span class="st">"mg/kg"</span>, amountu<span class="op">=</span><span class="st">"mg"</span>, timeu<span class="op">=</span><span class="st">"hr"</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                 PPORRESU                   PPTESTCD             PPSTRESU</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1               unitless                  r.squared             unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2               unitless              adj.r.squared             unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3               unitless            lambda.z.corrxy             unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4               unitless             tobit.residual             unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5               unitless         adj.tobit.residual             unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6               unitless         adj_tobit_residual             unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 7               unitless             tobit_residual             unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 8               fraction                        ptr             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 9               fraction                 ratio.cmax             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 10              fraction              ratio.auclast             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 11              fraction          ratio.aucint.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12              fraction           ratio.aucint.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 13              fraction                 span.ratio             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 14              fraction                     f.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 15              fraction                      f.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 16              fraction                 f.int.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 17              fraction                  f.int.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 18              fraction                  f.inf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 19              fraction                 f.inf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 20              fraction              f.int.inf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 21              fraction             f.int.inf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 22              fraction           ratio.aucinf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 23              fraction          ratio.aucinf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 24              fraction               ratio.aucall             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 25              fraction        ratio.aucivint.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 26              fraction         ratio.aucivint.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 27              fraction                   ratio.c0             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 28              fraction                 ratio.cmin             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 29              fraction            ratio.clast.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 30              fraction             ratio.cav.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 31              fraction         ratio.cav.int.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 32              fraction          ratio.cav.int.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 33              fraction              ratio.cav.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 34              fraction       ratio.cav.ivint.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 35              fraction        ratio.cav.ivint.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 36              fraction              ratio.ctrough             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 37              fraction               ratio.cstart             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 38              fraction                 ratio.ceoi             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 39              fraction ratio.aucabove.predose.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 40              fraction  ratio.aucabove.trough.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 41              fraction                   ratio.ae             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 42              fraction            ratio.aucivlast             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 43              fraction             ratio.aucivall             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 44              fraction          ratio.cav.iv.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 45              fraction           ratio.cav.iv.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 46              fraction       ratio.aucint.inf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 47              fraction      ratio.aucint.inf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 48              fraction     ratio.aucivint.inf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 49              fraction    ratio.aucivint.inf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 50              fraction         ratio.aucivinf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 51              fraction        ratio.aucivinf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 52              fraction      ratio.cav.int.inf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 53              fraction     ratio.cav.int.inf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 54              fraction    ratio.cav.ivint.inf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 55              fraction   ratio.cav.ivint.inf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 56                   g/g                 mr.auclast                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 57                   g/g                  mr.aucall                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 58                   g/g             mr.aucint.last                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 59                   g/g              mr.aucint.all                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 60                   g/g           mr.aucivint.last                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 61                   g/g            mr.aucivint.all                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 62                   g/g                      mr.c0                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 63                   g/g                    mr.cmax                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 64                   g/g                    mr.cmin                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 65                   g/g               mr.clast.obs                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 66                   g/g                mr.cav.last                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 67                   g/g            mr.cav.int.last                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 68                   g/g             mr.cav.int.all                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 69                   g/g                 mr.cav.all                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 70                   g/g          mr.cav.ivint.last                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 71                   g/g           mr.cav.ivint.all                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 72                   g/g                 mr.ctrough                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 73                   g/g                  mr.cstart                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 74                   g/g                    mr.ceoi                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 75                   g/g    mr.aucabove.predose.all                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 76                   g/g     mr.aucabove.trough.all                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 77                   g/g                      mr.ae                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 78                   g/g               mr.aucivlast                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 79                   g/g                mr.aucivall                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 80                   g/g             mr.cav.iv.last                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 81                   g/g              mr.cav.iv.all                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 82                   g/g              mr.aucinf.obs                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 83                   g/g             mr.aucinf.pred                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 84                   g/g          mr.aucint.inf.obs                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 85                   g/g         mr.aucint.inf.pred                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 86                   g/g        mr.aucivint.inf.obs                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 87                   g/g       mr.aucivint.inf.pred                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 88                   g/g            mr.aucivinf.obs                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 89                   g/g           mr.aucivinf.pred                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 90                   g/g         mr.cav.int.inf.obs                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 91                   g/g        mr.cav.int.inf.pred                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 92                   g/g       mr.cav.ivint.inf.obs                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 93                   g/g      mr.cav.ivint.inf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1               unitless                        ptr             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2               unitless                 ratio.cmax             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3               unitless              ratio.auclast             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4               unitless          ratio.aucint.last             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5               unitless           ratio.aucint.all             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6               unitless                  r.squared             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7               unitless              adj.r.squared             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8               unitless            lambda.z.corrxy             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9               unitless                 span.ratio             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 10              unitless             tobit.residual             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 11              unitless         adj.tobit.residual             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12              unitless           ratio.aucinf.obs             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 13              unitless          ratio.aucinf.pred             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 14              unitless               ratio.aucall             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 15              unitless        ratio.aucivint.last             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 16              unitless         ratio.aucivint.all             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 17              unitless                   ratio.c0             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 18              unitless                 ratio.cmin             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 19              unitless            ratio.clast.obs             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 20              unitless             ratio.cav.last             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 21              unitless         ratio.cav.int.last             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 22              unitless          ratio.cav.int.all             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 23              unitless              ratio.cav.all             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 24              unitless       ratio.cav.ivint.last             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 25              unitless        ratio.cav.ivint.all             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 26              unitless              ratio.ctrough             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 27              unitless               ratio.cstart             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 28              unitless                 ratio.ceoi             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 29              unitless ratio.aucabove.predose.all             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 30              unitless  ratio.aucabove.trough.all             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 31              unitless                   ratio.ae             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 32              unitless            ratio.aucivlast             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 33              unitless             ratio.aucivall             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 34              unitless          ratio.cav.iv.last             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 35              unitless           ratio.cav.iv.all             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 36              unitless       ratio.aucint.inf.obs             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 37              unitless      ratio.aucint.inf.pred             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 38              unitless     ratio.aucivint.inf.obs             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 39              unitless    ratio.aucivint.inf.pred             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 40              unitless         ratio.aucivinf.obs             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 41              unitless        ratio.aucivinf.pred             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 42              unitless      ratio.cav.int.inf.obs             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 43              unitless     ratio.cav.int.inf.pred             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 44              unitless    ratio.cav.ivint.inf.obs             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 45              unitless   ratio.cav.ivint.inf.pred             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 46                   g/g                 mr.auclast                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 47                   g/g                  mr.aucall                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 48                   g/g             mr.aucint.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 49                   g/g              mr.aucint.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 50                   g/g           mr.aucivint.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 51                   g/g            mr.aucivint.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 52                   g/g                      mr.c0                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 53                   g/g                    mr.cmax                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 54                   g/g                    mr.cmin                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 55                   g/g               mr.clast.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 56                   g/g                mr.cav.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 57                   g/g            mr.cav.int.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 58                   g/g             mr.cav.int.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 59                   g/g                 mr.cav.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 60                   g/g          mr.cav.ivint.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 61                   g/g           mr.cav.ivint.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 62                   g/g                 mr.ctrough                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 63                   g/g                  mr.cstart                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 64                   g/g                    mr.ceoi                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 65                   g/g    mr.aucabove.predose.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 66                   g/g     mr.aucabove.trough.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 67                   g/g                      mr.ae                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 68                   g/g               mr.aucivlast                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 69                   g/g                mr.aucivall                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 70                   g/g             mr.cav.iv.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 71                   g/g              mr.cav.iv.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 72                   g/g              mr.aucinf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 73                   g/g             mr.aucinf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 74                   g/g          mr.aucint.inf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 75                   g/g         mr.aucint.inf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 76                   g/g        mr.aucivint.inf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 77                   g/g       mr.aucivint.inf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 78                   g/g            mr.aucivinf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 79                   g/g           mr.aucivinf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 80                   g/g         mr.cav.int.inf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 81                   g/g        mr.cav.int.inf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 82                   g/g       mr.cav.ivint.inf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 83                   g/g      mr.cav.ivint.inf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 84              unitless         adj_tobit_residual             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85              unitless             tobit_residual             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 86              fraction                     f.last             fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 87              fraction                      f.all             fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 88              fraction                 f.int.last             fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 89              fraction                  f.int.all             fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 90              fraction                  f.inf.obs             fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 91              fraction                 f.inf.pred             fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 92              fraction              f.int.inf.obs             fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 93              fraction             f.int.inf.pred             fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 94              fraction                  f.int.obs             fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 95              fraction                 f.int.pred             fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 96              fraction                      f.obs             fraction</span>
@@ -1480,99 +1483,99 @@ parameter.  See <code><a href="../articles/v09-secondary-parameters.html">vignet
 <span class="r-in"><span>  <span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                 PPORRESU                   PPTESTCD             PPSTRESU</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1               unitless                  r.squared             unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2               unitless              adj.r.squared             unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3               unitless            lambda.z.corrxy             unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4               unitless             tobit.residual             unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5               unitless         adj.tobit.residual             unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6               unitless         adj_tobit_residual             unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 7               unitless             tobit_residual             unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 8               fraction                        ptr             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 9               fraction                 ratio.cmax             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 10              fraction              ratio.auclast             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 11              fraction          ratio.aucint.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12              fraction           ratio.aucint.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 13              fraction                 span.ratio             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 14              fraction                     f.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 15              fraction                      f.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 16              fraction                 f.int.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 17              fraction                  f.int.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 18              fraction                  f.inf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 19              fraction                 f.inf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 20              fraction              f.int.inf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 21              fraction             f.int.inf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 22              fraction           ratio.aucinf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 23              fraction          ratio.aucinf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 24              fraction               ratio.aucall             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 25              fraction        ratio.aucivint.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 26              fraction         ratio.aucivint.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 27              fraction                   ratio.c0             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 28              fraction                 ratio.cmin             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 29              fraction            ratio.clast.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 30              fraction             ratio.cav.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 31              fraction         ratio.cav.int.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 32              fraction          ratio.cav.int.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 33              fraction              ratio.cav.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 34              fraction       ratio.cav.ivint.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 35              fraction        ratio.cav.ivint.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 36              fraction              ratio.ctrough             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 37              fraction               ratio.cstart             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 38              fraction                 ratio.ceoi             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 39              fraction ratio.aucabove.predose.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 40              fraction  ratio.aucabove.trough.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 41              fraction                   ratio.ae             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 42              fraction            ratio.aucivlast             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 43              fraction             ratio.aucivall             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 44              fraction          ratio.cav.iv.last             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 45              fraction           ratio.cav.iv.all             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 46              fraction       ratio.aucint.inf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 47              fraction      ratio.aucint.inf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 48              fraction     ratio.aucivint.inf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 49              fraction    ratio.aucivint.inf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 50              fraction         ratio.aucivinf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 51              fraction        ratio.aucivinf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 52              fraction      ratio.cav.int.inf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 53              fraction     ratio.cav.int.inf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 54              fraction    ratio.cav.ivint.inf.obs             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 55              fraction   ratio.cav.ivint.inf.pred             fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 56                   g/g                 mr.auclast                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 57                   g/g                  mr.aucall                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 58                   g/g             mr.aucint.last                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 59                   g/g              mr.aucint.all                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 60                   g/g           mr.aucivint.last                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 61                   g/g            mr.aucivint.all                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 62                   g/g                      mr.c0                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 63                   g/g                    mr.cmax                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 64                   g/g                    mr.cmin                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 65                   g/g               mr.clast.obs                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 66                   g/g                mr.cav.last                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 67                   g/g            mr.cav.int.last                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 68                   g/g             mr.cav.int.all                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 69                   g/g                 mr.cav.all                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 70                   g/g          mr.cav.ivint.last                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 71                   g/g           mr.cav.ivint.all                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 72                   g/g                 mr.ctrough                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 73                   g/g                  mr.cstart                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 74                   g/g                    mr.ceoi                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 75                   g/g    mr.aucabove.predose.all                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 76                   g/g     mr.aucabove.trough.all                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 77                   g/g                      mr.ae                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 78                   g/g               mr.aucivlast                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 79                   g/g                mr.aucivall                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 80                   g/g             mr.cav.iv.last                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 81                   g/g              mr.cav.iv.all                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 82                   g/g              mr.aucinf.obs                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 83                   g/g             mr.aucinf.pred                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 84                   g/g          mr.aucint.inf.obs                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 85                   g/g         mr.aucint.inf.pred                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 86                   g/g        mr.aucivint.inf.obs                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 87                   g/g       mr.aucivint.inf.pred                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 88                   g/g            mr.aucivinf.obs                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 89                   g/g           mr.aucivinf.pred                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 90                   g/g         mr.cav.int.inf.obs                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 91                   g/g        mr.cav.int.inf.pred                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 92                   g/g       mr.cav.ivint.inf.obs                  g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 93                   g/g      mr.cav.ivint.inf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1               unitless                        ptr             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2               unitless                 ratio.cmax             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3               unitless              ratio.auclast             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4               unitless          ratio.aucint.last             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5               unitless           ratio.aucint.all             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6               unitless                  r.squared             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7               unitless              adj.r.squared             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8               unitless            lambda.z.corrxy             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9               unitless                 span.ratio             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 10              unitless             tobit.residual             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 11              unitless         adj.tobit.residual             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12              unitless           ratio.aucinf.obs             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 13              unitless          ratio.aucinf.pred             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 14              unitless               ratio.aucall             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 15              unitless        ratio.aucivint.last             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 16              unitless         ratio.aucivint.all             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 17              unitless                   ratio.c0             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 18              unitless                 ratio.cmin             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 19              unitless            ratio.clast.obs             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 20              unitless             ratio.cav.last             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 21              unitless         ratio.cav.int.last             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 22              unitless          ratio.cav.int.all             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 23              unitless              ratio.cav.all             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 24              unitless       ratio.cav.ivint.last             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 25              unitless        ratio.cav.ivint.all             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 26              unitless              ratio.ctrough             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 27              unitless               ratio.cstart             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 28              unitless                 ratio.ceoi             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 29              unitless ratio.aucabove.predose.all             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 30              unitless  ratio.aucabove.trough.all             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 31              unitless                   ratio.ae             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 32              unitless            ratio.aucivlast             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 33              unitless             ratio.aucivall             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 34              unitless          ratio.cav.iv.last             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 35              unitless           ratio.cav.iv.all             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 36              unitless       ratio.aucint.inf.obs             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 37              unitless      ratio.aucint.inf.pred             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 38              unitless     ratio.aucivint.inf.obs             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 39              unitless    ratio.aucivint.inf.pred             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 40              unitless         ratio.aucivinf.obs             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 41              unitless        ratio.aucivinf.pred             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 42              unitless      ratio.cav.int.inf.obs             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 43              unitless     ratio.cav.int.inf.pred             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 44              unitless    ratio.cav.ivint.inf.obs             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 45              unitless   ratio.cav.ivint.inf.pred             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 46                   g/g                 mr.auclast                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 47                   g/g                  mr.aucall                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 48                   g/g             mr.aucint.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 49                   g/g              mr.aucint.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 50                   g/g           mr.aucivint.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 51                   g/g            mr.aucivint.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 52                   g/g                      mr.c0                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 53                   g/g                    mr.cmax                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 54                   g/g                    mr.cmin                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 55                   g/g               mr.clast.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 56                   g/g                mr.cav.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 57                   g/g            mr.cav.int.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 58                   g/g             mr.cav.int.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 59                   g/g                 mr.cav.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 60                   g/g          mr.cav.ivint.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 61                   g/g           mr.cav.ivint.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 62                   g/g                 mr.ctrough                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 63                   g/g                  mr.cstart                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 64                   g/g                    mr.ceoi                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 65                   g/g    mr.aucabove.predose.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 66                   g/g     mr.aucabove.trough.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 67                   g/g                      mr.ae                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 68                   g/g               mr.aucivlast                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 69                   g/g                mr.aucivall                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 70                   g/g             mr.cav.iv.last                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 71                   g/g              mr.cav.iv.all                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 72                   g/g              mr.aucinf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 73                   g/g             mr.aucinf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 74                   g/g          mr.aucint.inf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 75                   g/g         mr.aucint.inf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 76                   g/g        mr.aucivint.inf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 77                   g/g       mr.aucivint.inf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 78                   g/g            mr.aucivinf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 79                   g/g           mr.aucivinf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 80                   g/g         mr.cav.int.inf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 81                   g/g        mr.cav.int.inf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 82                   g/g       mr.cav.ivint.inf.obs                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 83                   g/g      mr.cav.ivint.inf.pred                  g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 84              unitless         adj_tobit_residual             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85              unitless             tobit_residual             unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 86              fraction                     f.last             fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 87              fraction                      f.all             fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 88              fraction                 f.int.last             fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 89              fraction                  f.int.all             fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 90              fraction                  f.inf.obs             fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 91              fraction                 f.inf.pred             fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 92              fraction              f.int.inf.obs             fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 93              fraction             f.int.inf.pred             fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 94              fraction                  f.int.obs             fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 95              fraction                 f.int.pred             fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 96              fraction                      f.obs             fraction</span>
@@ -2304,99 +2307,99 @@ parameter.  See <code><a href="../articles/v09-secondary-parameters.html">vignet
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>The following unit conversions were supplied but do not match any units to convert: '(mg/kg)/(hr*ng/mL)', '(mg/kg)/(ng/mL)'</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                PPORRESU                   PPTESTCD            PPSTRESU</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1              unitless                  r.squared            unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2              unitless              adj.r.squared            unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3              unitless            lambda.z.corrxy            unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4              unitless             tobit.residual            unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5              unitless         adj.tobit.residual            unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6              unitless         adj_tobit_residual            unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 7              unitless             tobit_residual            unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 8              fraction                        ptr            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 9              fraction                 ratio.cmax            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 10             fraction              ratio.auclast            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 11             fraction          ratio.aucint.last            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12             fraction           ratio.aucint.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 13             fraction                 span.ratio            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 14             fraction                     f.last            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 15             fraction                      f.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 16             fraction                 f.int.last            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 17             fraction                  f.int.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 18             fraction                  f.inf.obs            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 19             fraction                 f.inf.pred            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 20             fraction              f.int.inf.obs            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 21             fraction             f.int.inf.pred            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 22             fraction           ratio.aucinf.obs            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 23             fraction          ratio.aucinf.pred            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 24             fraction               ratio.aucall            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 25             fraction        ratio.aucivint.last            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 26             fraction         ratio.aucivint.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 27             fraction                   ratio.c0            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 28             fraction                 ratio.cmin            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 29             fraction            ratio.clast.obs            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 30             fraction             ratio.cav.last            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 31             fraction         ratio.cav.int.last            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 32             fraction          ratio.cav.int.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 33             fraction              ratio.cav.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 34             fraction       ratio.cav.ivint.last            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 35             fraction        ratio.cav.ivint.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 36             fraction              ratio.ctrough            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 37             fraction               ratio.cstart            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 38             fraction                 ratio.ceoi            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 39             fraction ratio.aucabove.predose.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 40             fraction  ratio.aucabove.trough.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 41             fraction                   ratio.ae            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 42             fraction            ratio.aucivlast            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 43             fraction             ratio.aucivall            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 44             fraction          ratio.cav.iv.last            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 45             fraction           ratio.cav.iv.all            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 46             fraction       ratio.aucint.inf.obs            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 47             fraction      ratio.aucint.inf.pred            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 48             fraction     ratio.aucivint.inf.obs            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 49             fraction    ratio.aucivint.inf.pred            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 50             fraction         ratio.aucivinf.obs            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 51             fraction        ratio.aucivinf.pred            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 52             fraction      ratio.cav.int.inf.obs            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 53             fraction     ratio.cav.int.inf.pred            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 54             fraction    ratio.cav.ivint.inf.obs            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 55             fraction   ratio.cav.ivint.inf.pred            fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 56                  g/g                 mr.auclast                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 57                  g/g                  mr.aucall                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 58                  g/g             mr.aucint.last                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 59                  g/g              mr.aucint.all                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 60                  g/g           mr.aucivint.last                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 61                  g/g            mr.aucivint.all                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 62                  g/g                      mr.c0             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 63                  g/g                    mr.cmax             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 64                  g/g                    mr.cmin             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 65                  g/g               mr.clast.obs             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 66                  g/g                mr.cav.last             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 67                  g/g            mr.cav.int.last             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 68                  g/g             mr.cav.int.all             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 69                  g/g                 mr.cav.all             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 70                  g/g          mr.cav.ivint.last             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 71                  g/g           mr.cav.ivint.all             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 72                  g/g                 mr.ctrough             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 73                  g/g                  mr.cstart             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 74                  g/g                    mr.ceoi             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 75                  g/g    mr.aucabove.predose.all                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 76                  g/g     mr.aucabove.trough.all                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 77                  g/g                      mr.ae                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 78                  g/g               mr.aucivlast                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 79                  g/g                mr.aucivall                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 80                  g/g             mr.cav.iv.last             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 81                  g/g              mr.cav.iv.all             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 82                  g/g              mr.aucinf.obs                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 83                  g/g             mr.aucinf.pred                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 84                  g/g          mr.aucint.inf.obs                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 85                  g/g         mr.aucint.inf.pred                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 86                  g/g        mr.aucivint.inf.obs                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 87                  g/g       mr.aucivint.inf.pred                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 88                  g/g            mr.aucivinf.obs                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 89                  g/g           mr.aucivinf.pred                 g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 90                  g/g         mr.cav.int.inf.obs             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 91                  g/g        mr.cav.int.inf.pred             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 92                  g/g       mr.cav.ivint.inf.obs             mol/mol</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 93                  g/g      mr.cav.ivint.inf.pred             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1              unitless                        ptr            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2              unitless                 ratio.cmax            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3              unitless              ratio.auclast            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4              unitless          ratio.aucint.last            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5              unitless           ratio.aucint.all            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6              unitless                  r.squared            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7              unitless              adj.r.squared            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8              unitless            lambda.z.corrxy            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9              unitless                 span.ratio            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 10             unitless             tobit.residual            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 11             unitless         adj.tobit.residual            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12             unitless           ratio.aucinf.obs            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 13             unitless          ratio.aucinf.pred            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 14             unitless               ratio.aucall            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 15             unitless        ratio.aucivint.last            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 16             unitless         ratio.aucivint.all            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 17             unitless                   ratio.c0            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 18             unitless                 ratio.cmin            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 19             unitless            ratio.clast.obs            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 20             unitless             ratio.cav.last            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 21             unitless         ratio.cav.int.last            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 22             unitless          ratio.cav.int.all            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 23             unitless              ratio.cav.all            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 24             unitless       ratio.cav.ivint.last            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 25             unitless        ratio.cav.ivint.all            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 26             unitless              ratio.ctrough            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 27             unitless               ratio.cstart            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 28             unitless                 ratio.ceoi            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 29             unitless ratio.aucabove.predose.all            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 30             unitless  ratio.aucabove.trough.all            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 31             unitless                   ratio.ae            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 32             unitless            ratio.aucivlast            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 33             unitless             ratio.aucivall            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 34             unitless          ratio.cav.iv.last            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 35             unitless           ratio.cav.iv.all            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 36             unitless       ratio.aucint.inf.obs            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 37             unitless      ratio.aucint.inf.pred            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 38             unitless     ratio.aucivint.inf.obs            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 39             unitless    ratio.aucivint.inf.pred            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 40             unitless         ratio.aucivinf.obs            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 41             unitless        ratio.aucivinf.pred            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 42             unitless      ratio.cav.int.inf.obs            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 43             unitless     ratio.cav.int.inf.pred            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 44             unitless    ratio.cav.ivint.inf.obs            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 45             unitless   ratio.cav.ivint.inf.pred            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 46                  g/g                 mr.auclast                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 47                  g/g                  mr.aucall                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 48                  g/g             mr.aucint.last                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 49                  g/g              mr.aucint.all                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 50                  g/g           mr.aucivint.last                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 51                  g/g            mr.aucivint.all                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 52                  g/g                      mr.c0             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 53                  g/g                    mr.cmax             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 54                  g/g                    mr.cmin             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 55                  g/g               mr.clast.obs             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 56                  g/g                mr.cav.last             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 57                  g/g            mr.cav.int.last             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 58                  g/g             mr.cav.int.all             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 59                  g/g                 mr.cav.all             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 60                  g/g          mr.cav.ivint.last             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 61                  g/g           mr.cav.ivint.all             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 62                  g/g                 mr.ctrough             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 63                  g/g                  mr.cstart             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 64                  g/g                    mr.ceoi             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 65                  g/g    mr.aucabove.predose.all                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 66                  g/g     mr.aucabove.trough.all                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 67                  g/g                      mr.ae                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 68                  g/g               mr.aucivlast                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 69                  g/g                mr.aucivall                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 70                  g/g             mr.cav.iv.last             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 71                  g/g              mr.cav.iv.all             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 72                  g/g              mr.aucinf.obs                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 73                  g/g             mr.aucinf.pred                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 74                  g/g          mr.aucint.inf.obs                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 75                  g/g         mr.aucint.inf.pred                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 76                  g/g        mr.aucivint.inf.obs                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 77                  g/g       mr.aucivint.inf.pred                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 78                  g/g            mr.aucivinf.obs                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 79                  g/g           mr.aucivinf.pred                 g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 80                  g/g         mr.cav.int.inf.obs             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 81                  g/g        mr.cav.int.inf.pred             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 82                  g/g       mr.cav.ivint.inf.obs             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 83                  g/g      mr.cav.ivint.inf.pred             mol/mol</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 84             unitless         adj_tobit_residual            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85             unitless             tobit_residual            unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 86             fraction                     f.last            fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 87             fraction                      f.all            fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 88             fraction                 f.int.last            fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 89             fraction                  f.int.all            fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 90             fraction                  f.inf.obs            fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 91             fraction                 f.inf.pred            fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 92             fraction              f.int.inf.obs            fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 93             fraction             f.int.inf.pred            fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 94             fraction                  f.int.obs            fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 95             fraction                 f.int.pred            fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 96             fraction                      f.obs            fraction</span>
@@ -3123,99 +3126,99 @@ parameter.  See <code><a href="../articles/v09-secondary-parameters.html">vignet
 <span class="r-in"><span>  timeu_pref <span class="op">=</span> <span class="st">"day"</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                 PPORRESU                   PPTESTCD              PPSTRESU</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1               unitless                  r.squared              unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2               unitless              adj.r.squared              unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3               unitless            lambda.z.corrxy              unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4               unitless             tobit.residual              unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5               unitless         adj.tobit.residual              unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6               unitless         adj_tobit_residual              unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 7               unitless             tobit_residual              unitless</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 8               fraction                        ptr              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 9               fraction                 ratio.cmax              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 10              fraction              ratio.auclast              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 11              fraction          ratio.aucint.last              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12              fraction           ratio.aucint.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 13              fraction                 span.ratio              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 14              fraction                     f.last              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 15              fraction                      f.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 16              fraction                 f.int.last              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 17              fraction                  f.int.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 18              fraction                  f.inf.obs              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 19              fraction                 f.inf.pred              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 20              fraction              f.int.inf.obs              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 21              fraction             f.int.inf.pred              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 22              fraction           ratio.aucinf.obs              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 23              fraction          ratio.aucinf.pred              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 24              fraction               ratio.aucall              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 25              fraction        ratio.aucivint.last              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 26              fraction         ratio.aucivint.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 27              fraction                   ratio.c0              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 28              fraction                 ratio.cmin              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 29              fraction            ratio.clast.obs              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 30              fraction             ratio.cav.last              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 31              fraction         ratio.cav.int.last              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 32              fraction          ratio.cav.int.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 33              fraction              ratio.cav.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 34              fraction       ratio.cav.ivint.last              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 35              fraction        ratio.cav.ivint.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 36              fraction              ratio.ctrough              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 37              fraction               ratio.cstart              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 38              fraction                 ratio.ceoi              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 39              fraction ratio.aucabove.predose.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 40              fraction  ratio.aucabove.trough.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 41              fraction                   ratio.ae              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 42              fraction            ratio.aucivlast              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 43              fraction             ratio.aucivall              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 44              fraction          ratio.cav.iv.last              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 45              fraction           ratio.cav.iv.all              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 46              fraction       ratio.aucint.inf.obs              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 47              fraction      ratio.aucint.inf.pred              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 48              fraction     ratio.aucivint.inf.obs              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 49              fraction    ratio.aucivint.inf.pred              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 50              fraction         ratio.aucivinf.obs              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 51              fraction        ratio.aucivinf.pred              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 52              fraction      ratio.cav.int.inf.obs              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 53              fraction     ratio.cav.int.inf.pred              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 54              fraction    ratio.cav.ivint.inf.obs              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 55              fraction   ratio.cav.ivint.inf.pred              fraction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 56                   g/g                 mr.auclast                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 57                   g/g                  mr.aucall                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 58                   g/g             mr.aucint.last                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 59                   g/g              mr.aucint.all                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 60                   g/g           mr.aucivint.last                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 61                   g/g            mr.aucivint.all                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 62                   g/g                      mr.c0                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 63                   g/g                    mr.cmax                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 64                   g/g                    mr.cmin                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 65                   g/g               mr.clast.obs                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 66                   g/g                mr.cav.last                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 67                   g/g            mr.cav.int.last                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 68                   g/g             mr.cav.int.all                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 69                   g/g                 mr.cav.all                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 70                   g/g          mr.cav.ivint.last                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 71                   g/g           mr.cav.ivint.all                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 72                   g/g                 mr.ctrough                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 73                   g/g                  mr.cstart                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 74                   g/g                    mr.ceoi                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 75                   g/g    mr.aucabove.predose.all                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 76                   g/g     mr.aucabove.trough.all                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 77                   g/g                      mr.ae                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 78                   g/g               mr.aucivlast                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 79                   g/g                mr.aucivall                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 80                   g/g             mr.cav.iv.last                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 81                   g/g              mr.cav.iv.all                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 82                   g/g              mr.aucinf.obs                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 83                   g/g             mr.aucinf.pred                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 84                   g/g          mr.aucint.inf.obs                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 85                   g/g         mr.aucint.inf.pred                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 86                   g/g        mr.aucivint.inf.obs                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 87                   g/g       mr.aucivint.inf.pred                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 88                   g/g            mr.aucivinf.obs                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 89                   g/g           mr.aucivinf.pred                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 90                   g/g         mr.cav.int.inf.obs                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 91                   g/g        mr.cav.int.inf.pred                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 92                   g/g       mr.cav.ivint.inf.obs                   g/g</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 93                   g/g      mr.cav.ivint.inf.pred                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1               unitless                        ptr              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2               unitless                 ratio.cmax              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3               unitless              ratio.auclast              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4               unitless          ratio.aucint.last              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5               unitless           ratio.aucint.all              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6               unitless                  r.squared              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7               unitless              adj.r.squared              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8               unitless            lambda.z.corrxy              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9               unitless                 span.ratio              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 10              unitless             tobit.residual              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 11              unitless         adj.tobit.residual              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12              unitless           ratio.aucinf.obs              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 13              unitless          ratio.aucinf.pred              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 14              unitless               ratio.aucall              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 15              unitless        ratio.aucivint.last              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 16              unitless         ratio.aucivint.all              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 17              unitless                   ratio.c0              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 18              unitless                 ratio.cmin              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 19              unitless            ratio.clast.obs              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 20              unitless             ratio.cav.last              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 21              unitless         ratio.cav.int.last              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 22              unitless          ratio.cav.int.all              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 23              unitless              ratio.cav.all              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 24              unitless       ratio.cav.ivint.last              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 25              unitless        ratio.cav.ivint.all              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 26              unitless              ratio.ctrough              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 27              unitless               ratio.cstart              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 28              unitless                 ratio.ceoi              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 29              unitless ratio.aucabove.predose.all              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 30              unitless  ratio.aucabove.trough.all              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 31              unitless                   ratio.ae              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 32              unitless            ratio.aucivlast              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 33              unitless             ratio.aucivall              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 34              unitless          ratio.cav.iv.last              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 35              unitless           ratio.cav.iv.all              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 36              unitless       ratio.aucint.inf.obs              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 37              unitless      ratio.aucint.inf.pred              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 38              unitless     ratio.aucivint.inf.obs              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 39              unitless    ratio.aucivint.inf.pred              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 40              unitless         ratio.aucivinf.obs              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 41              unitless        ratio.aucivinf.pred              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 42              unitless      ratio.cav.int.inf.obs              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 43              unitless     ratio.cav.int.inf.pred              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 44              unitless    ratio.cav.ivint.inf.obs              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 45              unitless   ratio.cav.ivint.inf.pred              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 46                   g/g                 mr.auclast                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 47                   g/g                  mr.aucall                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 48                   g/g             mr.aucint.last                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 49                   g/g              mr.aucint.all                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 50                   g/g           mr.aucivint.last                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 51                   g/g            mr.aucivint.all                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 52                   g/g                      mr.c0                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 53                   g/g                    mr.cmax                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 54                   g/g                    mr.cmin                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 55                   g/g               mr.clast.obs                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 56                   g/g                mr.cav.last                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 57                   g/g            mr.cav.int.last                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 58                   g/g             mr.cav.int.all                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 59                   g/g                 mr.cav.all                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 60                   g/g          mr.cav.ivint.last                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 61                   g/g           mr.cav.ivint.all                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 62                   g/g                 mr.ctrough                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 63                   g/g                  mr.cstart                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 64                   g/g                    mr.ceoi                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 65                   g/g    mr.aucabove.predose.all                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 66                   g/g     mr.aucabove.trough.all                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 67                   g/g                      mr.ae                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 68                   g/g               mr.aucivlast                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 69                   g/g                mr.aucivall                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 70                   g/g             mr.cav.iv.last                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 71                   g/g              mr.cav.iv.all                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 72                   g/g              mr.aucinf.obs                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 73                   g/g             mr.aucinf.pred                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 74                   g/g          mr.aucint.inf.obs                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 75                   g/g         mr.aucint.inf.pred                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 76                   g/g        mr.aucivint.inf.obs                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 77                   g/g       mr.aucivint.inf.pred                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 78                   g/g            mr.aucivinf.obs                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 79                   g/g           mr.aucivinf.pred                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 80                   g/g         mr.cav.int.inf.obs                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 81                   g/g        mr.cav.int.inf.pred                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 82                   g/g       mr.cav.ivint.inf.obs                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 83                   g/g      mr.cav.ivint.inf.pred                   g/g</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 84              unitless         adj_tobit_residual              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 85              unitless             tobit_residual              unitless</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 86              fraction                     f.last              fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 87              fraction                      f.all              fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 88              fraction                 f.int.last              fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 89              fraction                  f.int.all              fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 90              fraction                  f.inf.obs              fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 91              fraction                 f.inf.pred              fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 92              fraction              f.int.inf.obs              fraction</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 93              fraction             f.int.inf.pred              fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 94              fraction                  f.int.obs              fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 95              fraction                 f.int.pred              fraction</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 96              fraction                      f.obs              fraction</span>

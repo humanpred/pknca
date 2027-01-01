@@ -300,7 +300,10 @@ line</p></dd>
 <dd><p>half-life</p></dd>
 
 <dt>span.ratio</dt>
-<dd><p>ratio of the above-LLOQ time span to the half-life</p></dd>
+<dd><p>ratio of the above-LLOQ time span to the half-life
+(registered with <code>unit_type = "unitless"</code> because it is a ratio of two
+durations rather than a fraction of a whole, so converting <code>"fraction"</code>
+to <code>"%"</code> leaves it unchanged)</p></dd>
 
 
 </dl><p>Additional columns for <code>hl_method = "log-linear"</code>:</p><dl><dt>r.squared</dt>

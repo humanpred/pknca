@@ -108,12 +108,13 @@ columns are:
 
   `"insufficient_data"`
 
-  :   Fewer dose times than `min.points` (stepwise linear), troughs from
-      one subject for the `population`, `popind`, or `individual`
-      output, which need several, or fewer than three troughs for an
-      `individual` or `single` fit (which is then not run); the estimate
-      is `NA`. When another output is requested, those outputs are left
-      out of the result and are only in this table.
+  :   Fewer dose times than `min.points` or no residual degrees of
+      freedom (stepwise linear), troughs from one subject for the
+      `population`, `popind`, or `individual` output, which need
+      several, or fewer than three troughs for an `individual` or
+      `single` fit (which is then not run); the estimate is `NA`. When
+      another output is requested, those outputs are left out of the
+      result and are only in this table.
 
   `"no_random_effect"`
 

@@ -120,11 +120,11 @@ used.</p>
 <p>Examine the data graphically.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://ggplot2.tidyverse.org" class="external-link">ggplot2</a></span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">steady_state_noise</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x<span class="op">=</span><span class="va">time</span>, y<span class="op">=</span><span class="va">conc</span>, groups<span class="op">=</span><span class="va">Subject</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">steady_state_noise</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x<span class="op">=</span><span class="va">time</span>, y<span class="op">=</span><span class="va">conc</span>, group<span class="op">=</span><span class="va">Subject</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_path.html" class="external-link">geom_line</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 <p><img src="v22-time-to-steady-state_files/figure-html/superposition-fig-1.png" class="r-plt" alt="" width="700"></p>
 </div>
 <div class="section level3">
-<h3 id="estimate-time-to-steady-state">Estimate time to Steady State<a class="anchor" aria-label="anchor" href="#estimate-time-to-steady-state"></a>
+<h3 id="estimate-time-to-steady-state">Estimate time to steady state<a class="anchor" aria-label="anchor" href="#estimate-time-to-steady-state"></a>
 </h3>
 <div class="section level4">
 <h4 id="monoexponential">Monoexponential<a class="anchor" aria-label="anchor" href="#monoexponential"></a>
@@ -133,7 +133,9 @@ used.</p>
 to steady-state:</p>
 <ol style="list-style-type: decimal">
 <li>tss.monoexponential.population: The population estimate of TSS using
-a nonlinear mixed effects model (one value for all subjects)</li>
+a nonlinear mixed effects model (one value for all subjects, or one
+value per treatment when <code>treatment</code> is given and the
+selected model fits TSS by treatment)</li>
 <li>tss.monoexponential.popind: The individual estimate from a nonlinear
 mixed effects model (one value per subject)</li>
 <li>tss.monoexponential.individual: The individual estimate using a gnls
@@ -153,22 +155,21 @@ is given)</li>
 <span><span class="co">#&gt; Warning: The selected population model for monoexponential Tss (Fixed effects</span></span>
 <span><span class="co">#&gt; of Single Ctrough.ss and Single value for Tss; random effects of Ctrough.ss and</span></span>
 <span><span class="co">#&gt; Tss) gave warnings while fitting: Iteration 1, LME step: nlminb() did not</span></span>
-<span><span class="co">#&gt; converge (code = 1). Do increase 'msMaxIter'!; Iteration 2, LME step: nlminb()</span></span>
-<span><span class="co">#&gt; did not converge (code = 1). Do increase 'msMaxIter'!</span></span>
+<span><span class="co">#&gt; converge (code = 1). Do increase 'msMaxIter'!</span></span>
 <span><span class="va">tss_mono</span></span>
 <span><span class="co">#&gt;    subject tss.monoexponential.population tss.monoexponential.popind</span></span>
-<span><span class="co">#&gt; 1        1                       26.41711                   36.94252</span></span>
-<span><span class="co">#&gt; 2       10                       26.41711                   31.95567</span></span>
-<span><span class="co">#&gt; 3       11                       26.41711                   22.79716</span></span>
-<span><span class="co">#&gt; 4       12                       26.41711                   26.59872</span></span>
-<span><span class="co">#&gt; 5        2                       26.41711                   23.53953</span></span>
-<span><span class="co">#&gt; 6        3                       26.41711                   24.72262</span></span>
-<span><span class="co">#&gt; 7        4                       26.41711                   25.73825</span></span>
-<span><span class="co">#&gt; 8        5                       26.41711                   26.93415</span></span>
-<span><span class="co">#&gt; 9        6                       26.41711                   23.21922</span></span>
-<span><span class="co">#&gt; 10       7                       26.41711                   25.39770</span></span>
-<span><span class="co">#&gt; 11       8                       26.41711                   24.54252</span></span>
-<span><span class="co">#&gt; 12       9                       26.41711                   24.61726</span></span>
+<span><span class="co">#&gt; 1        1                       26.41701                   36.94292</span></span>
+<span><span class="co">#&gt; 2       10                       26.41701                   31.95467</span></span>
+<span><span class="co">#&gt; 3       11                       26.41701                   22.79700</span></span>
+<span><span class="co">#&gt; 4       12                       26.41701                   26.59840</span></span>
+<span><span class="co">#&gt; 5        2                       26.41701                   23.53952</span></span>
+<span><span class="co">#&gt; 6        3                       26.41701                   24.72269</span></span>
+<span><span class="co">#&gt; 7        4                       26.41701                   25.73796</span></span>
+<span><span class="co">#&gt; 8        5                       26.41701                   26.93391</span></span>
+<span><span class="co">#&gt; 9        6                       26.41701                   23.21916</span></span>
+<span><span class="co">#&gt; 10       7                       26.41701                   25.39795</span></span>
+<span><span class="co">#&gt; 11       8                       26.41701                   24.54272</span></span>
+<span><span class="co">#&gt; 12       9                       26.41701                   24.61726</span></span>
 <span><span class="co">#&gt;    tss.monoexponential.individual tss.monoexponential.single</span></span>
 <span><span class="co">#&gt; 1                        40.65290                   27.87592</span></span>
 <span><span class="co">#&gt; 2                        24.72591                   27.87592</span></span>
@@ -210,8 +211,8 @@ defended (see <code><a href="../reference/pk.tss.monoexponential.html">?pk.tss.m
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"output"</span>, <span class="st">"subject"</span>, <span class="st">"estimate"</span>, <span class="st">"lower"</span>, <span class="st">"upper"</span>, <span class="st">"status"</span><span class="op">)</span></span>
 <span><span class="op">]</span></span>
 <span><span class="co">#&gt;        output subject estimate    lower    upper    status</span></span>
-<span><span class="co">#&gt; 1  population    &lt;NA&gt; 26.41711 22.16025 30.67397 estimated</span></span>
-<span><span class="co">#&gt; 12     popind       1 36.94252       NA       NA estimated</span></span>
+<span><span class="co">#&gt; 1  population    &lt;NA&gt; 26.41701 22.16003 30.67400 estimated</span></span>
+<span><span class="co">#&gt; 12     popind       1 36.94292       NA       NA estimated</span></span>
 <span><span class="co">#&gt; 14     single    &lt;NA&gt; 27.87592       NA       NA estimated</span></span>
 <span><span class="co">#&gt; 25 individual       1 40.65290 24.22773 57.07807 estimated</span></span></code></pre></div>
 <p>Read the attribute from the result of the call: some later operations
@@ -231,6 +232,13 @@ The time to steady-state is the start of the first (earliest) window
 whose slope is no longer statistically significant. It has bias in that
 more individuals will move the time to steady-state to a late time
 point.</p>
+<p>The slope test uses a t interval on the residual degrees of freedom
+(<code><a href="https://rdrr.io/r/stats/lm.html" class="external-link">lm()</a></code> and <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> without
+<code>subject</code>; <code><a href="https://rdrr.io/pkg/nlme/man/intervals.html" class="external-link">nlme::intervals()</a></code> with
+<code>subject</code>, which fits a random intercept and slope by
+subject). An exact plateau (a zero slope fitted exactly) counts as
+steady state, and zero residual degrees of freedom gives
+<code>"insufficient_data"</code>.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">tss_step</span> <span class="op">&lt;-</span></span>
 <span>  <span class="fu"><a href="../reference/pk.tss.stepwise.linear.html">pk.tss.stepwise.linear</a></span><span class="op">(</span></span>

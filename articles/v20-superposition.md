@@ -41,11 +41,8 @@ provided.
 steady_state <- superposition(conc_obj, tau=24)
 ```
 
-    ## Warning in parallel::mclapply(X = seq_len(nrow(nested_data)), FUN =
-    ## function(idx) {: all scheduled cores encountered errors in user code
-
-    ## Error in `FUN()`:
-    ## ! subscript out of bounds
+    ## Error in `superposition.numeric()`:
+    ## ! The first concentration must be 0 (and not NA).  To change this set check.blq=FALSE.
 
 The error noting that the first concentration must be zero is due to the
 fact that superposition usually occurs with single-dose data. If the

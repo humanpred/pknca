@@ -95,7 +95,10 @@
     <h2 id="functions">Functions<a class="anchor" aria-label="anchor" href="#functions"></a></h2>
 
 <ul><li><p><code>as_PKNCAdose()</code>: Convert an object into a PKNCAdose object</p></li>
-<li><p><code>as_PKNCAdata()</code>: Convert an object into a PKNCAdata object</p></li>
+<li><p><code>as_PKNCAdata()</code>: Convert an object into a PKNCAdata object.  For a
+<code>PKNCAresults</code> object, the returned <code>PKNCAdata</code> carries the per-analysis
+options passed to <code>PKNCAdata(options = )</code> (an empty list when none were
+given) rather than the full option snapshot recorded by <code><a href="pk.nca.html">pk.nca()</a></code>.</p></li>
 <li><p><code>as_PKNCAresults()</code>: Convert an object into a PKNCAresults object</p></li>
 </ul></div>
 

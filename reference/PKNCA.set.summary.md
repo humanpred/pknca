@@ -31,13 +31,15 @@ PKNCA.set.summary(
 - point:
 
   The function to calculate the point estimate for the summary. The
-  function will be called as `point(x)` and must return a scalar value
+  function will be called as `point(x)` (or `point(x, options = ...)` if
+  it declares an `options` argument) and must return a scalar value
   (typically a number, NA, or a string).
 
 - spread:
 
   Optional. The function to calculate the spread (or variability). The
-  function will be called as `spread(x)` and must return a scalar or
+  function will be called as `spread(x)` (or `spread(x, options = ...)`
+  if it declares an `options` argument) and must return a scalar or
   two-long vector (typically a number, NA, or a string).
 
 - rounding:
@@ -68,6 +70,18 @@ PKNCA.set.summary(
 ## Value
 
 All current summary settings (invisibly)
+
+## Details
+
+When
+[`summary.PKNCAresults()`](https://humanpred.github.io/pknca/reference/summary.PKNCAresults.md)
+calls `point` or `spread`, it passes an `options` argument (the
+per-analysis `PKNCAdata(options = )` merged over the current
+[`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md))
+only if the function declares an `options` formal (as functions returned
+by
+[`pk.business()`](https://humanpred.github.io/pknca/reference/pk.business.md)
+do). Other functions are called with `x` alone.
 
 ## See also
 

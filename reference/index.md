@@ -397,11 +397,8 @@
   : Convert a formula representation to the columns for input data
 
 - [`pk.business()`](https://humanpred.github.io/pknca/reference/pk.business.md)
-  :
-
-  Run any function with a maximum missing fraction of X and 0s possibly
-  counting as missing. The maximum fraction missing comes from
-  `PKNCA.options("max.missing")`.
+  : Run any function with a maximum missing fraction of X and 0s
+  possibly counting as missing.
 
 - [`pk.calc.ae()`](https://humanpred.github.io/pknca/reference/pk.calc.ae.md)
   : Calculate amount excreted (typically in urine or feces)

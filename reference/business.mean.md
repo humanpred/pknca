@@ -6,23 +6,23 @@ business rules.
 ## Usage
 
 ``` r
-business.mean(x, ...)
+business.mean(x, ..., options = list())
 
-business.sd(x, ...)
+business.sd(x, ..., options = list())
 
-business.cv(x, ...)
+business.cv(x, ..., options = list())
 
-business.geomean(x, ...)
+business.geomean(x, ..., options = list())
 
-business.geocv(x, ...)
+business.geocv(x, ..., options = list())
 
-business.min(x, ...)
+business.min(x, ..., options = list())
 
-business.max(x, ...)
+business.max(x, ..., options = list())
 
-business.median(x, ...)
+business.median(x, ..., options = list())
 
-business.range(x, ...)
+business.range(x, ..., options = list())
 ```
 
 ## Arguments
@@ -34,6 +34,11 @@ business.range(x, ...)
 - ...:
 
   Additional arguments to be passed to the underlying function.
+
+- options:
+
+  List of changes to the default PKNCA options (see
+  [`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md))
 
 ## Value
 

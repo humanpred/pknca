@@ -45,4 +45,8 @@ The AUC of the concentration above the limit
 
 Logarithmic interpolation is only used between two positive
 concentrations that are not equal. Otherwise, linear interpolation is
-used.
+used. Negative concentrations signal a
+`pknca_warning_negative_concentration` warning during input checking (as
+in
+[`pk.calc.auc()`](https://humanpred.github.io/pknca/reference/pk.calc.auxc.md)),
+unless `check = FALSE` is passed in `...`.

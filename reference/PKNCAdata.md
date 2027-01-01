@@ -227,8 +227,10 @@ still be changed after `PKNCAdata()`:
 - Numeric time is in the time unit of the
   [`PKNCAconc()`](https://humanpred.github.io/pknca/reference/PKNCAconc.md)
   object: `timeu_pref` when given, otherwise `timeu`, otherwise hours
-  (without units). Numeric concentration collection and dosing durations
-  are in that unit, and difftime durations are converted to it.
+  (using `"hr"` in the units table when other units are given, or
+  without units when none are). Numeric concentration collection and
+  dosing durations are in that unit, and difftime durations are
+  converted to it.
 
 - Manually specified `intervals` may be numeric times relative to the
   time reference, in that unit, or date-times. Date-time `start` and

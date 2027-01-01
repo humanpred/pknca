@@ -88,7 +88,10 @@ has the reason in its "exclude" attribute, which <code><a href="pk.nca.html">pk.
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>ptr is <code>cmax/ctrough</code>.</p>
+    <p><code>ptr</code> is <code>cmax/ctrough</code>.  It is registered with
+<code>unit_type = "unitless"</code> because it is a ratio of two concentrations
+rather than a fraction of a whole, so converting <code>"fraction"</code> to <code>"%"</code>
+leaves it unchanged.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

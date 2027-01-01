@@ -103,13 +103,14 @@ to conventional units:
 - The fraction excreted (`fe`): `"fraction"`.
 
 The dose is per kg when its units (`doseu_pref`, or `doseu` when there
-is no `doseu_pref`) contain `"/kg"`. `<time>` is `timeu_pref`, or
-`timeu` when there is no `timeu_pref`. `volumeu_pref` replaces `"L"` and
-`"mL"` in all of these: with `volumeu_pref = "mL"`, volumes and
-collected volumes are in `"mL"`, and clearances and renal clearances in
-`"mL/<time>"`. The other preferred units (`concu_pref`, `amountu_pref`)
-do not change these targets. `volumeu_pref` is used only by automatic
-conversion; with `auto_convert = FALSE`, it is ignored with a warning
+is no `doseu_pref`) have `"kg"` in the denominator (such as `"mg/kg"` or
+`"mg kg-1"`). `<time>` is `timeu_pref`, or `timeu` when there is no
+`timeu_pref`. `volumeu_pref` replaces `"L"` and `"mL"` in all of these:
+with `volumeu_pref = "mL"`, volumes and collected volumes are in `"mL"`,
+and clearances and renal clearances in `"mL/<time>"`. The other
+preferred units (`concu_pref`, `amountu_pref`) do not change these
+targets. `volumeu_pref` is used only by automatic conversion; with
+`auto_convert = FALSE`, it is ignored with a warning
 (`pknca_warning_volumeu_pref_without_auto_convert`).
 
 A unit is converted only when the `units` package can convert it to the
@@ -138,8 +139,10 @@ names no reference – every primary parameter, and a secondary parameter
 calculated without a reference – hold `NA` in the `_ref` columns, and
 results carrying no reference group join to them. A quotient whose two
 sides are convertible into one another is dimensionless, and such a row
-also gets "PPSTRESU" of "fraction" with the "conversion_factor" that
-turns the raw quotient into that number.
+also gets "PPSTRESU" of "fraction" (for bioavailability `f.*`) or
+"unitless" (for `ratio.*`, and for `mr.*` when the units are neither
+mass nor molar) with the "conversion_factor" that turns the raw quotient
+into that number.
 
 With one set of units for every group there is no reference side to name
 and no `_ref` column is added.
@@ -175,8 +178,8 @@ kind of amount is read from the numerator of the unit (what it
 measures): a mass such as `"ng/mL"` or `"hr*ng/mL"`, or an amount of
 substance such as `"nmol/L"` or `"nM"`. Any other unit (an activity or a
 count such as `"IU/mL"` or `"cpm/g"`, an equivalent such as
-`"ng eq/mL"`, or a unit written in capitals) leaves the ratio a
-`"fraction"`. When the units of one analyte are a mass and of the other
+`"ng eq/mL"`, or a unit written in capitals) leaves the ratio
+`"unitless"`. When the units of one analyte are a mass and of the other
 an amount of substance, the ratio is an error
 (`pknca_error_mr_units_mixed`), and so is one whose two analytes a given
 table does not both describe (`pknca_error_units_secondary_missing`,
@@ -199,99 +202,99 @@ The `units` argument for
 ``` r
 pknca_units_table() # only parameters that are unitless
 #>     PPORRESU                   PPTESTCD
-#> 1   unitless                  r.squared
-#> 2   unitless              adj.r.squared
-#> 3   unitless            lambda.z.corrxy
-#> 4   unitless             tobit.residual
-#> 5   unitless         adj.tobit.residual
-#> 6   unitless         adj_tobit_residual
-#> 7   unitless             tobit_residual
-#> 8   fraction                        ptr
-#> 9   fraction                 ratio.cmax
-#> 10  fraction              ratio.auclast
-#> 11  fraction          ratio.aucint.last
-#> 12  fraction           ratio.aucint.all
-#> 13  fraction                 span.ratio
-#> 14  fraction                     f.last
-#> 15  fraction                      f.all
-#> 16  fraction                 f.int.last
-#> 17  fraction                  f.int.all
-#> 18  fraction                  f.inf.obs
-#> 19  fraction                 f.inf.pred
-#> 20  fraction              f.int.inf.obs
-#> 21  fraction             f.int.inf.pred
-#> 22  fraction           ratio.aucinf.obs
-#> 23  fraction          ratio.aucinf.pred
-#> 24  fraction               ratio.aucall
-#> 25  fraction        ratio.aucivint.last
-#> 26  fraction         ratio.aucivint.all
-#> 27  fraction                   ratio.c0
-#> 28  fraction                 ratio.cmin
-#> 29  fraction            ratio.clast.obs
-#> 30  fraction             ratio.cav.last
-#> 31  fraction         ratio.cav.int.last
-#> 32  fraction          ratio.cav.int.all
-#> 33  fraction              ratio.cav.all
-#> 34  fraction       ratio.cav.ivint.last
-#> 35  fraction        ratio.cav.ivint.all
-#> 36  fraction              ratio.ctrough
-#> 37  fraction               ratio.cstart
-#> 38  fraction                 ratio.ceoi
-#> 39  fraction ratio.aucabove.predose.all
-#> 40  fraction  ratio.aucabove.trough.all
-#> 41  fraction                   ratio.ae
-#> 42  fraction            ratio.aucivlast
-#> 43  fraction             ratio.aucivall
-#> 44  fraction          ratio.cav.iv.last
-#> 45  fraction           ratio.cav.iv.all
-#> 46  fraction       ratio.aucint.inf.obs
-#> 47  fraction      ratio.aucint.inf.pred
-#> 48  fraction     ratio.aucivint.inf.obs
-#> 49  fraction    ratio.aucivint.inf.pred
-#> 50  fraction         ratio.aucivinf.obs
-#> 51  fraction        ratio.aucivinf.pred
-#> 52  fraction      ratio.cav.int.inf.obs
-#> 53  fraction     ratio.cav.int.inf.pred
-#> 54  fraction    ratio.cav.ivint.inf.obs
-#> 55  fraction   ratio.cav.ivint.inf.pred
-#> 56  fraction                 mr.auclast
-#> 57  fraction                  mr.aucall
-#> 58  fraction             mr.aucint.last
-#> 59  fraction              mr.aucint.all
-#> 60  fraction           mr.aucivint.last
-#> 61  fraction            mr.aucivint.all
-#> 62  fraction                      mr.c0
-#> 63  fraction                    mr.cmax
-#> 64  fraction                    mr.cmin
-#> 65  fraction               mr.clast.obs
-#> 66  fraction                mr.cav.last
-#> 67  fraction            mr.cav.int.last
-#> 68  fraction             mr.cav.int.all
-#> 69  fraction                 mr.cav.all
-#> 70  fraction          mr.cav.ivint.last
-#> 71  fraction           mr.cav.ivint.all
-#> 72  fraction                 mr.ctrough
-#> 73  fraction                  mr.cstart
-#> 74  fraction                    mr.ceoi
-#> 75  fraction    mr.aucabove.predose.all
-#> 76  fraction     mr.aucabove.trough.all
-#> 77  fraction                      mr.ae
-#> 78  fraction               mr.aucivlast
-#> 79  fraction                mr.aucivall
-#> 80  fraction             mr.cav.iv.last
-#> 81  fraction              mr.cav.iv.all
-#> 82  fraction              mr.aucinf.obs
-#> 83  fraction             mr.aucinf.pred
-#> 84  fraction          mr.aucint.inf.obs
-#> 85  fraction         mr.aucint.inf.pred
-#> 86  fraction        mr.aucivint.inf.obs
-#> 87  fraction       mr.aucivint.inf.pred
-#> 88  fraction            mr.aucivinf.obs
-#> 89  fraction           mr.aucivinf.pred
-#> 90  fraction         mr.cav.int.inf.obs
-#> 91  fraction        mr.cav.int.inf.pred
-#> 92  fraction       mr.cav.ivint.inf.obs
-#> 93  fraction      mr.cav.ivint.inf.pred
+#> 1   unitless                        ptr
+#> 2   unitless                 ratio.cmax
+#> 3   unitless              ratio.auclast
+#> 4   unitless          ratio.aucint.last
+#> 5   unitless           ratio.aucint.all
+#> 6   unitless                  r.squared
+#> 7   unitless              adj.r.squared
+#> 8   unitless            lambda.z.corrxy
+#> 9   unitless                 span.ratio
+#> 10  unitless             tobit.residual
+#> 11  unitless         adj.tobit.residual
+#> 12  unitless           ratio.aucinf.obs
+#> 13  unitless          ratio.aucinf.pred
+#> 14  unitless               ratio.aucall
+#> 15  unitless        ratio.aucivint.last
+#> 16  unitless         ratio.aucivint.all
+#> 17  unitless                   ratio.c0
+#> 18  unitless                 ratio.cmin
+#> 19  unitless            ratio.clast.obs
+#> 20  unitless             ratio.cav.last
+#> 21  unitless         ratio.cav.int.last
+#> 22  unitless          ratio.cav.int.all
+#> 23  unitless              ratio.cav.all
+#> 24  unitless       ratio.cav.ivint.last
+#> 25  unitless        ratio.cav.ivint.all
+#> 26  unitless              ratio.ctrough
+#> 27  unitless               ratio.cstart
+#> 28  unitless                 ratio.ceoi
+#> 29  unitless ratio.aucabove.predose.all
+#> 30  unitless  ratio.aucabove.trough.all
+#> 31  unitless                   ratio.ae
+#> 32  unitless            ratio.aucivlast
+#> 33  unitless             ratio.aucivall
+#> 34  unitless          ratio.cav.iv.last
+#> 35  unitless           ratio.cav.iv.all
+#> 36  unitless       ratio.aucint.inf.obs
+#> 37  unitless      ratio.aucint.inf.pred
+#> 38  unitless     ratio.aucivint.inf.obs
+#> 39  unitless    ratio.aucivint.inf.pred
+#> 40  unitless         ratio.aucivinf.obs
+#> 41  unitless        ratio.aucivinf.pred
+#> 42  unitless      ratio.cav.int.inf.obs
+#> 43  unitless     ratio.cav.int.inf.pred
+#> 44  unitless    ratio.cav.ivint.inf.obs
+#> 45  unitless   ratio.cav.ivint.inf.pred
+#> 46  unitless                 mr.auclast
+#> 47  unitless                  mr.aucall
+#> 48  unitless             mr.aucint.last
+#> 49  unitless              mr.aucint.all
+#> 50  unitless           mr.aucivint.last
+#> 51  unitless            mr.aucivint.all
+#> 52  unitless                      mr.c0
+#> 53  unitless                    mr.cmax
+#> 54  unitless                    mr.cmin
+#> 55  unitless               mr.clast.obs
+#> 56  unitless                mr.cav.last
+#> 57  unitless            mr.cav.int.last
+#> 58  unitless             mr.cav.int.all
+#> 59  unitless                 mr.cav.all
+#> 60  unitless          mr.cav.ivint.last
+#> 61  unitless           mr.cav.ivint.all
+#> 62  unitless                 mr.ctrough
+#> 63  unitless                  mr.cstart
+#> 64  unitless                    mr.ceoi
+#> 65  unitless    mr.aucabove.predose.all
+#> 66  unitless     mr.aucabove.trough.all
+#> 67  unitless                      mr.ae
+#> 68  unitless               mr.aucivlast
+#> 69  unitless                mr.aucivall
+#> 70  unitless             mr.cav.iv.last
+#> 71  unitless              mr.cav.iv.all
+#> 72  unitless              mr.aucinf.obs
+#> 73  unitless             mr.aucinf.pred
+#> 74  unitless          mr.aucint.inf.obs
+#> 75  unitless         mr.aucint.inf.pred
+#> 76  unitless        mr.aucivint.inf.obs
+#> 77  unitless       mr.aucivint.inf.pred
+#> 78  unitless            mr.aucivinf.obs
+#> 79  unitless           mr.aucivinf.pred
+#> 80  unitless         mr.cav.int.inf.obs
+#> 81  unitless        mr.cav.int.inf.pred
+#> 82  unitless       mr.cav.ivint.inf.obs
+#> 83  unitless      mr.cav.ivint.inf.pred
+#> 84  unitless         adj_tobit_residual
+#> 85  unitless             tobit_residual
+#> 86  fraction                     f.last
+#> 87  fraction                      f.all
+#> 88  fraction                 f.int.last
+#> 89  fraction                  f.int.all
+#> 90  fraction                  f.inf.obs
+#> 91  fraction                 f.inf.pred
+#> 92  fraction              f.int.inf.obs
+#> 93  fraction             f.int.inf.pred
 #> 94  fraction                  f.int.obs
 #> 95  fraction                 f.int.pred
 #> 96  fraction                      f.obs
@@ -608,99 +611,99 @@ pknca_units_table(
   concu="ng/mL", doseu="mg/kg", amountu="mg", timeu="hr"
 )
 #>                 PPORRESU                   PPTESTCD             PPSTRESU
-#> 1               unitless                  r.squared             unitless
-#> 2               unitless              adj.r.squared             unitless
-#> 3               unitless            lambda.z.corrxy             unitless
-#> 4               unitless             tobit.residual             unitless
-#> 5               unitless         adj.tobit.residual             unitless
-#> 6               unitless         adj_tobit_residual             unitless
-#> 7               unitless             tobit_residual             unitless
-#> 8               fraction                        ptr             fraction
-#> 9               fraction                 ratio.cmax             fraction
-#> 10              fraction              ratio.auclast             fraction
-#> 11              fraction          ratio.aucint.last             fraction
-#> 12              fraction           ratio.aucint.all             fraction
-#> 13              fraction                 span.ratio             fraction
-#> 14              fraction                     f.last             fraction
-#> 15              fraction                      f.all             fraction
-#> 16              fraction                 f.int.last             fraction
-#> 17              fraction                  f.int.all             fraction
-#> 18              fraction                  f.inf.obs             fraction
-#> 19              fraction                 f.inf.pred             fraction
-#> 20              fraction              f.int.inf.obs             fraction
-#> 21              fraction             f.int.inf.pred             fraction
-#> 22              fraction           ratio.aucinf.obs             fraction
-#> 23              fraction          ratio.aucinf.pred             fraction
-#> 24              fraction               ratio.aucall             fraction
-#> 25              fraction        ratio.aucivint.last             fraction
-#> 26              fraction         ratio.aucivint.all             fraction
-#> 27              fraction                   ratio.c0             fraction
-#> 28              fraction                 ratio.cmin             fraction
-#> 29              fraction            ratio.clast.obs             fraction
-#> 30              fraction             ratio.cav.last             fraction
-#> 31              fraction         ratio.cav.int.last             fraction
-#> 32              fraction          ratio.cav.int.all             fraction
-#> 33              fraction              ratio.cav.all             fraction
-#> 34              fraction       ratio.cav.ivint.last             fraction
-#> 35              fraction        ratio.cav.ivint.all             fraction
-#> 36              fraction              ratio.ctrough             fraction
-#> 37              fraction               ratio.cstart             fraction
-#> 38              fraction                 ratio.ceoi             fraction
-#> 39              fraction ratio.aucabove.predose.all             fraction
-#> 40              fraction  ratio.aucabove.trough.all             fraction
-#> 41              fraction                   ratio.ae             fraction
-#> 42              fraction            ratio.aucivlast             fraction
-#> 43              fraction             ratio.aucivall             fraction
-#> 44              fraction          ratio.cav.iv.last             fraction
-#> 45              fraction           ratio.cav.iv.all             fraction
-#> 46              fraction       ratio.aucint.inf.obs             fraction
-#> 47              fraction      ratio.aucint.inf.pred             fraction
-#> 48              fraction     ratio.aucivint.inf.obs             fraction
-#> 49              fraction    ratio.aucivint.inf.pred             fraction
-#> 50              fraction         ratio.aucivinf.obs             fraction
-#> 51              fraction        ratio.aucivinf.pred             fraction
-#> 52              fraction      ratio.cav.int.inf.obs             fraction
-#> 53              fraction     ratio.cav.int.inf.pred             fraction
-#> 54              fraction    ratio.cav.ivint.inf.obs             fraction
-#> 55              fraction   ratio.cav.ivint.inf.pred             fraction
-#> 56                   g/g                 mr.auclast                  g/g
-#> 57                   g/g                  mr.aucall                  g/g
-#> 58                   g/g             mr.aucint.last                  g/g
-#> 59                   g/g              mr.aucint.all                  g/g
-#> 60                   g/g           mr.aucivint.last                  g/g
-#> 61                   g/g            mr.aucivint.all                  g/g
-#> 62                   g/g                      mr.c0                  g/g
-#> 63                   g/g                    mr.cmax                  g/g
-#> 64                   g/g                    mr.cmin                  g/g
-#> 65                   g/g               mr.clast.obs                  g/g
-#> 66                   g/g                mr.cav.last                  g/g
-#> 67                   g/g            mr.cav.int.last                  g/g
-#> 68                   g/g             mr.cav.int.all                  g/g
-#> 69                   g/g                 mr.cav.all                  g/g
-#> 70                   g/g          mr.cav.ivint.last                  g/g
-#> 71                   g/g           mr.cav.ivint.all                  g/g
-#> 72                   g/g                 mr.ctrough                  g/g
-#> 73                   g/g                  mr.cstart                  g/g
-#> 74                   g/g                    mr.ceoi                  g/g
-#> 75                   g/g    mr.aucabove.predose.all                  g/g
-#> 76                   g/g     mr.aucabove.trough.all                  g/g
-#> 77                   g/g                      mr.ae                  g/g
-#> 78                   g/g               mr.aucivlast                  g/g
-#> 79                   g/g                mr.aucivall                  g/g
-#> 80                   g/g             mr.cav.iv.last                  g/g
-#> 81                   g/g              mr.cav.iv.all                  g/g
-#> 82                   g/g              mr.aucinf.obs                  g/g
-#> 83                   g/g             mr.aucinf.pred                  g/g
-#> 84                   g/g          mr.aucint.inf.obs                  g/g
-#> 85                   g/g         mr.aucint.inf.pred                  g/g
-#> 86                   g/g        mr.aucivint.inf.obs                  g/g
-#> 87                   g/g       mr.aucivint.inf.pred                  g/g
-#> 88                   g/g            mr.aucivinf.obs                  g/g
-#> 89                   g/g           mr.aucivinf.pred                  g/g
-#> 90                   g/g         mr.cav.int.inf.obs                  g/g
-#> 91                   g/g        mr.cav.int.inf.pred                  g/g
-#> 92                   g/g       mr.cav.ivint.inf.obs                  g/g
-#> 93                   g/g      mr.cav.ivint.inf.pred                  g/g
+#> 1               unitless                        ptr             unitless
+#> 2               unitless                 ratio.cmax             unitless
+#> 3               unitless              ratio.auclast             unitless
+#> 4               unitless          ratio.aucint.last             unitless
+#> 5               unitless           ratio.aucint.all             unitless
+#> 6               unitless                  r.squared             unitless
+#> 7               unitless              adj.r.squared             unitless
+#> 8               unitless            lambda.z.corrxy             unitless
+#> 9               unitless                 span.ratio             unitless
+#> 10              unitless             tobit.residual             unitless
+#> 11              unitless         adj.tobit.residual             unitless
+#> 12              unitless           ratio.aucinf.obs             unitless
+#> 13              unitless          ratio.aucinf.pred             unitless
+#> 14              unitless               ratio.aucall             unitless
+#> 15              unitless        ratio.aucivint.last             unitless
+#> 16              unitless         ratio.aucivint.all             unitless
+#> 17              unitless                   ratio.c0             unitless
+#> 18              unitless                 ratio.cmin             unitless
+#> 19              unitless            ratio.clast.obs             unitless
+#> 20              unitless             ratio.cav.last             unitless
+#> 21              unitless         ratio.cav.int.last             unitless
+#> 22              unitless          ratio.cav.int.all             unitless
+#> 23              unitless              ratio.cav.all             unitless
+#> 24              unitless       ratio.cav.ivint.last             unitless
+#> 25              unitless        ratio.cav.ivint.all             unitless
+#> 26              unitless              ratio.ctrough             unitless
+#> 27              unitless               ratio.cstart             unitless
+#> 28              unitless                 ratio.ceoi             unitless
+#> 29              unitless ratio.aucabove.predose.all             unitless
+#> 30              unitless  ratio.aucabove.trough.all             unitless
+#> 31              unitless                   ratio.ae             unitless
+#> 32              unitless            ratio.aucivlast             unitless
+#> 33              unitless             ratio.aucivall             unitless
+#> 34              unitless          ratio.cav.iv.last             unitless
+#> 35              unitless           ratio.cav.iv.all             unitless
+#> 36              unitless       ratio.aucint.inf.obs             unitless
+#> 37              unitless      ratio.aucint.inf.pred             unitless
+#> 38              unitless     ratio.aucivint.inf.obs             unitless
+#> 39              unitless    ratio.aucivint.inf.pred             unitless
+#> 40              unitless         ratio.aucivinf.obs             unitless
+#> 41              unitless        ratio.aucivinf.pred             unitless
+#> 42              unitless      ratio.cav.int.inf.obs             unitless
+#> 43              unitless     ratio.cav.int.inf.pred             unitless
+#> 44              unitless    ratio.cav.ivint.inf.obs             unitless
+#> 45              unitless   ratio.cav.ivint.inf.pred             unitless
+#> 46                   g/g                 mr.auclast                  g/g
+#> 47                   g/g                  mr.aucall                  g/g
+#> 48                   g/g             mr.aucint.last                  g/g
+#> 49                   g/g              mr.aucint.all                  g/g
+#> 50                   g/g           mr.aucivint.last                  g/g
+#> 51                   g/g            mr.aucivint.all                  g/g
+#> 52                   g/g                      mr.c0                  g/g
+#> 53                   g/g                    mr.cmax                  g/g
+#> 54                   g/g                    mr.cmin                  g/g
+#> 55                   g/g               mr.clast.obs                  g/g
+#> 56                   g/g                mr.cav.last                  g/g
+#> 57                   g/g            mr.cav.int.last                  g/g
+#> 58                   g/g             mr.cav.int.all                  g/g
+#> 59                   g/g                 mr.cav.all                  g/g
+#> 60                   g/g          mr.cav.ivint.last                  g/g
+#> 61                   g/g           mr.cav.ivint.all                  g/g
+#> 62                   g/g                 mr.ctrough                  g/g
+#> 63                   g/g                  mr.cstart                  g/g
+#> 64                   g/g                    mr.ceoi                  g/g
+#> 65                   g/g    mr.aucabove.predose.all                  g/g
+#> 66                   g/g     mr.aucabove.trough.all                  g/g
+#> 67                   g/g                      mr.ae                  g/g
+#> 68                   g/g               mr.aucivlast                  g/g
+#> 69                   g/g                mr.aucivall                  g/g
+#> 70                   g/g             mr.cav.iv.last                  g/g
+#> 71                   g/g              mr.cav.iv.all                  g/g
+#> 72                   g/g              mr.aucinf.obs                  g/g
+#> 73                   g/g             mr.aucinf.pred                  g/g
+#> 74                   g/g          mr.aucint.inf.obs                  g/g
+#> 75                   g/g         mr.aucint.inf.pred                  g/g
+#> 76                   g/g        mr.aucivint.inf.obs                  g/g
+#> 77                   g/g       mr.aucivint.inf.pred                  g/g
+#> 78                   g/g            mr.aucivinf.obs                  g/g
+#> 79                   g/g           mr.aucivinf.pred                  g/g
+#> 80                   g/g         mr.cav.int.inf.obs                  g/g
+#> 81                   g/g        mr.cav.int.inf.pred                  g/g
+#> 82                   g/g       mr.cav.ivint.inf.obs                  g/g
+#> 83                   g/g      mr.cav.ivint.inf.pred                  g/g
+#> 84              unitless         adj_tobit_residual             unitless
+#> 85              unitless             tobit_residual             unitless
+#> 86              fraction                     f.last             fraction
+#> 87              fraction                      f.all             fraction
+#> 88              fraction                 f.int.last             fraction
+#> 89              fraction                  f.int.all             fraction
+#> 90              fraction                  f.inf.obs             fraction
+#> 91              fraction                 f.inf.pred             fraction
+#> 92              fraction              f.int.inf.obs             fraction
+#> 93              fraction             f.int.inf.pred             fraction
 #> 94              fraction                  f.int.obs             fraction
 #> 95              fraction                 f.int.pred             fraction
 #> 96              fraction                      f.obs             fraction
@@ -1430,99 +1433,99 @@ pknca_units_table(
   )
 )
 #>                 PPORRESU                   PPTESTCD             PPSTRESU
-#> 1               unitless                  r.squared             unitless
-#> 2               unitless              adj.r.squared             unitless
-#> 3               unitless            lambda.z.corrxy             unitless
-#> 4               unitless             tobit.residual             unitless
-#> 5               unitless         adj.tobit.residual             unitless
-#> 6               unitless         adj_tobit_residual             unitless
-#> 7               unitless             tobit_residual             unitless
-#> 8               fraction                        ptr             fraction
-#> 9               fraction                 ratio.cmax             fraction
-#> 10              fraction              ratio.auclast             fraction
-#> 11              fraction          ratio.aucint.last             fraction
-#> 12              fraction           ratio.aucint.all             fraction
-#> 13              fraction                 span.ratio             fraction
-#> 14              fraction                     f.last             fraction
-#> 15              fraction                      f.all             fraction
-#> 16              fraction                 f.int.last             fraction
-#> 17              fraction                  f.int.all             fraction
-#> 18              fraction                  f.inf.obs             fraction
-#> 19              fraction                 f.inf.pred             fraction
-#> 20              fraction              f.int.inf.obs             fraction
-#> 21              fraction             f.int.inf.pred             fraction
-#> 22              fraction           ratio.aucinf.obs             fraction
-#> 23              fraction          ratio.aucinf.pred             fraction
-#> 24              fraction               ratio.aucall             fraction
-#> 25              fraction        ratio.aucivint.last             fraction
-#> 26              fraction         ratio.aucivint.all             fraction
-#> 27              fraction                   ratio.c0             fraction
-#> 28              fraction                 ratio.cmin             fraction
-#> 29              fraction            ratio.clast.obs             fraction
-#> 30              fraction             ratio.cav.last             fraction
-#> 31              fraction         ratio.cav.int.last             fraction
-#> 32              fraction          ratio.cav.int.all             fraction
-#> 33              fraction              ratio.cav.all             fraction
-#> 34              fraction       ratio.cav.ivint.last             fraction
-#> 35              fraction        ratio.cav.ivint.all             fraction
-#> 36              fraction              ratio.ctrough             fraction
-#> 37              fraction               ratio.cstart             fraction
-#> 38              fraction                 ratio.ceoi             fraction
-#> 39              fraction ratio.aucabove.predose.all             fraction
-#> 40              fraction  ratio.aucabove.trough.all             fraction
-#> 41              fraction                   ratio.ae             fraction
-#> 42              fraction            ratio.aucivlast             fraction
-#> 43              fraction             ratio.aucivall             fraction
-#> 44              fraction          ratio.cav.iv.last             fraction
-#> 45              fraction           ratio.cav.iv.all             fraction
-#> 46              fraction       ratio.aucint.inf.obs             fraction
-#> 47              fraction      ratio.aucint.inf.pred             fraction
-#> 48              fraction     ratio.aucivint.inf.obs             fraction
-#> 49              fraction    ratio.aucivint.inf.pred             fraction
-#> 50              fraction         ratio.aucivinf.obs             fraction
-#> 51              fraction        ratio.aucivinf.pred             fraction
-#> 52              fraction      ratio.cav.int.inf.obs             fraction
-#> 53              fraction     ratio.cav.int.inf.pred             fraction
-#> 54              fraction    ratio.cav.ivint.inf.obs             fraction
-#> 55              fraction   ratio.cav.ivint.inf.pred             fraction
-#> 56                   g/g                 mr.auclast                  g/g
-#> 57                   g/g                  mr.aucall                  g/g
-#> 58                   g/g             mr.aucint.last                  g/g
-#> 59                   g/g              mr.aucint.all                  g/g
-#> 60                   g/g           mr.aucivint.last                  g/g
-#> 61                   g/g            mr.aucivint.all                  g/g
-#> 62                   g/g                      mr.c0                  g/g
-#> 63                   g/g                    mr.cmax                  g/g
-#> 64                   g/g                    mr.cmin                  g/g
-#> 65                   g/g               mr.clast.obs                  g/g
-#> 66                   g/g                mr.cav.last                  g/g
-#> 67                   g/g            mr.cav.int.last                  g/g
-#> 68                   g/g             mr.cav.int.all                  g/g
-#> 69                   g/g                 mr.cav.all                  g/g
-#> 70                   g/g          mr.cav.ivint.last                  g/g
-#> 71                   g/g           mr.cav.ivint.all                  g/g
-#> 72                   g/g                 mr.ctrough                  g/g
-#> 73                   g/g                  mr.cstart                  g/g
-#> 74                   g/g                    mr.ceoi                  g/g
-#> 75                   g/g    mr.aucabove.predose.all                  g/g
-#> 76                   g/g     mr.aucabove.trough.all                  g/g
-#> 77                   g/g                      mr.ae                  g/g
-#> 78                   g/g               mr.aucivlast                  g/g
-#> 79                   g/g                mr.aucivall                  g/g
-#> 80                   g/g             mr.cav.iv.last                  g/g
-#> 81                   g/g              mr.cav.iv.all                  g/g
-#> 82                   g/g              mr.aucinf.obs                  g/g
-#> 83                   g/g             mr.aucinf.pred                  g/g
-#> 84                   g/g          mr.aucint.inf.obs                  g/g
-#> 85                   g/g         mr.aucint.inf.pred                  g/g
-#> 86                   g/g        mr.aucivint.inf.obs                  g/g
-#> 87                   g/g       mr.aucivint.inf.pred                  g/g
-#> 88                   g/g            mr.aucivinf.obs                  g/g
-#> 89                   g/g           mr.aucivinf.pred                  g/g
-#> 90                   g/g         mr.cav.int.inf.obs                  g/g
-#> 91                   g/g        mr.cav.int.inf.pred                  g/g
-#> 92                   g/g       mr.cav.ivint.inf.obs                  g/g
-#> 93                   g/g      mr.cav.ivint.inf.pred                  g/g
+#> 1               unitless                        ptr             unitless
+#> 2               unitless                 ratio.cmax             unitless
+#> 3               unitless              ratio.auclast             unitless
+#> 4               unitless          ratio.aucint.last             unitless
+#> 5               unitless           ratio.aucint.all             unitless
+#> 6               unitless                  r.squared             unitless
+#> 7               unitless              adj.r.squared             unitless
+#> 8               unitless            lambda.z.corrxy             unitless
+#> 9               unitless                 span.ratio             unitless
+#> 10              unitless             tobit.residual             unitless
+#> 11              unitless         adj.tobit.residual             unitless
+#> 12              unitless           ratio.aucinf.obs             unitless
+#> 13              unitless          ratio.aucinf.pred             unitless
+#> 14              unitless               ratio.aucall             unitless
+#> 15              unitless        ratio.aucivint.last             unitless
+#> 16              unitless         ratio.aucivint.all             unitless
+#> 17              unitless                   ratio.c0             unitless
+#> 18              unitless                 ratio.cmin             unitless
+#> 19              unitless            ratio.clast.obs             unitless
+#> 20              unitless             ratio.cav.last             unitless
+#> 21              unitless         ratio.cav.int.last             unitless
+#> 22              unitless          ratio.cav.int.all             unitless
+#> 23              unitless              ratio.cav.all             unitless
+#> 24              unitless       ratio.cav.ivint.last             unitless
+#> 25              unitless        ratio.cav.ivint.all             unitless
+#> 26              unitless              ratio.ctrough             unitless
+#> 27              unitless               ratio.cstart             unitless
+#> 28              unitless                 ratio.ceoi             unitless
+#> 29              unitless ratio.aucabove.predose.all             unitless
+#> 30              unitless  ratio.aucabove.trough.all             unitless
+#> 31              unitless                   ratio.ae             unitless
+#> 32              unitless            ratio.aucivlast             unitless
+#> 33              unitless             ratio.aucivall             unitless
+#> 34              unitless          ratio.cav.iv.last             unitless
+#> 35              unitless           ratio.cav.iv.all             unitless
+#> 36              unitless       ratio.aucint.inf.obs             unitless
+#> 37              unitless      ratio.aucint.inf.pred             unitless
+#> 38              unitless     ratio.aucivint.inf.obs             unitless
+#> 39              unitless    ratio.aucivint.inf.pred             unitless
+#> 40              unitless         ratio.aucivinf.obs             unitless
+#> 41              unitless        ratio.aucivinf.pred             unitless
+#> 42              unitless      ratio.cav.int.inf.obs             unitless
+#> 43              unitless     ratio.cav.int.inf.pred             unitless
+#> 44              unitless    ratio.cav.ivint.inf.obs             unitless
+#> 45              unitless   ratio.cav.ivint.inf.pred             unitless
+#> 46                   g/g                 mr.auclast                  g/g
+#> 47                   g/g                  mr.aucall                  g/g
+#> 48                   g/g             mr.aucint.last                  g/g
+#> 49                   g/g              mr.aucint.all                  g/g
+#> 50                   g/g           mr.aucivint.last                  g/g
+#> 51                   g/g            mr.aucivint.all                  g/g
+#> 52                   g/g                      mr.c0                  g/g
+#> 53                   g/g                    mr.cmax                  g/g
+#> 54                   g/g                    mr.cmin                  g/g
+#> 55                   g/g               mr.clast.obs                  g/g
+#> 56                   g/g                mr.cav.last                  g/g
+#> 57                   g/g            mr.cav.int.last                  g/g
+#> 58                   g/g             mr.cav.int.all                  g/g
+#> 59                   g/g                 mr.cav.all                  g/g
+#> 60                   g/g          mr.cav.ivint.last                  g/g
+#> 61                   g/g           mr.cav.ivint.all                  g/g
+#> 62                   g/g                 mr.ctrough                  g/g
+#> 63                   g/g                  mr.cstart                  g/g
+#> 64                   g/g                    mr.ceoi                  g/g
+#> 65                   g/g    mr.aucabove.predose.all                  g/g
+#> 66                   g/g     mr.aucabove.trough.all                  g/g
+#> 67                   g/g                      mr.ae                  g/g
+#> 68                   g/g               mr.aucivlast                  g/g
+#> 69                   g/g                mr.aucivall                  g/g
+#> 70                   g/g             mr.cav.iv.last                  g/g
+#> 71                   g/g              mr.cav.iv.all                  g/g
+#> 72                   g/g              mr.aucinf.obs                  g/g
+#> 73                   g/g             mr.aucinf.pred                  g/g
+#> 74                   g/g          mr.aucint.inf.obs                  g/g
+#> 75                   g/g         mr.aucint.inf.pred                  g/g
+#> 76                   g/g        mr.aucivint.inf.obs                  g/g
+#> 77                   g/g       mr.aucivint.inf.pred                  g/g
+#> 78                   g/g            mr.aucivinf.obs                  g/g
+#> 79                   g/g           mr.aucivinf.pred                  g/g
+#> 80                   g/g         mr.cav.int.inf.obs                  g/g
+#> 81                   g/g        mr.cav.int.inf.pred                  g/g
+#> 82                   g/g       mr.cav.ivint.inf.obs                  g/g
+#> 83                   g/g      mr.cav.ivint.inf.pred                  g/g
+#> 84              unitless         adj_tobit_residual             unitless
+#> 85              unitless             tobit_residual             unitless
+#> 86              fraction                     f.last             fraction
+#> 87              fraction                      f.all             fraction
+#> 88              fraction                 f.int.last             fraction
+#> 89              fraction                  f.int.all             fraction
+#> 90              fraction                  f.inf.obs             fraction
+#> 91              fraction                 f.inf.pred             fraction
+#> 92              fraction              f.int.inf.obs             fraction
+#> 93              fraction             f.int.inf.pred             fraction
 #> 94              fraction                  f.int.obs             fraction
 #> 95              fraction                 f.int.pred             fraction
 #> 96              fraction                      f.obs             fraction
@@ -2254,99 +2257,99 @@ pknca_units_table(
 )
 #> Warning: The following unit conversions were supplied but do not match any units to convert: '(mg/kg)/(hr*ng/mL)', '(mg/kg)/(ng/mL)'
 #>                PPORRESU                   PPTESTCD            PPSTRESU
-#> 1              unitless                  r.squared            unitless
-#> 2              unitless              adj.r.squared            unitless
-#> 3              unitless            lambda.z.corrxy            unitless
-#> 4              unitless             tobit.residual            unitless
-#> 5              unitless         adj.tobit.residual            unitless
-#> 6              unitless         adj_tobit_residual            unitless
-#> 7              unitless             tobit_residual            unitless
-#> 8              fraction                        ptr            fraction
-#> 9              fraction                 ratio.cmax            fraction
-#> 10             fraction              ratio.auclast            fraction
-#> 11             fraction          ratio.aucint.last            fraction
-#> 12             fraction           ratio.aucint.all            fraction
-#> 13             fraction                 span.ratio            fraction
-#> 14             fraction                     f.last            fraction
-#> 15             fraction                      f.all            fraction
-#> 16             fraction                 f.int.last            fraction
-#> 17             fraction                  f.int.all            fraction
-#> 18             fraction                  f.inf.obs            fraction
-#> 19             fraction                 f.inf.pred            fraction
-#> 20             fraction              f.int.inf.obs            fraction
-#> 21             fraction             f.int.inf.pred            fraction
-#> 22             fraction           ratio.aucinf.obs            fraction
-#> 23             fraction          ratio.aucinf.pred            fraction
-#> 24             fraction               ratio.aucall            fraction
-#> 25             fraction        ratio.aucivint.last            fraction
-#> 26             fraction         ratio.aucivint.all            fraction
-#> 27             fraction                   ratio.c0            fraction
-#> 28             fraction                 ratio.cmin            fraction
-#> 29             fraction            ratio.clast.obs            fraction
-#> 30             fraction             ratio.cav.last            fraction
-#> 31             fraction         ratio.cav.int.last            fraction
-#> 32             fraction          ratio.cav.int.all            fraction
-#> 33             fraction              ratio.cav.all            fraction
-#> 34             fraction       ratio.cav.ivint.last            fraction
-#> 35             fraction        ratio.cav.ivint.all            fraction
-#> 36             fraction              ratio.ctrough            fraction
-#> 37             fraction               ratio.cstart            fraction
-#> 38             fraction                 ratio.ceoi            fraction
-#> 39             fraction ratio.aucabove.predose.all            fraction
-#> 40             fraction  ratio.aucabove.trough.all            fraction
-#> 41             fraction                   ratio.ae            fraction
-#> 42             fraction            ratio.aucivlast            fraction
-#> 43             fraction             ratio.aucivall            fraction
-#> 44             fraction          ratio.cav.iv.last            fraction
-#> 45             fraction           ratio.cav.iv.all            fraction
-#> 46             fraction       ratio.aucint.inf.obs            fraction
-#> 47             fraction      ratio.aucint.inf.pred            fraction
-#> 48             fraction     ratio.aucivint.inf.obs            fraction
-#> 49             fraction    ratio.aucivint.inf.pred            fraction
-#> 50             fraction         ratio.aucivinf.obs            fraction
-#> 51             fraction        ratio.aucivinf.pred            fraction
-#> 52             fraction      ratio.cav.int.inf.obs            fraction
-#> 53             fraction     ratio.cav.int.inf.pred            fraction
-#> 54             fraction    ratio.cav.ivint.inf.obs            fraction
-#> 55             fraction   ratio.cav.ivint.inf.pred            fraction
-#> 56                  g/g                 mr.auclast                 g/g
-#> 57                  g/g                  mr.aucall                 g/g
-#> 58                  g/g             mr.aucint.last                 g/g
-#> 59                  g/g              mr.aucint.all                 g/g
-#> 60                  g/g           mr.aucivint.last                 g/g
-#> 61                  g/g            mr.aucivint.all                 g/g
-#> 62                  g/g                      mr.c0             mol/mol
-#> 63                  g/g                    mr.cmax             mol/mol
-#> 64                  g/g                    mr.cmin             mol/mol
-#> 65                  g/g               mr.clast.obs             mol/mol
-#> 66                  g/g                mr.cav.last             mol/mol
-#> 67                  g/g            mr.cav.int.last             mol/mol
-#> 68                  g/g             mr.cav.int.all             mol/mol
-#> 69                  g/g                 mr.cav.all             mol/mol
-#> 70                  g/g          mr.cav.ivint.last             mol/mol
-#> 71                  g/g           mr.cav.ivint.all             mol/mol
-#> 72                  g/g                 mr.ctrough             mol/mol
-#> 73                  g/g                  mr.cstart             mol/mol
-#> 74                  g/g                    mr.ceoi             mol/mol
-#> 75                  g/g    mr.aucabove.predose.all                 g/g
-#> 76                  g/g     mr.aucabove.trough.all                 g/g
-#> 77                  g/g                      mr.ae                 g/g
-#> 78                  g/g               mr.aucivlast                 g/g
-#> 79                  g/g                mr.aucivall                 g/g
-#> 80                  g/g             mr.cav.iv.last             mol/mol
-#> 81                  g/g              mr.cav.iv.all             mol/mol
-#> 82                  g/g              mr.aucinf.obs                 g/g
-#> 83                  g/g             mr.aucinf.pred                 g/g
-#> 84                  g/g          mr.aucint.inf.obs                 g/g
-#> 85                  g/g         mr.aucint.inf.pred                 g/g
-#> 86                  g/g        mr.aucivint.inf.obs                 g/g
-#> 87                  g/g       mr.aucivint.inf.pred                 g/g
-#> 88                  g/g            mr.aucivinf.obs                 g/g
-#> 89                  g/g           mr.aucivinf.pred                 g/g
-#> 90                  g/g         mr.cav.int.inf.obs             mol/mol
-#> 91                  g/g        mr.cav.int.inf.pred             mol/mol
-#> 92                  g/g       mr.cav.ivint.inf.obs             mol/mol
-#> 93                  g/g      mr.cav.ivint.inf.pred             mol/mol
+#> 1              unitless                        ptr            unitless
+#> 2              unitless                 ratio.cmax            unitless
+#> 3              unitless              ratio.auclast            unitless
+#> 4              unitless          ratio.aucint.last            unitless
+#> 5              unitless           ratio.aucint.all            unitless
+#> 6              unitless                  r.squared            unitless
+#> 7              unitless              adj.r.squared            unitless
+#> 8              unitless            lambda.z.corrxy            unitless
+#> 9              unitless                 span.ratio            unitless
+#> 10             unitless             tobit.residual            unitless
+#> 11             unitless         adj.tobit.residual            unitless
+#> 12             unitless           ratio.aucinf.obs            unitless
+#> 13             unitless          ratio.aucinf.pred            unitless
+#> 14             unitless               ratio.aucall            unitless
+#> 15             unitless        ratio.aucivint.last            unitless
+#> 16             unitless         ratio.aucivint.all            unitless
+#> 17             unitless                   ratio.c0            unitless
+#> 18             unitless                 ratio.cmin            unitless
+#> 19             unitless            ratio.clast.obs            unitless
+#> 20             unitless             ratio.cav.last            unitless
+#> 21             unitless         ratio.cav.int.last            unitless
+#> 22             unitless          ratio.cav.int.all            unitless
+#> 23             unitless              ratio.cav.all            unitless
+#> 24             unitless       ratio.cav.ivint.last            unitless
+#> 25             unitless        ratio.cav.ivint.all            unitless
+#> 26             unitless              ratio.ctrough            unitless
+#> 27             unitless               ratio.cstart            unitless
+#> 28             unitless                 ratio.ceoi            unitless
+#> 29             unitless ratio.aucabove.predose.all            unitless
+#> 30             unitless  ratio.aucabove.trough.all            unitless
+#> 31             unitless                   ratio.ae            unitless
+#> 32             unitless            ratio.aucivlast            unitless
+#> 33             unitless             ratio.aucivall            unitless
+#> 34             unitless          ratio.cav.iv.last            unitless
+#> 35             unitless           ratio.cav.iv.all            unitless
+#> 36             unitless       ratio.aucint.inf.obs            unitless
+#> 37             unitless      ratio.aucint.inf.pred            unitless
+#> 38             unitless     ratio.aucivint.inf.obs            unitless
+#> 39             unitless    ratio.aucivint.inf.pred            unitless
+#> 40             unitless         ratio.aucivinf.obs            unitless
+#> 41             unitless        ratio.aucivinf.pred            unitless
+#> 42             unitless      ratio.cav.int.inf.obs            unitless
+#> 43             unitless     ratio.cav.int.inf.pred            unitless
+#> 44             unitless    ratio.cav.ivint.inf.obs            unitless
+#> 45             unitless   ratio.cav.ivint.inf.pred            unitless
+#> 46                  g/g                 mr.auclast                 g/g
+#> 47                  g/g                  mr.aucall                 g/g
+#> 48                  g/g             mr.aucint.last                 g/g
+#> 49                  g/g              mr.aucint.all                 g/g
+#> 50                  g/g           mr.aucivint.last                 g/g
+#> 51                  g/g            mr.aucivint.all                 g/g
+#> 52                  g/g                      mr.c0             mol/mol
+#> 53                  g/g                    mr.cmax             mol/mol
+#> 54                  g/g                    mr.cmin             mol/mol
+#> 55                  g/g               mr.clast.obs             mol/mol
+#> 56                  g/g                mr.cav.last             mol/mol
+#> 57                  g/g            mr.cav.int.last             mol/mol
+#> 58                  g/g             mr.cav.int.all             mol/mol
+#> 59                  g/g                 mr.cav.all             mol/mol
+#> 60                  g/g          mr.cav.ivint.last             mol/mol
+#> 61                  g/g           mr.cav.ivint.all             mol/mol
+#> 62                  g/g                 mr.ctrough             mol/mol
+#> 63                  g/g                  mr.cstart             mol/mol
+#> 64                  g/g                    mr.ceoi             mol/mol
+#> 65                  g/g    mr.aucabove.predose.all                 g/g
+#> 66                  g/g     mr.aucabove.trough.all                 g/g
+#> 67                  g/g                      mr.ae                 g/g
+#> 68                  g/g               mr.aucivlast                 g/g
+#> 69                  g/g                mr.aucivall                 g/g
+#> 70                  g/g             mr.cav.iv.last             mol/mol
+#> 71                  g/g              mr.cav.iv.all             mol/mol
+#> 72                  g/g              mr.aucinf.obs                 g/g
+#> 73                  g/g             mr.aucinf.pred                 g/g
+#> 74                  g/g          mr.aucint.inf.obs                 g/g
+#> 75                  g/g         mr.aucint.inf.pred                 g/g
+#> 76                  g/g        mr.aucivint.inf.obs                 g/g
+#> 77                  g/g       mr.aucivint.inf.pred                 g/g
+#> 78                  g/g            mr.aucivinf.obs                 g/g
+#> 79                  g/g           mr.aucivinf.pred                 g/g
+#> 80                  g/g         mr.cav.int.inf.obs             mol/mol
+#> 81                  g/g        mr.cav.int.inf.pred             mol/mol
+#> 82                  g/g       mr.cav.ivint.inf.obs             mol/mol
+#> 83                  g/g      mr.cav.ivint.inf.pred             mol/mol
+#> 84             unitless         adj_tobit_residual            unitless
+#> 85             unitless             tobit_residual            unitless
+#> 86             fraction                     f.last            fraction
+#> 87             fraction                      f.all            fraction
+#> 88             fraction                 f.int.last            fraction
+#> 89             fraction                  f.int.all            fraction
+#> 90             fraction                  f.inf.obs            fraction
+#> 91             fraction                 f.inf.pred            fraction
+#> 92             fraction              f.int.inf.obs            fraction
+#> 93             fraction             f.int.inf.pred            fraction
 #> 94             fraction                  f.int.obs            fraction
 #> 95             fraction                 f.int.pred            fraction
 #> 96             fraction                      f.obs            fraction
@@ -3073,99 +3076,99 @@ pknca_units_table(
   timeu_pref = "day"
 )
 #>                 PPORRESU                   PPTESTCD              PPSTRESU
-#> 1               unitless                  r.squared              unitless
-#> 2               unitless              adj.r.squared              unitless
-#> 3               unitless            lambda.z.corrxy              unitless
-#> 4               unitless             tobit.residual              unitless
-#> 5               unitless         adj.tobit.residual              unitless
-#> 6               unitless         adj_tobit_residual              unitless
-#> 7               unitless             tobit_residual              unitless
-#> 8               fraction                        ptr              fraction
-#> 9               fraction                 ratio.cmax              fraction
-#> 10              fraction              ratio.auclast              fraction
-#> 11              fraction          ratio.aucint.last              fraction
-#> 12              fraction           ratio.aucint.all              fraction
-#> 13              fraction                 span.ratio              fraction
-#> 14              fraction                     f.last              fraction
-#> 15              fraction                      f.all              fraction
-#> 16              fraction                 f.int.last              fraction
-#> 17              fraction                  f.int.all              fraction
-#> 18              fraction                  f.inf.obs              fraction
-#> 19              fraction                 f.inf.pred              fraction
-#> 20              fraction              f.int.inf.obs              fraction
-#> 21              fraction             f.int.inf.pred              fraction
-#> 22              fraction           ratio.aucinf.obs              fraction
-#> 23              fraction          ratio.aucinf.pred              fraction
-#> 24              fraction               ratio.aucall              fraction
-#> 25              fraction        ratio.aucivint.last              fraction
-#> 26              fraction         ratio.aucivint.all              fraction
-#> 27              fraction                   ratio.c0              fraction
-#> 28              fraction                 ratio.cmin              fraction
-#> 29              fraction            ratio.clast.obs              fraction
-#> 30              fraction             ratio.cav.last              fraction
-#> 31              fraction         ratio.cav.int.last              fraction
-#> 32              fraction          ratio.cav.int.all              fraction
-#> 33              fraction              ratio.cav.all              fraction
-#> 34              fraction       ratio.cav.ivint.last              fraction
-#> 35              fraction        ratio.cav.ivint.all              fraction
-#> 36              fraction              ratio.ctrough              fraction
-#> 37              fraction               ratio.cstart              fraction
-#> 38              fraction                 ratio.ceoi              fraction
-#> 39              fraction ratio.aucabove.predose.all              fraction
-#> 40              fraction  ratio.aucabove.trough.all              fraction
-#> 41              fraction                   ratio.ae              fraction
-#> 42              fraction            ratio.aucivlast              fraction
-#> 43              fraction             ratio.aucivall              fraction
-#> 44              fraction          ratio.cav.iv.last              fraction
-#> 45              fraction           ratio.cav.iv.all              fraction
-#> 46              fraction       ratio.aucint.inf.obs              fraction
-#> 47              fraction      ratio.aucint.inf.pred              fraction
-#> 48              fraction     ratio.aucivint.inf.obs              fraction
-#> 49              fraction    ratio.aucivint.inf.pred              fraction
-#> 50              fraction         ratio.aucivinf.obs              fraction
-#> 51              fraction        ratio.aucivinf.pred              fraction
-#> 52              fraction      ratio.cav.int.inf.obs              fraction
-#> 53              fraction     ratio.cav.int.inf.pred              fraction
-#> 54              fraction    ratio.cav.ivint.inf.obs              fraction
-#> 55              fraction   ratio.cav.ivint.inf.pred              fraction
-#> 56                   g/g                 mr.auclast                   g/g
-#> 57                   g/g                  mr.aucall                   g/g
-#> 58                   g/g             mr.aucint.last                   g/g
-#> 59                   g/g              mr.aucint.all                   g/g
-#> 60                   g/g           mr.aucivint.last                   g/g
-#> 61                   g/g            mr.aucivint.all                   g/g
-#> 62                   g/g                      mr.c0                   g/g
-#> 63                   g/g                    mr.cmax                   g/g
-#> 64                   g/g                    mr.cmin                   g/g
-#> 65                   g/g               mr.clast.obs                   g/g
-#> 66                   g/g                mr.cav.last                   g/g
-#> 67                   g/g            mr.cav.int.last                   g/g
-#> 68                   g/g             mr.cav.int.all                   g/g
-#> 69                   g/g                 mr.cav.all                   g/g
-#> 70                   g/g          mr.cav.ivint.last                   g/g
-#> 71                   g/g           mr.cav.ivint.all                   g/g
-#> 72                   g/g                 mr.ctrough                   g/g
-#> 73                   g/g                  mr.cstart                   g/g
-#> 74                   g/g                    mr.ceoi                   g/g
-#> 75                   g/g    mr.aucabove.predose.all                   g/g
-#> 76                   g/g     mr.aucabove.trough.all                   g/g
-#> 77                   g/g                      mr.ae                   g/g
-#> 78                   g/g               mr.aucivlast                   g/g
-#> 79                   g/g                mr.aucivall                   g/g
-#> 80                   g/g             mr.cav.iv.last                   g/g
-#> 81                   g/g              mr.cav.iv.all                   g/g
-#> 82                   g/g              mr.aucinf.obs                   g/g
-#> 83                   g/g             mr.aucinf.pred                   g/g
-#> 84                   g/g          mr.aucint.inf.obs                   g/g
-#> 85                   g/g         mr.aucint.inf.pred                   g/g
-#> 86                   g/g        mr.aucivint.inf.obs                   g/g
-#> 87                   g/g       mr.aucivint.inf.pred                   g/g
-#> 88                   g/g            mr.aucivinf.obs                   g/g
-#> 89                   g/g           mr.aucivinf.pred                   g/g
-#> 90                   g/g         mr.cav.int.inf.obs                   g/g
-#> 91                   g/g        mr.cav.int.inf.pred                   g/g
-#> 92                   g/g       mr.cav.ivint.inf.obs                   g/g
-#> 93                   g/g      mr.cav.ivint.inf.pred                   g/g
+#> 1               unitless                        ptr              unitless
+#> 2               unitless                 ratio.cmax              unitless
+#> 3               unitless              ratio.auclast              unitless
+#> 4               unitless          ratio.aucint.last              unitless
+#> 5               unitless           ratio.aucint.all              unitless
+#> 6               unitless                  r.squared              unitless
+#> 7               unitless              adj.r.squared              unitless
+#> 8               unitless            lambda.z.corrxy              unitless
+#> 9               unitless                 span.ratio              unitless
+#> 10              unitless             tobit.residual              unitless
+#> 11              unitless         adj.tobit.residual              unitless
+#> 12              unitless           ratio.aucinf.obs              unitless
+#> 13              unitless          ratio.aucinf.pred              unitless
+#> 14              unitless               ratio.aucall              unitless
+#> 15              unitless        ratio.aucivint.last              unitless
+#> 16              unitless         ratio.aucivint.all              unitless
+#> 17              unitless                   ratio.c0              unitless
+#> 18              unitless                 ratio.cmin              unitless
+#> 19              unitless            ratio.clast.obs              unitless
+#> 20              unitless             ratio.cav.last              unitless
+#> 21              unitless         ratio.cav.int.last              unitless
+#> 22              unitless          ratio.cav.int.all              unitless
+#> 23              unitless              ratio.cav.all              unitless
+#> 24              unitless       ratio.cav.ivint.last              unitless
+#> 25              unitless        ratio.cav.ivint.all              unitless
+#> 26              unitless              ratio.ctrough              unitless
+#> 27              unitless               ratio.cstart              unitless
+#> 28              unitless                 ratio.ceoi              unitless
+#> 29              unitless ratio.aucabove.predose.all              unitless
+#> 30              unitless  ratio.aucabove.trough.all              unitless
+#> 31              unitless                   ratio.ae              unitless
+#> 32              unitless            ratio.aucivlast              unitless
+#> 33              unitless             ratio.aucivall              unitless
+#> 34              unitless          ratio.cav.iv.last              unitless
+#> 35              unitless           ratio.cav.iv.all              unitless
+#> 36              unitless       ratio.aucint.inf.obs              unitless
+#> 37              unitless      ratio.aucint.inf.pred              unitless
+#> 38              unitless     ratio.aucivint.inf.obs              unitless
+#> 39              unitless    ratio.aucivint.inf.pred              unitless
+#> 40              unitless         ratio.aucivinf.obs              unitless
+#> 41              unitless        ratio.aucivinf.pred              unitless
+#> 42              unitless      ratio.cav.int.inf.obs              unitless
+#> 43              unitless     ratio.cav.int.inf.pred              unitless
+#> 44              unitless    ratio.cav.ivint.inf.obs              unitless
+#> 45              unitless   ratio.cav.ivint.inf.pred              unitless
+#> 46                   g/g                 mr.auclast                   g/g
+#> 47                   g/g                  mr.aucall                   g/g
+#> 48                   g/g             mr.aucint.last                   g/g
+#> 49                   g/g              mr.aucint.all                   g/g
+#> 50                   g/g           mr.aucivint.last                   g/g
+#> 51                   g/g            mr.aucivint.all                   g/g
+#> 52                   g/g                      mr.c0                   g/g
+#> 53                   g/g                    mr.cmax                   g/g
+#> 54                   g/g                    mr.cmin                   g/g
+#> 55                   g/g               mr.clast.obs                   g/g
+#> 56                   g/g                mr.cav.last                   g/g
+#> 57                   g/g            mr.cav.int.last                   g/g
+#> 58                   g/g             mr.cav.int.all                   g/g
+#> 59                   g/g                 mr.cav.all                   g/g
+#> 60                   g/g          mr.cav.ivint.last                   g/g
+#> 61                   g/g           mr.cav.ivint.all                   g/g
+#> 62                   g/g                 mr.ctrough                   g/g
+#> 63                   g/g                  mr.cstart                   g/g
+#> 64                   g/g                    mr.ceoi                   g/g
+#> 65                   g/g    mr.aucabove.predose.all                   g/g
+#> 66                   g/g     mr.aucabove.trough.all                   g/g
+#> 67                   g/g                      mr.ae                   g/g
+#> 68                   g/g               mr.aucivlast                   g/g
+#> 69                   g/g                mr.aucivall                   g/g
+#> 70                   g/g             mr.cav.iv.last                   g/g
+#> 71                   g/g              mr.cav.iv.all                   g/g
+#> 72                   g/g              mr.aucinf.obs                   g/g
+#> 73                   g/g             mr.aucinf.pred                   g/g
+#> 74                   g/g          mr.aucint.inf.obs                   g/g
+#> 75                   g/g         mr.aucint.inf.pred                   g/g
+#> 76                   g/g        mr.aucivint.inf.obs                   g/g
+#> 77                   g/g       mr.aucivint.inf.pred                   g/g
+#> 78                   g/g            mr.aucivinf.obs                   g/g
+#> 79                   g/g           mr.aucivinf.pred                   g/g
+#> 80                   g/g         mr.cav.int.inf.obs                   g/g
+#> 81                   g/g        mr.cav.int.inf.pred                   g/g
+#> 82                   g/g       mr.cav.ivint.inf.obs                   g/g
+#> 83                   g/g      mr.cav.ivint.inf.pred                   g/g
+#> 84              unitless         adj_tobit_residual              unitless
+#> 85              unitless             tobit_residual              unitless
+#> 86              fraction                     f.last              fraction
+#> 87              fraction                      f.all              fraction
+#> 88              fraction                 f.int.last              fraction
+#> 89              fraction                  f.int.all              fraction
+#> 90              fraction                  f.inf.obs              fraction
+#> 91              fraction                 f.inf.pred              fraction
+#> 92              fraction              f.int.inf.obs              fraction
+#> 93              fraction             f.int.inf.pred              fraction
 #> 94              fraction                  f.int.obs              fraction
 #> 95              fraction                 f.int.pred              fraction
 #> 96              fraction                      f.obs              fraction

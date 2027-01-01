@@ -2650,13 +2650,15 @@ pair. The table is an ordinary <code>PKNCAdata(units = )</code>
 argument, so these rows can be edited or replaced like any other unit
 assignment.</p>
 <div class="section level3">
-<h3 id="a-ratio-standardizes-to-a-fraction">A ratio standardizes to a fraction<a class="anchor" aria-label="anchor" href="#a-ratio-standardizes-to-a-fraction"></a>
+<h3 id="a-ratio-standardizes-to-unitless">A ratio standardizes to unitless<a class="anchor" aria-label="anchor" href="#a-ratio-standardizes-to-unitless"></a>
 </h3>
 <p>When both sides of the quotient are convertible into one another the
 quotient is dimensionless, and the table also gives it a
-<code>PPSTRESU</code> of <code>fraction</code> with the factor that
-turns the raw quotient into the number it stands for. Here the
-metabolite is reported in ng/mL and the parent in mg/L:</p>
+<code>PPSTRESU</code> of <code>unitless</code> (for
+<code>ratio.*</code>) or <code>fraction</code> (for bioavailability
+<code>f.*</code>) with the factor that turns the raw quotient into the
+number it stands for. Here the metabolite is reported in ng/mL and the
+parent in mg/L:</p>
 <div class="sourceCode" id="cb36"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d_conc_r</span> <span class="op">&lt;-</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
@@ -2732,7 +2734,7 @@ metabolite is reported in ng/mL and the parent in mg/L:</p>
 <td align="right">2000</td>
 <td align="left">(ng/mL)/(mg/L)</td>
 <td align="right">2</td>
-<td align="left">fraction</td>
+<td align="left">unitless</td>
 </tr>
 </tbody>
 </table>
@@ -2842,7 +2844,7 @@ kind of amount is read from what the unit measures (its numerator): a
 mass such as <code>ng/mL</code>, or an amount of substance such as
 <code>nmol/L</code> or <code>nM</code>. A metabolite ratio of anything
 else, such as an activity (<code>IU/mL</code>) or a count per gram of
-tissue (<code>cpm/g</code>), stays a <code>fraction</code>.</p>
+tissue (<code>cpm/g</code>), stays <code>unitless</code>.</p>
 </div>
 <div class="section level3">
 <h3 id="a-quotient-that-is-not-a-fraction">A quotient that is not a fraction<a class="anchor" aria-label="anchor" href="#a-quotient-that-is-not-a-fraction"></a>

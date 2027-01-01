@@ -142,6 +142,10 @@ A numeric value for the AU(M)C.
 Extrapolation after Tlast uses `lambda.z` with Clast,obs (`.inf.obs`) or
 Clast,pred (`.inf.pred`).
 
+For `"lin up/log down"` and `"lin-log"`, logarithmic trapezoidal
+integration is used only when both endpoints of a step are strictly
+positive and distinct; otherwise linear integration is used.
+
 If all conc input are zero, then the AU(M)C is zero.
 
 You probably do not want to call `pk.calc.auxc()`. Usually, you will

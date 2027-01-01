@@ -95,6 +95,16 @@ its standard error. The caption gives the summary used. A summary row
 with more than one sparse estimate is an error, since each standard
 error describes one estimate.
 
+Options used during summarization (such as `max.missing`) are taken from
+the options passed to `PKNCAdata(options = )` first, with all other
+options taken from the current
+[`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md)
+at summary time. A summary `point` or `spread` function receives these
+merged options as an `options` argument only if it declares an `options`
+formal (as functions created by
+[`pk.business()`](https://humanpred.github.io/pknca/reference/pk.business.md)
+do).
+
 ## See also
 
 [`PKNCA.set.summary()`](https://humanpred.github.io/pknca/reference/PKNCA.set.summary.md),

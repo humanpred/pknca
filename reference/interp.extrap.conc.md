@@ -175,6 +175,10 @@ The interpolated or extrapolated concentration value as a scalar double
 
 An `NA` value for the `lambda.z` parameter will prevent extrapolation.
 
+For `"lin up/log down"` and `"lin-log"`, logarithmic interpolation is
+used only when both endpoints of a segment are strictly positive and
+distinct; otherwise linear interpolation is used.
+
 - auc.type:
 
   'AUCinf'

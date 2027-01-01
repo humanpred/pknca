@@ -153,6 +153,12 @@ present, the other parameter is summarized with its instructions instead:
 for a sparse AUClast, the estimate with its standard error.  The caption
 gives the summary used.  A summary row with more than one sparse estimate is
 an error, since each standard error describes one estimate.</p>
+<p>Options used during summarization (such as <code>max.missing</code>) are taken from the
+options passed to <code>PKNCAdata(options = )</code> first, with all other options
+taken from the current <code><a href="PKNCA.options.html">PKNCA.options()</a></code> at summary time.  A summary <code>point</code>
+or <code>spread</code> function receives these merged options as an <code>options</code> argument
+only if it declares an <code>options</code> formal (as functions created by
+<code><a href="pk.business.html">pk.business()</a></code> do).</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

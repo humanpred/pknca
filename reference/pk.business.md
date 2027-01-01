@@ -1,11 +1,15 @@
-# Run any function with a maximum missing fraction of X and 0s possibly counting as missing. The maximum fraction missing comes from `PKNCA.options("max.missing")`.
+# Run any function with a maximum missing fraction of X and 0s possibly counting as missing.
 
+When `max.missing` is `NULL` (the default), the maximum fraction missing
+is resolved at call time from the returned function's `options` argument
+or `PKNCA.options("max.missing")` via
+[`PKNCA.choose.option()`](https://humanpred.github.io/pknca/reference/PKNCA.choose.option.md).
 Note that all missing values are removed prior to calling the function.
 
 ## Usage
 
 ``` r
-pk.business(FUN, zero.missing = FALSE, max.missing)
+pk.business(FUN, zero.missing = FALSE, max.missing = NULL)
 ```
 
 ## Arguments
@@ -23,13 +27,15 @@ pk.business(FUN, zero.missing = FALSE, max.missing)
 - max.missing:
 
   The maximum fraction of the data allowed to be missing (a number
-  between 0 and 1, inclusive).
+  `>= 0` and `< 1`), or `NULL` (the default) to resolve it from
+  `options` or `PKNCA.options("max.missing")`.
 
 ## Value
 
-A version of FUN that can be called with parameters that are checked for
-missingness (and zeros) with missing (and zeros) removed before the
-call. If `max.missing` is exceeded, then NA is returned.
+A function `function(x, ..., options = list())` that checks missingness
+(and zeros when `zero.missing = TRUE`), removes them before calling
+`FUN(x, ...)`, and returns `NA_real_` if `max.missing` is exceeded or
+`x` is empty.
 
 ## Examples
 

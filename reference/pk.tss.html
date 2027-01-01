@@ -156,12 +156,13 @@ from at least one start time, so steady state may have been missed);
 the estimate is <code>NA</code>.</p></dd>
 
 <dt><code>"insufficient_data"</code></dt>
-<dd><p>Fewer dose times than <code>min.points</code>
-(stepwise linear), troughs from one subject for the <code>population</code>,
-<code>popind</code>, or <code>individual</code> output, which need several, or fewer than
-three troughs for an <code>individual</code> or <code>single</code> fit (which is then not
-run); the estimate is <code>NA</code>.  When another output is requested, those
-outputs are left out of the result and are only in this table.</p></dd>
+<dd><p>Fewer dose times than <code>min.points</code> or no
+residual degrees of freedom (stepwise linear), troughs from one
+subject for the <code>population</code>, <code>popind</code>, or <code>individual</code> output,
+which need several, or fewer than three troughs for an <code>individual</code>
+or <code>single</code> fit (which is then not run); the estimate is <code>NA</code>.  When
+another output is requested, those outputs are left out of the
+result and are only in this table.</p></dd>
 
 <dt><code>"no_random_effect"</code></dt>
 <dd><p><code>popind</code> was requested, but the selected

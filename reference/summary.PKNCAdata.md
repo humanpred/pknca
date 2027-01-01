@@ -20,3 +20,7 @@ summary(object, ...)
 
   arguments passed on to
   [`print.PKNCAdata()`](https://humanpred.github.io/pknca/reference/print.PKNCAdata.md)
+
+## Value
+
+`object`, invisibly.

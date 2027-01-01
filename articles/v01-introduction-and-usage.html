@@ -231,7 +231,7 @@ no arguments:</p>
 <span><span class="co">## </span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## $debug</span></span>
-<span><span class="co">## NULL</span></span>
+<span><span class="co">## [1] FALSE</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## $first.tmax</span></span>
 <span><span class="co">## [1] TRUE</span></span>
@@ -692,23 +692,59 @@ section below for more details.</p>
 <div class="section level3">
 <h3 id="selection-of-data-used-for-calculation">Selection of Data Used for Calculation<a class="anchor" aria-label="anchor" href="#selection-of-data-used-for-calculation"></a>
 </h3>
-<p>When choosing which data is used for a calculation, PKNCA will never
-look beyond the data specified in the group and interval. Groups are
-defined by the call to the <code>PKNCAconc</code> function, and they
-will typically define the measurement of a single analyte from a single
-individual receiving a single treatment. Intervals are subsets within a
-group by start and end time. PKNCA never examines data outside of the
-group and interval for standard NCA calculations. As an example, with
-data from 0 to 48 hours and an interval set to <code>start</code> at 0
-and <code>end</code> at 24 with the calculation of
-<code>aucinf.obs</code>, any data after 24 hours will not be used for
+<p>When choosing which data is used for an interval calculation, PKNCA
+uses only the data in the specified group and interval except where
+documented. Groups are defined by the call to <code><a href="../reference/PKNCAconc.html">PKNCAconc()</a></code>,
+and they typically define the measurement of a single analyte from a
+single individual receiving a single treatment. Intervals subset a group
+by <code>start</code> and <code>end</code> time (see the <a href="v03-selection-of-calculation-intervals.html">selection of
+calculation intervals vignette</a>). For standard single-interval
+calculations, observations outside the interval are not used. As an
+example, with data from 0 to 48 hours and an interval set to
+<code>start</code> at 0 and <code>end</code> at 24 with the calculation
+of <code>aucinf.obs</code>, any data after 24 hours will not be used for
 the half-life or AUC<sub>inf</sub> calculations.</p>
-<p>A few functions look at data outside of a single interval, but these
-functions do not look at data outside of a single group, and these
-functions are typically used during preparation for NCA calculations not
-for the calculations themselves. Functions that look at a group as a
-whole include <code>choose.auc.intervals</code>, <code>find.tau</code>,
-and <code>pk.tss</code>.</p>
+<p>The documented cases that read outside a single interval by design
+are:</p>
+<ul>
+<li>
+<strong>Predose data imputation:</strong>
+<code>start_predose</code>, <code>start_predose_conc0</code>, and
+user-defined imputation methods that use <code>conc.group</code> and
+<code>time.group</code> read concentrations measured before the interval
+<code>start</code> within the same group to supply a start-time
+concentration (see the <a href="v08-data-imputation.html">data
+imputation vignette</a>).</li>
+<li>
+<strong>Interval AUCs and AUMCs (<code>aucint.*</code>,
+<code>aumcint.*</code>, and their IV forms):</strong> these parameters
+read the group’s concentrations and dose times outside the interval by
+design to interpolate or extrapolate concentrations at the interval
+boundaries (see the <a href="v21-methods-for-dose-aware-interpolation-and-extrapolation.html">dose-aware
+interpolation vignette</a> and the <a href="v08-data-imputation.html">data imputation vignette</a>).</li>
+<li>
+<strong>Group dosing context:</strong> <code>half.life</code>
+inspects all doses in the group starting before the interval
+<code>end</code> so that an infusion starting before the interval and
+still running into it excludes points during the infusion; multiple-dose
+MRT and V<sub>ss</sub> (<code>mrt.md.*</code>, <code>vss.md.*</code>,
+<code>mrt.ivmd.*</code>, <code>vss.ivmd.*</code>) detect the dosing
+interval
+(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>τ</mi><annotation encoding="application/x-tex">\tau</annotation></semantics></math>)
+from the group’s dose times when no <code>tau</code> column is supplied
+(see the <a href="v03-selection-of-calculation-intervals.html#multiple-dose-mrt-and-vss">selection
+of calculation intervals vignette</a>).</li>
+<li>
+<strong>Secondary parameters:</strong> parameters such as renal
+clearance, bioavailability, and parameter ratios explicitly link two
+intervals (within the same group or across groups) when requested (see
+the <a href="v09-secondary-parameters.html">secondary parameters
+vignette</a>).</li>
+</ul>
+<p>In addition, several preparation and group-level functions look at a
+group as a whole rather than a single interval, including
+<code>choose.auc.intervals</code>, <code>find.tau</code>, and
+<code>pk.tss</code>.</p>
 </div>
 <div class="section level3">
 <h3 id="automatic-interval-determination">Automatic Interval Determination<a class="anchor" aria-label="anchor" href="#automatic-interval-determination"></a>

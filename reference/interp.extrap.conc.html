@@ -244,6 +244,9 @@ double (or vector for <code>interp.extrap.conc()</code>).</p>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>An <code>NA</code> value for the <code>lambda.z</code> parameter will prevent extrapolation.</p>
+<p>For <code>"lin up/log down"</code> and <code>"lin-log"</code>, logarithmic interpolation is used
+only when both endpoints of a segment are strictly positive and distinct;
+otherwise linear interpolation is used.</p>
 <dl><dt>auc.type</dt>
 <dd>
 <dl><dt>'AUCinf'</dt>

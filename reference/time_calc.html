@@ -82,30 +82,47 @@
 
 
 <dt id="arg-units">units<a class="anchor" aria-label="anchor" href="#arg-units"></a></dt>
-<dd><p>Passed to <code>base::as.numeric.difftime()</code></p></dd>
+<dd><p>Time unit for <code>POSIXt</code> and <code>difftime</code> inputs: one of <code>"secs"</code>,
+<code>"mins"</code>, <code>"hours"</code>, <code>"days"</code>, or <code>"weeks"</code> (<code>"auto"</code> is not allowed).
+Defaults to <code>NULL</code> (for numeric inputs).</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A data.frame with columns for:</p><dl><dt>event_number_before</dt>
-<dd><p>The index of <code>time_event</code> that is the last one before <code>time_obs</code> or <code>NA</code> if none are before.</p></dd>
+<dd><p>The index of <code>time_event</code> that is the last one
+at or before <code>time_obs</code> (<code>time_event &lt;= time_obs</code>), or <code>NA</code> if none.
+For duplicated events equal to <code>time_obs</code>, this is the last matching
+index.</p></dd>
 
 <dt>event_number_after</dt>
-<dd><p>The index of <code>time_event</code> that is the first one after <code>time_obs</code> or <code>NA</code> if none are after.</p></dd>
+<dd><p>The index of <code>time_event</code> that is the first one
+at or after <code>time_obs</code> (<code>time_event &gt;= time_obs</code>), or <code>NA</code> if none.
+For duplicated events equal to <code>time_obs</code>, this is the first matching
+index.</p></dd>
 
-<dt>time_before</dt>
-<dd><p>The minimum time that the current <code>time_obs</code> is before a <code>time_event</code>, 0 if at least one <code>time_obs == time_event</code>.</p></dd>
+<dt>time_after_event</dt>
+<dd><p>The time <code>time_obs</code> is after the event at
+<code>event_number_before</code> (<code>time_obs - time_event[event_number_before]</code>,
+non-negative; <code>0</code> when <code>time_obs == time_event</code>, or <code>NA</code> if no event is
+at or before <code>time_obs</code>).</p></dd>
 
-<dt>time_after</dt>
-<dd><p>The minimum time that the current <code>time_obs</code> is after a <code>time_event</code>, 0 if at least one <code>time_obs == time_event</code>.</p></dd>
+<dt>time_before_event</dt>
+<dd><p>The time <code>time_obs</code> is before the event at
+<code>event_number_after</code> (<code>time_obs - time_event[event_number_after]</code>,
+non-positive, i.e., negative before the event; <code>0</code> when
+<code>time_obs == time_event</code>, or <code>NA</code> if no event is at or after
+<code>time_obs</code>).</p></dd>
 
 <dt>time_after_first</dt>
-<dd><p>The time after the first event (may be negative or positive).</p></dd>
+<dd><p>The time after the first event (negative, zero,
+or positive; <code>NA</code> if no non-missing events are provided).</p></dd>
 
 
-</dl><p><code>time_after</code> and <code>time_before</code> are calculated if they are at the same time as
-a dose, they equal zero, and otherwise, they are calculated relative to the
-dose number in the <code>event_number_*</code> columns.</p>
+</dl><p>When <code>time_obs</code> equals an event time, both <code>time_after_event</code> and
+<code>time_before_event</code> are <code>0</code>; otherwise, they are calculated relative to the
+event index in <code>event_number_before</code> and <code>event_number_after</code>,
+respectively.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

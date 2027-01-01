@@ -21,3 +21,7 @@ print(x, ...)
   [`print.PKNCAconc()`](https://humanpred.github.io/pknca/reference/print.PKNCAconc.md)
   and
   [`print.PKNCAdose()`](https://humanpred.github.io/pknca/reference/print.PKNCAconc.md)
+
+## Value
+
+`x`, invisibly.

@@ -6,7 +6,7 @@ summarization.
 ## Usage
 
 ``` r
-PKNCAresults(result, data, exclude = NULL)
+PKNCAresults(result, data, exclude = NULL, user_options = NULL)
 ```
 
 ## Arguments
@@ -27,6 +27,15 @@ PKNCAresults(result, data, exclude = NULL)
   calculations and summarization. If given, the column should have
   values of `NA` or `""` for concentrations to include and non-empty
   text for concentrations to exclude.
+
+- user_options:
+
+  Optional named list of per-analysis options supplied to
+  [`PKNCAdata()`](https://humanpred.github.io/pknca/reference/PKNCAdata.md),
+  stored separately from `data$options` so
+  [`summary.PKNCAresults()`](https://humanpred.github.io/pknca/reference/summary.PKNCAresults.md)
+  can merge them over the current
+  [`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md).
 
 ## Value
 

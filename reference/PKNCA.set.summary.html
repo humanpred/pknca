@@ -92,14 +92,16 @@ already been defined (see <code><a href="add.interval.col.html">add.interval.col
 
 <dt id="arg-point">point<a class="anchor" aria-label="anchor" href="#arg-point"></a></dt>
 <dd><p>The function to calculate the point estimate for the summary.
-The function will be called as <code>point(x)</code> and must return a scalar value
+The function will be called as <code>point(x)</code> (or <code>point(x, options = ...)</code> if
+it declares an <code>options</code> argument) and must return a scalar value
 (typically a number, NA, or a string).</p></dd>
 
 
 <dt id="arg-spread">spread<a class="anchor" aria-label="anchor" href="#arg-spread"></a></dt>
 <dd><p>Optional.  The function to calculate the spread (or
-variability).  The function will be called as <code>spread(x)</code> and must return a
-scalar or two-long vector (typically a number, NA, or a string).</p></dd>
+variability).  The function will be called as <code>spread(x)</code> (or
+<code>spread(x, options = ...)</code> if it declares an <code>options</code> argument) and must
+return a scalar or two-long vector (typically a number, NA, or a string).</p></dd>
 
 
 <dt id="arg-rounding">rounding<a class="anchor" aria-label="anchor" href="#arg-rounding"></a></dt>
@@ -128,6 +130,14 @@ these instructions:  <code>point</code> is applied to the values of <code>spread
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>All current summary settings (invisibly)</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>When <code><a href="summary.PKNCAresults.html">summary.PKNCAresults()</a></code> calls <code>point</code> or <code>spread</code>, it passes
+an <code>options</code> argument (the per-analysis <code>PKNCAdata(options = )</code> merged
+over the current <code><a href="PKNCA.options.html">PKNCA.options()</a></code>) only if the function declares an
+<code>options</code> formal (as functions returned by <code><a href="pk.business.html">pk.business()</a></code> do).  Other
+functions are called with <code>x</code> alone.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

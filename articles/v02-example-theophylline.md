@@ -609,7 +609,7 @@ print(results_obj)
     ## 
     ## 
     ## $debug
-    ## NULL
+    ## [1] FALSE
     ## 
     ## $first.tmax
     ## [1] TRUE
@@ -925,7 +925,7 @@ print(results_obj)
     ## attr(,"class")
     ## [1] "PKNCAresults" "list"        
     ## attr(,"provenance")
-    ## Provenance generated on 2027-01-01 15:48:38.618058 with R version 4.6.2 (2026-10-29).
+    ## Provenance generated on 2027-01-01 17:25:48.590008 with R version 4.6.2 (2026-10-29).
 
 ``` r
 

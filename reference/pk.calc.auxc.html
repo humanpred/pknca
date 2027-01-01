@@ -207,6 +207,9 @@ to <code>pk.calc.auxc</code></p></dd>
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Extrapolation after Tlast uses <code>lambda.z</code> with Clast,obs (<code>.inf.obs</code>) or
 Clast,pred (<code>.inf.pred</code>).</p>
+<p>For <code>"lin up/log down"</code> and <code>"lin-log"</code>, logarithmic trapezoidal integration
+is used only when both endpoints of a step are strictly positive and
+distinct; otherwise linear integration is used.</p>
 <p>If all conc input are zero, then the AU(M)C is zero.</p>
 <p>You probably do not want to call <code>pk.calc.auxc()</code>.  Usually, you will call
 one of the other functions for calculating AUC like <code>pk.calc.auc.last()</code>,

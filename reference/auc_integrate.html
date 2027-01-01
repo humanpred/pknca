@@ -75,7 +75,8 @@
 <span>  <span class="va">interval_method</span>,</span>
 <span>  <span class="va">fun_linear</span>,</span>
 <span>  <span class="va">fun_log</span>,</span>
-<span>  <span class="va">fun_inf</span></span>
+<span>  <span class="va">fun_inf</span>,</span>
+<span>  fun_args <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -123,6 +124,11 @@ functions)</p></dd>
 <dt id="arg-fun-inf">fun_inf<a class="anchor" aria-label="anchor" href="#arg-fun-inf"></a></dt>
 <dd><p>The function to use for extrapolation from the final
 measurement to infinite time (not required for AUC or AUMC functions).</p></dd>
+
+
+<dt id="arg-fun-args">fun_args<a class="anchor" aria-label="anchor" href="#arg-fun-args"></a></dt>
+<dd><p>Named list of extra arguments passed to <code>fun_linear</code> and
+<code>fun_log</code></p></dd>
 
 </dl></div>
 

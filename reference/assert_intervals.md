@@ -1,11 +1,14 @@
 # Assert Intervals
 
 Verifies that an interval definition is valid for a PKNCAdata object.
-Valid means that intervals are a data.frame (or data.frame-like object),
-that the column names are either the groupings of the PKNCAconc part of
-the PKNCAdata object or that they are one of the NCA parameters allowed
-(i.e. names(get.interval.cols())). The column that the `impute` setting
-of the PKNCAdata object names (see
+Valid means that intervals are a data.frame (or data.frame-like object)
+with `start` and `end` columns (missing either raises
+`pknca_error_interval_missing_cols`), and that the column names are the
+groupings of the PKNCAconc part of the PKNCAdata object, one of the NCA
+parameters allowed (i.e. `names(get.interval.cols())`), or a column
+named by the `keep_interval_cols` option (from `data$options` or
+[`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md)).
+The column that the `impute` setting of the PKNCAdata object names (see
 [`get_impute_method()`](https://humanpred.github.io/pknca/reference/get_impute_method.md))
 is also allowed, and it must be a character column, or a
 `pknca_error_interval_impute_not_character` error is raised. An

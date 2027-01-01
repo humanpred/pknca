@@ -32,6 +32,10 @@ A converted object
 
 - `as_PKNCAdose()`: Convert an object into a PKNCAdose object
 
-- `as_PKNCAdata()`: Convert an object into a PKNCAdata object
+- `as_PKNCAdata()`: Convert an object into a PKNCAdata object. For a
+  `PKNCAresults` object, the returned `PKNCAdata` carries the
+  per-analysis options passed to `PKNCAdata(options = )` (an empty list
+  when none were given) rather than the full option snapshot recorded by
+  [`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md).
 
 - `as_PKNCAresults()`: Convert an object into a PKNCAresults object

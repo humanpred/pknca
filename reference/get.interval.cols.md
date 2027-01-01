@@ -3472,7 +3472,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ptr$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ptr$pretty_name
 #> [1] "Peak-to-trough ratio"
@@ -4942,7 +4942,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.cmax$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.cmax$pretty_name
 #> [1] "Ratio of Cmax to reference"
@@ -5006,7 +5006,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.auclast$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.auclast$pretty_name
 #> [1] "Ratio of AUClast to reference"
@@ -5070,7 +5070,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.aucint.last$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.aucint.last$pretty_name
 #> [1] "Ratio of AUCint,last to reference"
@@ -5134,7 +5134,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.aucint.all$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.aucint.all$pretty_name
 #> [1] "Ratio of AUCint,all to reference"
@@ -6858,7 +6858,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $span.ratio$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $span.ratio$pretty_name
 #> [1] "Span ratio"
@@ -14428,7 +14428,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.aucinf.obs$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.aucinf.obs$pretty_name
 #> [1] "Ratio of AUCinf,obs to reference"
@@ -14492,7 +14492,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.aucinf.pred$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.aucinf.pred$pretty_name
 #> [1] "Ratio of AUCinf,pred to reference"
@@ -16280,7 +16280,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.aucall$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.aucall$pretty_name
 #> [1] "Ratio of AUCall to reference"
@@ -16344,7 +16344,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.aucivint.last$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.aucivint.last$pretty_name
 #> [1] "Ratio of AUCint,last (IV dosing) to reference"
@@ -16411,7 +16411,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.aucivint.all$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.aucivint.all$pretty_name
 #> [1] "Ratio of AUCint,all (IV dosing) to reference"
@@ -16478,7 +16478,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.c0$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.c0$pretty_name
 #> [1] "Ratio of C0 to reference"
@@ -16542,7 +16542,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.cmin$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.cmin$pretty_name
 #> [1] "Ratio of Cmin to reference"
@@ -16606,7 +16606,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.clast.obs$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.clast.obs$pretty_name
 #> [1] "Ratio of Clast to reference"
@@ -16670,7 +16670,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.cav.last$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.cav.last$pretty_name
 #> [1] "Ratio of Cav (based on AUClast) to reference"
@@ -16734,7 +16734,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.cav.int.last$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.cav.int.last$pretty_name
 #> [1] "Ratio of Cav (based on AUCint,last) to reference"
@@ -16798,7 +16798,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.cav.int.all$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.cav.int.all$pretty_name
 #> [1] "Ratio of Cav (based on AUCint,all) to reference"
@@ -16862,7 +16862,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.cav.all$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.cav.all$pretty_name
 #> [1] "Ratio of Cav (based on AUCall) to reference"
@@ -16926,7 +16926,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.cav.ivint.last$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.cav.ivint.last$pretty_name
 #> [1] "Ratio of Cav (for IV dosing, based on AUCint,last) to reference"
@@ -16990,7 +16990,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.cav.ivint.all$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.cav.ivint.all$pretty_name
 #> [1] "Ratio of Cav (for IV dosing, based on AUCint,all) to reference"
@@ -17054,7 +17054,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.ctrough$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.ctrough$pretty_name
 #> [1] "Ratio of Ctrough to reference"
@@ -17121,7 +17121,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.cstart$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.cstart$pretty_name
 #> [1] "Ratio of Cstart to reference"
@@ -17185,7 +17185,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.ceoi$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.ceoi$pretty_name
 #> [1] "Ratio of Ceoi to reference"
@@ -17252,7 +17252,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.aucabove.predose.all$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.aucabove.predose.all$pretty_name
 #> [1] "Ratio of AUC above predose to reference"
@@ -17316,7 +17316,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.aucabove.trough.all$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.aucabove.trough.all$pretty_name
 #> [1] "Ratio of AUC above trough to reference"
@@ -17380,7 +17380,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.ae$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.ae$pretty_name
 #> [1] "Ratio of Amount excreted to reference"
@@ -17444,7 +17444,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.aucivlast$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.aucivlast$pretty_name
 #> [1] "Ratio of AUClast (IV dosing) to reference"
@@ -17508,7 +17508,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.aucivall$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.aucivall$pretty_name
 #> [1] "Ratio of AUCall (IV dosing) to reference"
@@ -17572,7 +17572,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.cav.iv.last$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.cav.iv.last$pretty_name
 #> [1] "Ratio of Cav (for IV dosing, based on AUClast) to reference"
@@ -17636,7 +17636,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.cav.iv.all$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.cav.iv.all$pretty_name
 #> [1] "Ratio of Cav (for IV dosing, based on AUCall) to reference"
@@ -17700,7 +17700,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.aucint.inf.obs$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.aucint.inf.obs$pretty_name
 #> [1] "Ratio of AUCint (based on AUCinf,obs extrapolation) to reference"
@@ -17764,7 +17764,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.aucint.inf.pred$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.aucint.inf.pred$pretty_name
 #> [1] "Ratio of AUCint (based on AUCinf,pred extrapolation) to reference"
@@ -17828,7 +17828,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.aucivint.inf.obs$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.aucivint.inf.obs$pretty_name
 #> [1] "Ratio of AUCint,inf,obs (IV dosing) to reference"
@@ -17895,7 +17895,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.aucivint.inf.pred$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.aucivint.inf.pred$pretty_name
 #> [1] "Ratio of AUCint,inf,pred (IV dosing) to reference"
@@ -17962,7 +17962,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.aucivinf.obs$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.aucivinf.obs$pretty_name
 #> [1] "Ratio of AUCinf,obs (IV dosing) to reference"
@@ -18026,7 +18026,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.aucivinf.pred$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.aucivinf.pred$pretty_name
 #> [1] "Ratio of AUCinf,pred (IV dosing) to reference"
@@ -18090,7 +18090,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.cav.int.inf.obs$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.cav.int.inf.obs$pretty_name
 #> [1] "Ratio of Cav (based on AUCint,inf,obs) to reference"
@@ -18154,7 +18154,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.cav.int.inf.pred$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.cav.int.inf.pred$pretty_name
 #> [1] "Ratio of Cav (based on AUCint,inf,pred) to reference"
@@ -18218,7 +18218,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.cav.ivint.inf.obs$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.cav.ivint.inf.obs$pretty_name
 #> [1] "Ratio of Cav (for IV dosing, based on AUCint,inf,obs) to reference"
@@ -18282,7 +18282,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $ratio.cav.ivint.inf.pred$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $ratio.cav.ivint.inf.pred$pretty_name
 #> [1] "Ratio of Cav (for IV dosing, based on AUCint,inf,pred) to reference"
@@ -18346,7 +18346,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.auclast$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.auclast$pretty_name
 #> [1] "Metabolite to parent ratio of AUClast"
@@ -18410,7 +18410,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.aucall$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.aucall$pretty_name
 #> [1] "Metabolite to parent ratio of AUCall"
@@ -18474,7 +18474,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.aucint.last$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.aucint.last$pretty_name
 #> [1] "Metabolite to parent ratio of AUCint (based on AUClast extrapolation)"
@@ -18538,7 +18538,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.aucint.all$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.aucint.all$pretty_name
 #> [1] "Metabolite to parent ratio of AUCint (based on AUCall extrapolation)"
@@ -18602,7 +18602,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.aucivint.last$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.aucivint.last$pretty_name
 #> [1] "Metabolite to parent ratio of AUCint,last (IV dosing)"
@@ -18669,7 +18669,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.aucivint.all$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.aucivint.all$pretty_name
 #> [1] "Metabolite to parent ratio of AUCint,all (IV dosing)"
@@ -18736,7 +18736,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.c0$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.c0$pretty_name
 #> [1] "Metabolite to parent ratio of C0"
@@ -18800,7 +18800,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.cmax$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.cmax$pretty_name
 #> [1] "Metabolite to parent ratio of Cmax"
@@ -18864,7 +18864,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.cmin$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.cmin$pretty_name
 #> [1] "Metabolite to parent ratio of Cmin"
@@ -18928,7 +18928,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.clast.obs$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.clast.obs$pretty_name
 #> [1] "Metabolite to parent ratio of Clast"
@@ -18992,7 +18992,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.cav.last$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.cav.last$pretty_name
 #> [1] "Metabolite to parent ratio of Cav (based on AUClast)"
@@ -19056,7 +19056,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.cav.int.last$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.cav.int.last$pretty_name
 #> [1] "Metabolite to parent ratio of Cav (based on AUCint,last)"
@@ -19120,7 +19120,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.cav.int.all$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.cav.int.all$pretty_name
 #> [1] "Metabolite to parent ratio of Cav (based on AUCint,all)"
@@ -19184,7 +19184,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.cav.all$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.cav.all$pretty_name
 #> [1] "Metabolite to parent ratio of Cav (based on AUCall)"
@@ -19248,7 +19248,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.cav.ivint.last$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.cav.ivint.last$pretty_name
 #> [1] "Metabolite to parent ratio of Cav (for IV dosing, based on AUCint,last)"
@@ -19312,7 +19312,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.cav.ivint.all$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.cav.ivint.all$pretty_name
 #> [1] "Metabolite to parent ratio of Cav (for IV dosing, based on AUCint,all)"
@@ -19376,7 +19376,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.ctrough$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.ctrough$pretty_name
 #> [1] "Metabolite to parent ratio of Ctrough"
@@ -19443,7 +19443,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.cstart$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.cstart$pretty_name
 #> [1] "Metabolite to parent ratio of Cstart"
@@ -19507,7 +19507,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.ceoi$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.ceoi$pretty_name
 #> [1] "Metabolite to parent ratio of Ceoi"
@@ -19574,7 +19574,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.aucabove.predose.all$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.aucabove.predose.all$pretty_name
 #> [1] "Metabolite to parent ratio of AUC above predose"
@@ -19638,7 +19638,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.aucabove.trough.all$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.aucabove.trough.all$pretty_name
 #> [1] "Metabolite to parent ratio of AUC above trough"
@@ -19702,7 +19702,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.ae$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.ae$pretty_name
 #> [1] "Metabolite to parent ratio of Amount excreted"
@@ -19766,7 +19766,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.aucivlast$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.aucivlast$pretty_name
 #> [1] "Metabolite to parent ratio of AUClast (IV dosing)"
@@ -19830,7 +19830,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.aucivall$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.aucivall$pretty_name
 #> [1] "Metabolite to parent ratio of AUCall (IV dosing)"
@@ -19894,7 +19894,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.cav.iv.last$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.cav.iv.last$pretty_name
 #> [1] "Metabolite to parent ratio of Cav (for IV dosing, based on AUClast)"
@@ -19958,7 +19958,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.cav.iv.all$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.cav.iv.all$pretty_name
 #> [1] "Metabolite to parent ratio of Cav (for IV dosing, based on AUCall)"
@@ -20022,7 +20022,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.aucinf.obs$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.aucinf.obs$pretty_name
 #> [1] "Metabolite to parent ratio of AUCinf,obs"
@@ -20086,7 +20086,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.aucinf.pred$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.aucinf.pred$pretty_name
 #> [1] "Metabolite to parent ratio of AUCinf,pred"
@@ -20150,7 +20150,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.aucint.inf.obs$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.aucint.inf.obs$pretty_name
 #> [1] "Metabolite to parent ratio of AUCint (based on AUCinf,obs extrapolation)"
@@ -20214,7 +20214,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.aucint.inf.pred$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.aucint.inf.pred$pretty_name
 #> [1] "Metabolite to parent ratio of AUCint (based on AUCinf,pred extrapolation)"
@@ -20278,7 +20278,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.aucivint.inf.obs$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.aucivint.inf.obs$pretty_name
 #> [1] "Metabolite to parent ratio of AUCint,inf,obs (IV dosing)"
@@ -20345,7 +20345,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.aucivint.inf.pred$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.aucivint.inf.pred$pretty_name
 #> [1] "Metabolite to parent ratio of AUCint,inf,pred (IV dosing)"
@@ -20412,7 +20412,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.aucivinf.obs$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.aucivinf.obs$pretty_name
 #> [1] "Metabolite to parent ratio of AUCinf,obs (IV dosing)"
@@ -20476,7 +20476,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.aucivinf.pred$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.aucivinf.pred$pretty_name
 #> [1] "Metabolite to parent ratio of AUCinf,pred (IV dosing)"
@@ -20540,7 +20540,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.cav.int.inf.obs$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.cav.int.inf.obs$pretty_name
 #> [1] "Metabolite to parent ratio of Cav (based on AUCint,inf,obs)"
@@ -20604,7 +20604,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.cav.int.inf.pred$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.cav.int.inf.pred$pretty_name
 #> [1] "Metabolite to parent ratio of Cav (based on AUCint,inf,pred)"
@@ -20668,7 +20668,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.cav.ivint.inf.obs$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.cav.ivint.inf.obs$pretty_name
 #> [1] "Metabolite to parent ratio of Cav (for IV dosing, based on AUCint,inf,obs)"
@@ -20732,7 +20732,7 @@ get.interval.cols()
 #> [1] FALSE  TRUE
 #> 
 #> $mr.cav.ivint.inf.pred$unit_type
-#> [1] "fraction"
+#> [1] "unitless"
 #> 
 #> $mr.cav.ivint.inf.pred$pretty_name
 #> [1] "Metabolite to parent ratio of Cav (for IV dosing, based on AUCint,inf,pred)"

@@ -116,7 +116,8 @@ With the default `method` and no measured concentration (every `conc` is
 
 - `pk.calc.c0.method.logslope()`: Semilog regress the first and second
   points after time.dose. This method will return `NA` if the second
-  `conc` after `time.dose` is 0 or greater than the first.
+  `conc` after `time.dose` is less than or equal to 0 or greater than or
+  equal to the first.
 
 - `pk.calc.c0.method.c0()`: Use `C0` = `conc[time %in% time.dose]` if it
   is nonzero.

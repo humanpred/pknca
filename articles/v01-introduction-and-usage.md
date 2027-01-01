@@ -169,7 +169,7 @@ PKNCA.options()
     ## 
     ## 
     ## $debug
-    ## NULL
+    ## [1] FALSE
     ## 
     ## $first.tmax
     ## [1] TRUE
@@ -655,22 +655,53 @@ details.
 
 ### Selection of Data Used for Calculation
 
-When choosing which data is used for a calculation, PKNCA will never
-look beyond the data specified in the group and interval. Groups are
-defined by the call to the `PKNCAconc` function, and they will typically
-define the measurement of a single analyte from a single individual
-receiving a single treatment. Intervals are subsets within a group by
-start and end time. PKNCA never examines data outside of the group and
-interval for standard NCA calculations. As an example, with data from 0
-to 48 hours and an interval set to `start` at 0 and `end` at 24 with the
-calculation of `aucinf.obs`, any data after 24 hours will not be used
-for the half-life or AUC_(inf) calculations.
+When choosing which data is used for an interval calculation, PKNCA uses
+only the data in the specified group and interval except where
+documented. Groups are defined by the call to
+[`PKNCAconc()`](https://humanpred.github.io/pknca/reference/PKNCAconc.md),
+and they typically define the measurement of a single analyte from a
+single individual receiving a single treatment. Intervals subset a group
+by `start` and `end` time (see the [selection of calculation intervals
+vignette](https://humanpred.github.io/pknca/articles/v03-selection-of-calculation-intervals.md)).
+For standard single-interval calculations, observations outside the
+interval are not used. As an example, with data from 0 to 48 hours and
+an interval set to `start` at 0 and `end` at 24 with the calculation of
+`aucinf.obs`, any data after 24 hours will not be used for the half-life
+or AUC_(inf) calculations.
 
-A few functions look at data outside of a single interval, but these
-functions do not look at data outside of a single group, and these
-functions are typically used during preparation for NCA calculations not
-for the calculations themselves. Functions that look at a group as a
-whole include `choose.auc.intervals`, `find.tau`, and `pk.tss`.
+The documented cases that read outside a single interval by design are:
+
+- **Predose data imputation:** `start_predose`, `start_predose_conc0`,
+  and user-defined imputation methods that use `conc.group` and
+  `time.group` read concentrations measured before the interval `start`
+  within the same group to supply a start-time concentration (see the
+  [data imputation
+  vignette](https://humanpred.github.io/pknca/articles/v08-data-imputation.md)).
+- **Interval AUCs and AUMCs (`aucint.*`, `aumcint.*`, and their IV
+  forms):** these parameters read the group’s concentrations and dose
+  times outside the interval by design to interpolate or extrapolate
+  concentrations at the interval boundaries (see the [dose-aware
+  interpolation
+  vignette](https://humanpred.github.io/pknca/articles/v21-methods-for-dose-aware-interpolation-and-extrapolation.md)
+  and the [data imputation
+  vignette](https://humanpred.github.io/pknca/articles/v08-data-imputation.md)).
+- **Group dosing context:** `half.life` inspects all doses in the group
+  starting before the interval `end` so that an infusion starting before
+  the interval and still running into it excludes points during the
+  infusion; multiple-dose MRT and V_(ss) (`mrt.md.*`, `vss.md.*`,
+  `mrt.ivmd.*`, `vss.ivmd.*`) detect the dosing interval ($`\tau`$) from
+  the group’s dose times when no `tau` column is supplied (see the
+  [selection of calculation intervals
+  vignette](https://humanpred.github.io/pknca/articles/v03-selection-of-calculation-intervals.html#multiple-dose-mrt-and-vss)).
+- **Secondary parameters:** parameters such as renal clearance,
+  bioavailability, and parameter ratios explicitly link two intervals
+  (within the same group or across groups) when requested (see the
+  [secondary parameters
+  vignette](https://humanpred.github.io/pknca/articles/v09-secondary-parameters.md)).
+
+In addition, several preparation and group-level functions look at a
+group as a whole rather than a single interval, including
+`choose.auc.intervals`, `find.tau`, and `pk.tss`.
 
 ### Automatic Interval Determination
 

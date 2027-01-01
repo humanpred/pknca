@@ -74,7 +74,7 @@ option.
 
 Enable PKNCA debugging mode (not for production use)
 
-NULL
+The default value is: FALSE
 
 ### first.tmax
 

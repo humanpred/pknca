@@ -1138,13 +1138,13 @@ from another interval; the rest describe each pair. The table is an
 ordinary `PKNCAdata(units = )` argument, so these rows can be edited or
 replaced like any other unit assignment.
 
-### A ratio standardizes to a fraction
+### A ratio standardizes to unitless
 
 When both sides of the quotient are convertible into one another the
 quotient is dimensionless, and the table also gives it a `PPSTRESU` of
-`fraction` with the factor that turns the raw quotient into the number
-it stands for. Here the metabolite is reported in ng/mL and the parent
-in mg/L:
+`unitless` (for `ratio.*`) or `fraction` (for bioavailability `f.*`)
+with the factor that turns the raw quotient into the number it stands
+for. Here the metabolite is reported in ng/mL and the parent in mg/L:
 
 ``` r
 
@@ -1183,7 +1183,7 @@ kable(
 |:-----------|:------------|:-----------|--------:|:---------------|--------:|:---------|
 | metabolite | NA          | cmax       |   20000 | ng/mL          |   20000 | ng/mL    |
 | parent     | NA          | cmax       |      10 | mg/L           |      10 | mg/L     |
-| metabolite | parent      | ratio.cmax |    2000 | (ng/mL)/(mg/L) |       2 | fraction |
+| metabolite | parent      | ratio.cmax |    2000 | (ng/mL)/(mg/L) |       2 | unitless |
 
 `PPORRES` is 20000 divided by 10, in `(ng/mL)/(mg/L)`. One ng/mL is
 0.001 mg/L, so the ratio those measurements stand for is
@@ -1262,7 +1262,7 @@ a molar `mr.cmax` and a mass `mr.auclast`. The kind of amount is read
 from what the unit measures (its numerator): a mass such as `ng/mL`, or
 an amount of substance such as `nmol/L` or `nM`. A metabolite ratio of
 anything else, such as an activity (`IU/mL`) or a count per gram of
-tissue (`cpm/g`), stays a `fraction`.
+tissue (`cpm/g`), stays `unitless`.
 
 ### A quotient that is not a fraction
 

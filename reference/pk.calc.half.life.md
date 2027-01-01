@@ -253,7 +253,10 @@ Columns returned by both methods:
 
 - span.ratio:
 
-  ratio of the above-LLOQ time span to the half-life
+  ratio of the above-LLOQ time span to the half-life (registered with
+  `unit_type = "unitless"` because it is a ratio of two durations rather
+  than a fraction of a whole, so converting `"fraction"` to `"%"` leaves
+  it unchanged)
 
 Additional columns for `hl_method = "log-linear"`:
 

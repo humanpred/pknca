@@ -1,10 +1,8 @@
 # Compute the time to steady state using nonlinear, mixed-effects modeling of trough concentrations.
 
 Trough concentrations are selected as concentrations at the time of
-dosing. An exponential curve is then fit through the data with a
-different magnitude by treatment (as a factor) and a random steady-state
-concentration and time to stead-state by subject (see `random.effects`
-argument).
+dosing. A monoexponential curve toward a steady-state trough
+concentration (Ctrough,ss) is then fit through the data.
 
 ## Usage
 
@@ -69,11 +67,17 @@ The attribute `"estimates"` says how each estimate came about (see
 
 ## Details
 
-The population model is selected by AIC from several candidates
-(Ctrough,ss and Tss for all treatments or by treatment, with random
-effects on either or both). Every warning raised while a candidate's
-`nlme()` call runs is kept as a warning of that fit: those of the
-selected model are given as one
+The population model is selected by AIC from candidate
+[`nlme::nlme()`](https://rdrr.io/pkg/nlme/man/nlme.html) models with
+random effects by subject on Ctrough,ss, on Tss, or on both. When
+`treatment` is given (with more than one treatment), Ctrough,ss is fit
+by treatment (as a factor), and candidates are fit with either a single
+Tss for all treatments or a separate Tss by treatment (6 candidates).
+Without `treatment` (or with a single treatment), both Ctrough,ss and
+Tss are fit as single population values (3 candidates).
+
+Every warning raised while a candidate's `nlme()` call runs is kept as a
+warning of that fit: those of the selected model are given as one
 `pknca_warning_tss_population_fit_warning` that quotes them, and those
 of the other candidates are not given because they do not bear on the
 estimate (with `verbose = TRUE`, each candidate's warnings are shown as

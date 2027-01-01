@@ -34,8 +34,9 @@ pk.tss.stepwise.linear(
 
 - verbose:
 
-  Describe models as they are run, show convergence of the model (passed
-  to the nlme function), and additional details while running.
+  Emit messages naming each start time tried
+  (`pknca_message_tss_trying_time`) and, when the model fits, the slope
+  estimate and confidence interval (`pknca_message_tss_interval`).
 
 - check:
 
@@ -57,8 +58,15 @@ time of a sequence of tests, which has no derived sampling distribution.
 ## Details
 
 The model is fit with a different magnitude by treatment (as a factor,
-if given) and a random slope by subject (if given). A minimum of
-`min.points` is required to fit the model.
+if given) and a random intercept and slope by subject (if given). A
+minimum of `min.points` is required to fit the model. The slope test
+uses a t interval on the residual degrees of freedom
+([`lm()`](https://rdrr.io/r/stats/lm.html) and
+[`confint()`](https://rdrr.io/r/stats/confint.html) without `subject`;
+[`nlme::intervals()`](https://rdrr.io/pkg/nlme/man/intervals.html) with
+`subject`). An exact plateau (a zero slope fitted exactly) counts as
+steady state, and zero residual degrees of freedom gives
+`"insufficient_data"`.
 
 ## References
 

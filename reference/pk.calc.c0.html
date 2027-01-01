@@ -167,7 +167,8 @@ returns 0 in that case.</p>
 
 <ul><li><p><code>pk.calc.c0.method.logslope()</code>: Semilog regress the first and second points
 after time.dose.  This method will return <code>NA</code> if the second
-<code>conc</code> after <code>time.dose</code> is 0 or greater than the first.</p></li>
+<code>conc</code> after <code>time.dose</code> is less than or equal to 0 or greater than or
+equal to the first.</p></li>
 <li><p><code>pk.calc.c0.method.c0()</code>: Use <code>C0</code> = <code>conc[time %in% time.dose]</code> if it is
 nonzero.</p></li>
 <li><p><code>pk.calc.c0.method.c0_above_c1()</code>: Use <code>C0</code> = <code>conc[time %in% time.dose]</code> if it is

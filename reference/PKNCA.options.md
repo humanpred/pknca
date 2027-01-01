@@ -109,7 +109,7 @@ PKNCA.options()
 #> 
 #> 
 #> $debug
-#> NULL
+#> [1] FALSE
 #> 
 #> $first.tmax
 #> [1] TRUE

@@ -21,4 +21,4 @@ print(x, ...)
 
 ## Value
 
-invisible text of the printed information
+`x`, invisibly.
