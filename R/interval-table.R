@@ -71,7 +71,7 @@ auc_basis_families <- function(route = NULL) {
 # one of these is only offered when that one was chosen; a parameter downstream
 # of none of them is offered whatever the basis.
 pknca_auc_roots <- function() {
-  variants <- setdiff(names(simple_auc_param_map), "sparse.last")
+  variants <- setdiff(simple_auc_variants, "sparse.last")
   ret <-
     vapply(
       X = variants,
