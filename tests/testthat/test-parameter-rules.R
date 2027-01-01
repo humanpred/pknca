@@ -10,11 +10,11 @@ ratio_six_expected <-
     data.frame(base = "aucint.all", label = "AUCint,all", pptestcd = "RAUCINA")
   )
 
-# The bases of the ratio rule, in the order of get.interval.cols()
+# The bases of the ratio rule, in registry order
 ratio_bases_expected <-
   c(
     "auclast", "aucall", "aucint.last", "aucint.all", "aucivint.last", "aucivint.all", "c0", "cmax",
-    "cmin", "clast.obs", "cav.last", "cav.int.last", "cav.int.all", "cav.all", "cav.ivint.last",
+    "cmin", "clast.obs", "cav.last", "cav.all", "cav.int.last", "cav.int.all", "cav.ivint.last",
     "cav.ivint.all", "ctrough", "cstart", "ceoi", "aucabove.predose.all", "aucabove.trough.all", "ae",
     "aucivlast", "aucivall", "cav.iv.last", "cav.iv.all", "aucinf.obs", "aucinf.pred",
     "aucint.inf.obs", "aucint.inf.pred", "aucivint.inf.obs", "aucivint.inf.pred", "aucivinf.obs",
