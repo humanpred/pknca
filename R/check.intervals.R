@@ -51,57 +51,70 @@ assert_interval_required_cols <- function(x) {
 #' @seealso The vignette "Selection of Calculation Intervals"
 #' @export
 check.interval.specification <- function(x, impute = NA_character_) {
-  if (!is.data.frame(x)) {
-    # Just a warning and let as.data.frame make it an error if it can't be
-    # coerced.
-    rlang::warn("Interval specification must be a data.frame", class = "pknca_warning_interval_not_df")
-    x <- as.data.frame(x)
-  }
-  if (nrow(x) == 0) {
-    rlang::abort("interval specification has no rows", class = "pknca_error_interval_no_rows")
-  }
-  assert_interval_required_cols(x)
-  interval_cols <- get.interval.cols()
-  # Check the edit of each column
+  validate_intervals(
+    intervals = x,
+    data = NULL,
+    impute = impute,
+    coerce = TRUE,
+    allow_empty = FALSE,
+    expand = TRUE
+  )
+}
+
+# Validate registered interval column values and fill absent columns with their
+# default value.
+check_interval_col_values <- function(x, interval_cols) {
   for (n in names(interval_cols)) {
     if (!(n %in% names(x))) {
       if (is.vector(interval_cols[[n]]$values)) {
         # Set missing columns to the default value
         x[[n]] <- interval_cols[[n]]$values[1]
       } else {
-        # It would probably take malicious code to get here (altering
-        # the intervals without using add.interval.col
-        rlang::abort(sprintf("Cannot assign default value for interval column %s", n), class = "pknca_error_interval_default_value")  # nocov
+        # nocov start
+        # Only reachable by mutating the registry outside add.interval.col()
+        rlang::abort(
+          sprintf("Cannot assign default value for interval column %s", n),
+          class = "pknca_error_interval_default_value"
+        )
+        # nocov end
       }
+    } else if (is.vector(interval_cols[[n]]$values)) {
+      if (!all(x[[n]] %in% interval_cols[[n]]$values)) {
+        invalid_vals <- unique(setdiff(x[[n]], interval_cols[[n]]$values))
+        rlang::abort(
+          sprintf(
+            "Invalid value(s) in column %s:%s", n,
+            paste(invalid_vals, collapse = ", ")
+          ),
+          class = "pknca_error_interval_invalid_value"
+        )
+      }
+    } else if (is.function(interval_cols[[n]]$values)) {
+      if (is.factor(x[[n]])) {
+        rlang::abort(
+          sprintf("Interval column '%s' should not be a factor", n),
+          class = "pknca_error_interval_factor_col"
+        )
+      }
+      interval_cols[[n]]$values(x[[n]])
     } else {
-      # Confirm the edits of the given columns
-      if (is.vector(interval_cols[[n]]$values)) {
-        if (!all(x[[n]] %in% interval_cols[[n]]$values)) {
-          invalid_vals <- unique(setdiff(x[[n]], interval_cols[[n]]$values))
-          rlang::abort(
-            sprintf(
-              "Invalid value(s) in column %s:%s", n,
-              paste(invalid_vals, collapse = ", ")
-            ),
-            class = "pknca_error_interval_invalid_value"
-          )
-        }
-
-      } else if (is.function(interval_cols[[n]]$values)) {
-        if (is.factor(x[[n]])) {
-          rlang::abort(
-            sprintf("Interval column '%s' should not be a factor", n),
-            class = "pknca_error_interval_factor_col"
-          )
-        }
-        interval_cols[[n]]$values(x[[n]])
-      } else {
-        rlang::abort(sprintf("Invalid 'values' for column specification %s (please report this as a bug).", n), class = "pknca_error_interval_invalid_col_spec")  # nocov
-      }
+      # nocov start
+      msg <- paste0(
+        "Invalid 'values' for column specification %s ",
+        "(please report this as a bug)."
+      )
+      rlang::abort(
+        sprintf(msg, n),
+        class = "pknca_error_interval_invalid_col_spec"
+      )
+      # nocov end
     }
   }
-  # Now check specific columns
-  # start and end
+  x
+}
+
+# Check interval start and end bounds without requiring a PKNCAdata object.
+assert_interval_spec_bounds <- function(x) {
   if (anyNA(x$start)) {
     rlang::abort(
       "Interval specification may not have NA for the starting time",
@@ -109,25 +122,35 @@ check.interval.specification <- function(x, impute = NA_character_) {
     )
   }
   if (anyNA(x$end)) {
-    rlang::abort("Interval specification may not have NA for the end time", class = "pknca_error_interval_na_end")
+    rlang::abort(
+      "Interval specification may not have NA for the end time",
+      class = "pknca_error_interval_na_end"
+    )
   }
   if (any(is.infinite(x$start))) {
-    rlang::abort("start may not be infinite", class = "pknca_error_interval_infinite_start")
+    rlang::abort(
+      "start may not be infinite",
+      class = "pknca_error_interval_infinite_start"
+    )
   }
   # Date-time bounds (checked by assert_intervals()) compare as instants;
   # pk.nca() checks again after converting them.
-  if (any(pknca_interval_bound_number(x$start) >= pknca_interval_bound_number(x$end))) {
-    rlang::abort("start must be < end", class = "pknca_error_interval_start_gte_end")
+  start_num <- pknca_interval_bound_number(x$start)
+  end_num <- pknca_interval_bound_number(x$end)
+  if (any(start_num >= end_num)) {
+    rlang::abort(
+      "start must be < end",
+      class = "pknca_error_interval_start_gte_end"
+    )
   }
-  # interval_id and the <parameter>_ref pointers that link a secondary parameter
-  # to its reference interval
-  x <- check_interval_secondary_cols(x, impute = impute)
-  # Confirm that something is being calculated for each interval (and warn if not)
+  invisible(x)
+}
+
+# Warn if any interval row requests no parameters.
+warn_interval_nothing_calculated <- function(x, interval_cols) {
   mask_calculated <- rep(FALSE, nrow(x))
   for (n in setdiff(names(interval_cols), c("start", "end"))) {
-    mask_calculated <-
-      (mask_calculated |
-       !(x[[n]] %in% c(NA, FALSE)))
+    mask_calculated <- mask_calculated | !(x[[n]] %in% c(NA, FALSE))
   }
   if (any(!mask_calculated)) {
     rlang::warn(
@@ -138,11 +161,7 @@ check.interval.specification <- function(x, impute = NA_character_) {
       class = "pknca_warning_interval_nothing_calculated"
     )
   }
-  # Put the columns in the right order and return the checked data frame
-  x[,
-    c(names(interval_cols), setdiff(names(x), names(interval_cols))),
-    drop=FALSE
-    ]
+  invisible(x)
 }
 
 # How a linkage column's class reads in an error message

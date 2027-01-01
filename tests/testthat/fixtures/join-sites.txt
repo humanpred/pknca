@@ -51,7 +51,7 @@ R/secondary-parameters.R	interval_ref_vary_cols	1	Selects <parameter>_ref_vary c
 R/secondary-parameters.R	interval_requested_secondary	1	Selects secondary parameter columns present in intervals (no table join)
 R/secondary-parameters.R	pk_nca_secondary	2	Selects registered parameter columns and override group columns present in intervals (no table join)
 R/set_and_assert_intervals.R	assert_interval_auc_finite_end	1	Selects interval-AUC parameter columns present in intervals (no table join)
-R/set_and_assert_intervals.R	assert_intervals	1	Matches renamed parameter hint names against invalid interval column names (no table join)
+R/set_and_assert_intervals.R	assert_interval_allowed_cols	1	Matches renamed parameter hint names against invalid interval column names (no table join)
 R/sparse.R	warn_deprecated_parameter_names	1	Matches deprecated sparse parameter names against requested parameter names (no table join)
 R/sparse_bootstrap.R	be_assess.PKNCAresults_sparse_bootstrap	1	Aligns named replicate vectors for test and reference arms by replicate name (no table join)
 R/tss.R	pk.tss	1	Combines monoexponential and stepwise-linear Tss summary tables via outer merge(all = TRUE)
