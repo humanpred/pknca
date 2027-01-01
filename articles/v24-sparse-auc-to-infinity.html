@@ -7868,6 +7868,15 @@ zero.</p>
 <span><span class="co">#&gt;      0 Inf 62.4 [1.85]  468 [20.2]</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Caption: aucinf.obs, aumcinf.obs: estimate and standard error</span></span></code></pre></div>
+<p>The sparse estimators of <code>aucinf.obs</code> and
+<code>aumcinf.obs</code> (and their IV bolus counterparts
+<code>aucivinf.obs</code> and <code>aumcivinf.obs</code>) integrate the
+BLQ-cleaned mean profile with the linear trapezoidal rule only and
+ignore the <code>auc.method</code> option; <code><a href="../reference/pk.nca.html">pk.nca()</a></code> notes
+this once per run when <code>auc.method</code> asks for anything else.
+Parameters without a sparse estimator that fall back to the mean
+profile, such as <code>aucinf.pred</code> and <code>aumcinf.pred</code>,
+do follow <code>auc.method</code>.</p>
 <p>The <code>sparse_lambda_z_se</code> option (set globally with
 <code><a href="../reference/PKNCA.options.html">PKNCA.options()</a></code> or for one analysis with the
 <code>options</code> argument of <code><a href="../reference/PKNCAdata.html">PKNCAdata()</a></code>) is

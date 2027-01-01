@@ -73,8 +73,11 @@ replicate. The unscaled 80.00-125.00% criterion of the FDA frameworks
 (RSABE below the switching variability, NTID, and HVNTID) uses the
 guidance’s mixed-effects model, with correlated treatment random effects
 per subject, a residual variance per treatment, and Satterthwaite
-degrees of freedom; with complete data it gives the same ratio and
-interval as the intra-subject contrasts.
+degrees of freedom; for a complete `TRTR`/`RTRT` full replicate with a
+positive-definite between-subject covariance estimate it gives the same
+ratio and interval as the intra-subject contrasts, whereas incomplete
+data, a singular between-subject covariance estimate, or a three-period
+design (`TRR`/`RTR`/`RRT`, `TRT`/`RTR`) can differ.
 
 | Regulator | Design required | Auto `model_type` | Notes |
 |----|----|----|----|
@@ -216,17 +219,17 @@ be <- be_assess(
   reference_value = "R",
   regulator = "ABE"
 )
-#> Warning: Units were not found in the data; omitting the `units` column. Supply
-#> units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.
+#> Warning: Units were not found in the data; `units` is `NA`. Supply units via a
+#> PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.
 
 knitr::kable(as.data.frame(be), digits = 2)
 ```
 
-| endpoint | test | n | design | gm_reference | gm_reference_lower | gm_reference_upper | gm_test | gm_test_lower | gm_test_upper | gmr_percent | ci_lower | ci_upper | cvwr_percent | cvwt_percent | swr | rule | limit_lower | limit_upper | criterion | regulator | model_type | pass |
-|:---|:---|---:|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|---:|---:|---:|:---|:---|:---|
-| cmax | T | 24 | 2x2x2 | 1.59 | 1.55 | 1.62 | 1.58 | 1.55 | 1.62 | 99.68 | 97.21 | 102.20 | NA | NA | NA | ABE | 80 | 125 | NA | ABE | lmer | TRUE |
-| auclast | T | 24 | 2x2x2 | 16.90 | 15.86 | 18.00 | 17.55 | 16.47 | 18.69 | 103.83 | 100.83 | 106.93 | NA | NA | NA | ABE | 80 | 125 | NA | ABE | lmer | TRUE |
-| aucinf.obs | T | 24 | 2x2x2 | 18.66 | 17.12 | 20.34 | 19.61 | 17.99 | 21.38 | 105.09 | 101.26 | 109.07 | NA | NA | NA | ABE | 80 | 125 | NA | ABE | lmer | TRUE |
+| endpoint | test | n | design | units | gm_reference | gm_reference_lower | gm_reference_upper | gm_test | gm_test_lower | gm_test_upper | gmr_percent | ci_lower | ci_upper | cvwr_percent | cvwt_percent | swr | rule | limit_lower | limit_upper | criterion | regulator | model_type | pass |
+|:---|:---|---:|:---|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|---:|---:|---:|:---|:---|:---|
+| cmax | T | 24 | 2x2x2 | NA | 1.59 | 1.55 | 1.62 | 1.58 | 1.55 | 1.62 | 99.68 | 97.21 | 102.20 | NA | NA | NA | ABE | 80 | 125 | NA | ABE | lmer | TRUE |
+| auclast | T | 24 | 2x2x2 | NA | 16.90 | 15.86 | 18.00 | 17.55 | 16.47 | 18.69 | 103.83 | 100.83 | 106.93 | NA | NA | NA | ABE | 80 | 125 | NA | ABE | lmer | TRUE |
+| aucinf.obs | T | 24 | 2x2x2 | NA | 18.66 | 17.12 | 20.34 | 19.61 | 17.99 | 21.38 | 105.09 | 101.26 | 109.07 | NA | NA | NA | ABE | 80 | 125 | NA | ABE | lmer | TRUE |
 
 ## Interpreting the results
 
@@ -366,15 +369,15 @@ decision.
 
 ema <- be_assess(rep_data, reference_col = "treatment", reference_value = "R",
                  endpoints = c("cmax", "auclast"), regulator = "EMA")
-#> Warning: Units were not found in the data; omitting the `units` column. Supply
-#> units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.
+#> Warning: Units were not found in the data; `units` is `NA`. Supply units via a
+#> PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.
 knitr::kable(as.data.frame(ema), digits = 3)
 ```
 
-| endpoint | test | n | design | gm_reference | gm_reference_lower | gm_reference_upper | gm_test | gm_test_lower | gm_test_upper | gmr_percent | ci_lower | ci_upper | cvwr_percent | cvwt_percent | swr | rule | limit_lower | limit_upper | criterion | regulator | model_type | pass |
-|:---|:---|---:|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|---:|---:|---:|:---|:---|:---|
-| cmax | T | 24 | full_replicate | 90.856 | 78.058 | 105.753 | 106.277 | 91.306 | 123.702 | 116.973 | 100.474 | 136.181 | 43.749 | 46.227 | 0.418 | ABEL | 72.757 | 137.444 | NA | EMA | lmer | TRUE |
-| auclast | T | 24 | full_replicate | 110.423 | 93.100 | 130.969 | 103.353 | 87.139 | 122.584 | 93.598 | 81.783 | 107.120 | 52.289 | 30.063 | 0.492 | ABE | 80.000 | 125.000 | NA | EMA | lmer | TRUE |
+| endpoint | test | n | design | units | gm_reference | gm_reference_lower | gm_reference_upper | gm_test | gm_test_lower | gm_test_upper | gmr_percent | ci_lower | ci_upper | cvwr_percent | cvwt_percent | swr | rule | limit_lower | limit_upper | criterion | regulator | model_type | pass |
+|:---|:---|---:|:---|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|---:|---:|---:|:---|:---|:---|
+| cmax | T | 24 | full_replicate | NA | 90.856 | 78.058 | 105.753 | 106.277 | 91.306 | 123.702 | 116.973 | 100.474 | 136.181 | 43.749 | 46.227 | 0.418 | ABEL | 72.757 | 137.444 | NA | EMA | lmer | TRUE |
+| auclast | T | 24 | full_replicate | NA | 110.423 | 93.100 | 130.969 | 103.353 | 87.139 | 122.584 | 93.598 | 81.783 | 107.120 | 52.289 | 30.063 | 0.492 | ABE | 80.000 | 125.000 | NA | EMA | lmer | TRUE |
 
 For C_(max) the within-reference CV is about 44%, so the EMA limits
 expand from 80.00-125.00% to about 72.8-137.4%, and the confidence
@@ -388,8 +391,8 @@ is at most zero:
 
 fda <- be_assess(rep_data, reference_col = "treatment", reference_value = "R",
                  endpoints = "auclast", regulator = "FDA")
-#> Warning: Units were not found in the data; omitting the `units` column. Supply
-#> units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.
+#> Warning: Units were not found in the data; `units` is `NA`. Supply units via a
+#> PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.
 knitr::kable(as.data.frame(fda)[, c("gmr_percent", "ci_lower", "ci_upper",
                                     "cvwr_percent", "swr", "criterion", "pass")],
              digits = 4)
@@ -410,8 +413,8 @@ design cannot support are skipped with a warning.
 cmp <- be_compare(rep_data, reference_col = "treatment", reference_value = "R",
                   endpoints = c("cmax", "auclast"),
                   regulators = c("EMA", "HC", "GCC", "FDA", "NTID", "HVNTID"))
-#> Warning: Units were not found in the data; omitting the `units` column. Supply
-#> units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.
+#> Warning: Units were not found in the data; `units` is `NA`. Supply units via a
+#> PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.
 summary(cmp)
 #>   endpoint  EMA   HC  GCC  FDA  NTID HVNTID
 #>  auclast:T TRUE TRUE TRUE TRUE  TRUE   TRUE
@@ -435,7 +438,12 @@ match those in `PowerTOST`’s `power.NTID()` / `power.HVNTID()`.
 > their bounds are the marginal least-squares-mean intervals, so they
 > include between-subject variability and are wider than the
 > (within-subject) confidence interval for the ratio in
-> `ci_lower`/`ci_upper`.
+> `ci_lower`/`ci_upper`. For `model_type = "anova"` and `"isc"` in
+> designs with repeated subjects, these arm geometric means and
+> intervals come from the `"lmer"` mixed model with subject as a random
+> effect, so `gm_test / gm_reference` equals `gmr_percent / 100` only
+> for complete balanced data; parallel designs keep the subject-free
+> `lm` fit.
 
 > **Planning vs. assessment.** PKNCA *assesses* a completed study. Power
 > and sample-size *planning* for these designs is not in PKNCA; the

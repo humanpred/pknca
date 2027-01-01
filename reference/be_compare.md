@@ -29,7 +29,8 @@ be_compare(
   covariates = NULL,
   heteroscedastic = FALSE,
   widen_endpoints = NULL,
-  widen_default = TRUE
+  widen_default = TRUE,
+  min_replicates = NULL
 )
 ```
 
@@ -134,6 +135,19 @@ be_compare(
   error; `be_compare()` applies it to the expanding-limits frameworks
   only.
 
+- min_replicates:
+
+  For sparse-bootstrap results (`PKNCAresults_sparse_bootstrap`), the
+  minimum number of finite bootstrap replicate ratios required per
+  endpoint and test formulation; `NULL` (the default) is `0.9`. A value
+  in `(0, 1]` is a fraction of `n_boot` (the required count is
+  `ceiling(min_replicates * n_boot)`, so `1` requires every replicate);
+  a value greater than `1` must be a whole count; anything else stops
+  with `pknca_error_be_min_replicates_invalid`. Fewer surviving
+  replicates stop with `pknca_error_be_bootstrap_too_few_replicates`.
+  For inputs that are not a sparse bootstrap, any value stops with
+  `pknca_error_be_min_replicates_not_bootstrap`.
+
 ## Value
 
 An object of class `be_compare` (a data.frame) with the
@@ -174,7 +188,7 @@ d <- do.call(rbind, lapply(seq_len(nsub), function(i) {
 }))
 be_compare(d, reference_col = "treatment", reference_value = "R",
            endpoints = "auclast", regulators = c("EMA", "HC", "GCC", "FDA"))
-#> Warning: Units were not found in the data; omitting the `units` column. Supply units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.
+#> Warning: Units were not found in the data; `units` is `NA`. Supply units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.
 #> Bioequivalence comparison across EMA, HC, GCC, FDA (90% CI)
 #> 
 #>  regulator endpoint test gmr_percent ci_lower ci_upper cvwr_percent  rule

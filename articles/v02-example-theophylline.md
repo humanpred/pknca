@@ -925,7 +925,7 @@ print(results_obj)
     ## attr(,"class")
     ## [1] "PKNCAresults" "list"        
     ## attr(,"provenance")
-    ## Provenance generated on 2027-01-01 14:24:44.328218 with R version 4.6.2 (2026-10-29).
+    ## Provenance generated on 2027-01-01 15:48:38.618058 with R version 4.6.2 (2026-10-29).
 
 ``` r
 

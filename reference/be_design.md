@@ -36,13 +36,25 @@ An object of class `be_design`: a list with elements `design` (one of
 `"parallel"`, `"2x2x2"`, `"full_replicate"`, `"partial_replicate"`,
 `"other"`), `n_sequences`, `n_periods`, `n_treatments`, `n_subjects`,
 `sequences`, `treatments`, `reference`, `replicate_reference`,
-`replicate_test`, `reps_reference`, `reps_test`, `balanced`, and
-`feasible` (a named logical vector for `abe`, `abel`, `rsabe`, `ntid`,
-`hvntid`). `reps_reference` is the median, over subjects, of the number
-of times a subject received the reference. `reps_test` is the same
-median computed separately for each test formulation; with several test
-formulations it is the smallest of those medians, so `replicate_test` is
-`TRUE` only when every test formulation is replicated.
+`replicate_test`, `reps_reference`, `reps_test`,
+`n_replicated_reference`, `n_replicated_test`, `balanced`, `feasible` (a
+named logical vector for `abe`, `abel`, `rsabe`, `ntid`, `hvntid`), and
+`recommended_model_type`. A formulation is replicated when at least one
+sequence gives it two or more times together with another formulation
+(`replicate_reference` for the reference, and `replicate_test` when
+every test formulation is replicated in at least one sequence); the RR
+and TT sequences of Balaam's design do not replicate, so it is
+`"2x2x2"`. A design where no subject receives two formulations (RR/TT)
+is `"parallel"`, with repeated measures. `n_replicated_reference` is the
+number of subjects who received the reference at least twice and another
+formulation at least once; `n_replicated_test` is the same count per
+test formulation (the smallest across test formulations when there are
+several). `reps_reference` and `reps_test` are informational medians,
+over subjects, of the number of administrations (the smallest
+per-formulation median for `reps_test`). When `replicate_reference` is
+`TRUE` and `n_replicated_reference < 12`, a warning of class
+`pknca_warning_be_few_replicated_subjects` is signaled without changing
+`design` or `feasible`.
 
 ## See also
 
@@ -64,15 +76,17 @@ Other Bioequivalence:
 
 ``` r
 d <- data.frame(
-  subject = rep(1:4, each = 4),
-  period = rep(1:4, times = 4),
-  sequence = rep(c("TRTR", "RTRT"), each = 8),
-  treatment = c("T", "R", "T", "R", "R", "T", "R", "T",
-                "T", "R", "T", "R", "R", "T", "R", "T")
+  subject = rep(1:12, each = 4),
+  period = rep(1:4, times = 12),
+  sequence = rep(c("TRTR", "RTRT"), each = 24),
+  treatment = c(
+    rep(c("T", "R", "T", "R"), 6),
+    rep(c("R", "T", "R", "T"), 6)
+  )
 )
 be_design(d, "subject", "sequence", "period", "treatment", reference_value = "R")
 #> Bioequivalence design: full_replicate
-#>   2 sequence(s) (RTRT, TRTR), 4 period(s), 2 treatment(s), 4 subject(s), balanced
-#>   Reference "R" replicated: TRUE (2/subject); test replicated: TRUE (2/subject)
+#>   2 sequence(s) (RTRT, TRTR), 4 period(s), 2 treatment(s), 12 subject(s), balanced
+#>   Reference "R" replicated: TRUE (12 subject(s) >= 2, median 2); test replicated: TRUE (12 subject(s) >= 2, median 2)
 #>   Feasible frameworks: ABE, ABEL, RSABE, NTID, HVNTID
 ```

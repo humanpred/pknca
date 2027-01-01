@@ -103,6 +103,7 @@ decision.  It is a thin wrapper over <code><a href="be_fit_models.html">be_fit_m
 <span>  heteroscedastic <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  widen_endpoints <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  widen_default <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  min_replicates <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span>
 <span></span>
@@ -123,6 +124,7 @@ decision.  It is a thin wrapper over <code><a href="be_fit_models.html">be_fit_m
 <span>  heteroscedastic <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  widen_endpoints <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  widen_default <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  min_replicates <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -229,6 +231,19 @@ the protocol did not specify widening in advance; Health Canada still judges
 Cmax by its point estimate.  <code>FALSE</code> for another framework is an error;
 <code><a href="be_compare.html">be_compare()</a></code> applies it to the expanding-limits frameworks only.</p></dd>
 
+
+<dt id="arg-min-replicates">min_replicates<a class="anchor" aria-label="anchor" href="#arg-min-replicates"></a></dt>
+<dd><p>For sparse-bootstrap results
+(<code>PKNCAresults_sparse_bootstrap</code>), the minimum number of finite bootstrap
+replicate ratios required per endpoint and test formulation; <code>NULL</code> (the
+default) is <code>0.9</code>.  A value in <code>(0, 1]</code> is a fraction of <code>n_boot</code> (the
+required count is <code>ceiling(min_replicates * n_boot)</code>, so <code>1</code> requires every
+replicate); a value greater than <code>1</code> must be a whole count; anything else
+stops with <code>pknca_error_be_min_replicates_invalid</code>.  Fewer surviving
+replicates stop with <code>pknca_error_be_bootstrap_too_few_replicates</code>.  For
+inputs that are not a sparse bootstrap, any value stops with
+<code>pknca_error_be_min_replicates_not_bootstrap</code>.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -236,11 +251,20 @@ Cmax by its point estimate.  <code>FALSE</code> for another framework is an erro
 (in the order requested) then by test formulation (reference-first), with
 one row per endpoint and test formulation and the columns <code>endpoint</code>,
 <code>test</code>, <code>n</code> (the number of subjects behind the ratio shown; see Details),
-<code>design</code>, <code>units</code> (the endpoint's measurement units; the column
-is omitted with a warning when units are not provided), the reference and
+<code>design</code>, <code>units</code> (the endpoint's measurement units, which may differ
+between endpoints but must be consistent within each endpoint:  mixed
+units stop with <code>pknca_error_be_units_mixed</code> and partially missing units
+stop with <code>pknca_error_be_units_partial_missing</code>; when units are not
+provided or all <code>NA</code>, the column is <code>NA</code> and a
+<code>pknca_warning_be_units_missing</code> warning is signaled), the reference and
 test geometric means with their 90% confidence intervals on the measurement
-scale (<code>gm_reference</code>, <code>gm_reference_lower</code>, <code>gm_reference_upper</code>, <code>gm_test</code>,
-<code>gm_test_lower</code>, <code>gm_test_upper</code>), <code>gmr_percent</code>, <code>ci_lower</code>, <code>ci_upper</code>,
+scale (<code>gm_reference</code>, <code>gm_reference_lower</code>, <code>gm_reference_upper</code>,
+<code>gm_test</code>, <code>gm_test_lower</code>, <code>gm_test_upper</code>; for <code>model_type = "anova"</code>
+and <code>"isc"</code> in designs with repeated subjects these come from the <code>"lmer"</code>
+mixed model with subject as a random effect, requiring <code>lme4</code>, <code>lmerTest</code>,
+and <code>emmeans</code>, so <code>gm_test / gm_reference</code> equals <code>gmr_percent / 100</code> only
+for complete balanced data, while parallel designs keep the subject-free
+<code>lm</code> fit), <code>gmr_percent</code>, <code>ci_lower</code>, <code>ci_upper</code>,
 <code>cvwr_percent</code>, <code>cvwt_percent</code>, <code>swr</code>, <code>rule</code>, <code>limit_lower</code>,
 <code>limit_upper</code>, <code>criterion</code>, <code>regulator</code>, <code>model_type</code>, and <code>pass</code>.  <code>rule</code>
 names the criterion the row's decision used: <code>"ABE"</code> (the confidence
@@ -333,7 +357,11 @@ their percentile intervals.  A parallel design resamples the treatments
 independently; for a crossover, give the treatment column as <code>paired</code> to
 <code><a href="sparse_bootstrap.html">sparse_bootstrap()</a></code>.  There is no within-subject variance, so only the
 <code>"ABE"</code> and <code>"descriptive"</code> frameworks apply, and the results may have no
-groups other than <code>reference_col</code> (filter them first).</p>
+groups other than <code>reference_col</code> (filter them first).  Each endpoint and
+test comparison requires at least <code>min_replicates</code> surviving (finite)
+bootstrap replicate ratios, otherwise <code>be_assess()</code> stops with
+<code>pknca_error_be_bootstrap_too_few_replicates</code>; the caption reports the
+surviving replicate count out of <code>n_boot</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="methods-by-class-">Methods (by class)<a class="anchor" aria-label="anchor" href="#methods-by-class-"></a></h2>
@@ -384,12 +412,12 @@ doi:10.1080/10543406.2016.1265543</p>
 <span class="r-in"><span><span class="co"># The EMA widens the limits of Cmax</span></span></span>
 <span class="r-in"><span><span class="fu">be_assess</span><span class="op">(</span><span class="va">d</span>, reference_col <span class="op">=</span> <span class="st">"treatment"</span>, reference_value <span class="op">=</span> <span class="st">"R"</span>,</span></span>
 <span class="r-in"><span>          endpoints <span class="op">=</span> <span class="st">"cmax"</span>, regulator <span class="op">=</span> <span class="st">"EMA"</span><span class="op">)</span></span></span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>Units were not found in the data; omitting the `units` column. Supply units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>Units were not found in the data; `units` is `NA`. Supply units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Bioequivalence assessment: EMA (model_type lmer, 90% CI)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Design: full_replicate</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  endpoint test  n         design gm_reference gm_reference_lower</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>      cmax    T 24 full_replicate       114.44              95.46</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  endpoint test  n         design units gm_reference gm_reference_lower</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>      cmax    T 24 full_replicate  &lt;NA&gt;       114.44              95.46</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  gm_reference_upper gm_test gm_test_lower gm_test_upper gmr_percent ci_lower</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>               137.2  112.15         93.55        134.46          98    85.72</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  ci_upper cvwr_percent cvwt_percent  swr rule limit_lower limit_upper criterion</span>

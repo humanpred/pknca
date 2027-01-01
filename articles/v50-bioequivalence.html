@@ -163,9 +163,13 @@ frameworks use the EMA ANOVA estimator. The two agree for a
 80.00-125.00% criterion of the FDA frameworks (RSABE below the switching
 variability, NTID, and HVNTID) uses the guidance’s mixed-effects model,
 with correlated treatment random effects per subject, a residual
-variance per treatment, and Satterthwaite degrees of freedom; with
-complete data it gives the same ratio and interval as the intra-subject
-contrasts.</p>
+variance per treatment, and Satterthwaite degrees of freedom; for a
+complete <code>TRTR</code>/<code>RTRT</code> full replicate with a
+positive-definite between-subject covariance estimate it gives the same
+ratio and interval as the intra-subject contrasts, whereas incomplete
+data, a singular between-subject covariance estimate, or a three-period
+design (<code>TRR</code>/<code>RTR</code>/<code>RRT</code>,
+<code>TRT</code>/<code>RTR</code>) can differ.</p>
 <table class="table">
 <colgroup>
 <col width="25%">
@@ -454,31 +458,32 @@ study is not replicated, so only average bioequivalence
 <span>  reference_value <span class="op">=</span> <span class="st">"R"</span>,</span>
 <span>  regulator <span class="op">=</span> <span class="st">"ABE"</span></span>
 <span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Units were not found in the data; omitting the `units` column. Supply</span></span>
-<span><span class="co">#&gt; units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.</span></span>
+<span><span class="co">#&gt; Warning: Units were not found in the data; `units` is `NA`. Supply units via a</span></span>
+<span><span class="co">#&gt; PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.</span></span>
 <span></span>
 <span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="va">be</span><span class="op">)</span>, digits <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></code></pre></div>
-<table class="table">
+<table style="width:100%;" class="table">
 <colgroup>
 <col width="4%">
 <col width="2%">
 <col width="1%">
 <col width="2%">
+<col width="2%">
 <col width="5%">
 <col width="7%">
 <col width="7%">
 <col width="3%">
 <col width="5%">
 <col width="5%">
-<col width="5%">
+<col width="4%">
 <col width="3%">
 <col width="3%">
 <col width="5%">
 <col width="5%">
 <col width="1%">
 <col width="2%">
-<col width="5%">
-<col width="5%">
+<col width="4%">
+<col width="4%">
 <col width="4%">
 <col width="4%">
 <col width="4%">
@@ -489,6 +494,7 @@ study is not replicated, so only average bioequivalence
 <th align="left">test</th>
 <th align="right">n</th>
 <th align="left">design</th>
+<th align="left">units</th>
 <th align="right">gm_reference</th>
 <th align="right">gm_reference_lower</th>
 <th align="right">gm_reference_upper</th>
@@ -515,6 +521,7 @@ study is not replicated, so only average bioequivalence
 <td align="left">T</td>
 <td align="right">24</td>
 <td align="left">2x2x2</td>
+<td align="left">NA</td>
 <td align="right">1.59</td>
 <td align="right">1.55</td>
 <td align="right">1.62</td>
@@ -540,6 +547,7 @@ study is not replicated, so only average bioequivalence
 <td align="left">T</td>
 <td align="right">24</td>
 <td align="left">2x2x2</td>
+<td align="left">NA</td>
 <td align="right">16.90</td>
 <td align="right">15.86</td>
 <td align="right">18.00</td>
@@ -565,6 +573,7 @@ study is not replicated, so only average bioequivalence
 <td align="left">T</td>
 <td align="right">24</td>
 <td align="left">2x2x2</td>
+<td align="left">NA</td>
 <td align="right">18.66</td>
 <td align="right">17.12</td>
 <td align="right">20.34</td>
@@ -732,40 +741,42 @@ scaled) acceptance limits or criterion, and the pass/fail decision.</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ema</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/be_assess.html">be_assess</a></span><span class="op">(</span><span class="va">rep_data</span>, reference_col <span class="op">=</span> <span class="st">"treatment"</span>, reference_value <span class="op">=</span> <span class="st">"R"</span>,</span>
 <span>                 endpoints <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cmax"</span>, <span class="st">"auclast"</span><span class="op">)</span>, regulator <span class="op">=</span> <span class="st">"EMA"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Units were not found in the data; omitting the `units` column. Supply</span></span>
-<span><span class="co">#&gt; units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.</span></span>
+<span><span class="co">#&gt; Warning: Units were not found in the data; `units` is `NA`. Supply units via a</span></span>
+<span><span class="co">#&gt; PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.</span></span>
 <span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="va">ema</span><span class="op">)</span>, digits <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span></code></pre></div>
-<table class="table">
+<table style="width:100%;" class="table">
 <colgroup>
 <col width="3%">
+<col width="1%">
+<col width="1%">
+<col width="5%">
+<col width="2%">
+<col width="5%">
+<col width="7%">
+<col width="7%">
+<col width="3%">
+<col width="5%">
+<col width="5%">
+<col width="4%">
+<col width="3%">
+<col width="3%">
+<col width="5%">
+<col width="5%">
 <col width="2%">
 <col width="1%">
-<col width="6%">
-<col width="5%">
-<col width="7%">
-<col width="7%">
-<col width="3%">
-<col width="5%">
-<col width="5%">
+<col width="4%">
 <col width="4%">
 <col width="3%">
 <col width="3%">
-<col width="5%">
-<col width="5%">
-<col width="2%">
-<col width="2%">
 <col width="4%">
-<col width="4%">
-<col width="4%">
-<col width="4%">
-<col width="4%">
-<col width="2%">
+<col width="1%">
 </colgroup>
 <thead><tr class="header">
 <th align="left">endpoint</th>
 <th align="left">test</th>
 <th align="right">n</th>
 <th align="left">design</th>
+<th align="left">units</th>
 <th align="right">gm_reference</th>
 <th align="right">gm_reference_lower</th>
 <th align="right">gm_reference_upper</th>
@@ -792,6 +803,7 @@ scaled) acceptance limits or criterion, and the pass/fail decision.</p>
 <td align="left">T</td>
 <td align="right">24</td>
 <td align="left">full_replicate</td>
+<td align="left">NA</td>
 <td align="right">90.856</td>
 <td align="right">78.058</td>
 <td align="right">105.753</td>
@@ -817,6 +829,7 @@ scaled) acceptance limits or criterion, and the pass/fail decision.</p>
 <td align="left">T</td>
 <td align="right">24</td>
 <td align="left">full_replicate</td>
+<td align="left">NA</td>
 <td align="right">110.423</td>
 <td align="right">93.100</td>
 <td align="right">130.969</td>
@@ -850,8 +863,8 @@ most zero:</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fda</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/be_assess.html">be_assess</a></span><span class="op">(</span><span class="va">rep_data</span>, reference_col <span class="op">=</span> <span class="st">"treatment"</span>, reference_value <span class="op">=</span> <span class="st">"R"</span>,</span>
 <span>                 endpoints <span class="op">=</span> <span class="st">"auclast"</span>, regulator <span class="op">=</span> <span class="st">"FDA"</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Units were not found in the data; omitting the `units` column. Supply</span></span>
-<span><span class="co">#&gt; units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.</span></span>
+<span><span class="co">#&gt; Warning: Units were not found in the data; `units` is `NA`. Supply units via a</span></span>
+<span><span class="co">#&gt; PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.</span></span>
 <span><span class="fu">knitr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/knitr/man/kable.html" class="external-link">kable</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="va">fda</span><span class="op">)</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"gmr_percent"</span>, <span class="st">"ci_lower"</span>, <span class="st">"ci_upper"</span>,</span>
 <span>                                    <span class="st">"cvwr_percent"</span>, <span class="st">"swr"</span>, <span class="st">"criterion"</span>, <span class="st">"pass"</span><span class="op">)</span><span class="op">]</span>,</span>
 <span>             digits <span class="op">=</span> <span class="fl">4</span><span class="op">)</span></span></code></pre></div>
@@ -895,8 +908,8 @@ with a warning.</p>
 <code class="sourceCode R"><span><span class="va">cmp</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/be_compare.html">be_compare</a></span><span class="op">(</span><span class="va">rep_data</span>, reference_col <span class="op">=</span> <span class="st">"treatment"</span>, reference_value <span class="op">=</span> <span class="st">"R"</span>,</span>
 <span>                  endpoints <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cmax"</span>, <span class="st">"auclast"</span><span class="op">)</span>,</span>
 <span>                  regulators <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"EMA"</span>, <span class="st">"HC"</span>, <span class="st">"GCC"</span>, <span class="st">"FDA"</span>, <span class="st">"NTID"</span>, <span class="st">"HVNTID"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Units were not found in the data; omitting the `units` column. Supply</span></span>
-<span><span class="co">#&gt; units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.</span></span>
+<span><span class="co">#&gt; Warning: Units were not found in the data; `units` is `NA`. Supply units via a</span></span>
+<span><span class="co">#&gt; PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">cmp</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   endpoint  EMA   HC  GCC  FDA  NTID HVNTID</span></span>
 <span><span class="co">#&gt;  auclast:T TRUE TRUE TRUE TRUE  TRUE   TRUE</span></span>
@@ -920,7 +933,13 @@ the swT/swR constraint. These FDA criteria match those in
 <code>gm_reference</code>/<code>gm_test</code> and their bounds are the
 marginal least-squares-mean intervals, so they include between-subject
 variability and are wider than the (within-subject) confidence interval
-for the ratio in <code>ci_lower</code>/<code>ci_upper</code>.</p>
+for the ratio in <code>ci_lower</code>/<code>ci_upper</code>. For
+<code>model_type = "anova"</code> and <code>"isc"</code> in designs with
+repeated subjects, these arm geometric means and intervals come from the
+<code>"lmer"</code> mixed model with subject as a random effect, so
+<code>gm_test / gm_reference</code> equals
+<code>gmr_percent / 100</code> only for complete balanced data; parallel
+designs keep the subject-free <code>lm</code> fit.</p>
 </blockquote>
 <blockquote>
 <p><strong>Planning vs. assessment.</strong> PKNCA <em>assesses</em> a

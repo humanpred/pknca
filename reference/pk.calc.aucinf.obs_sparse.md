@@ -73,8 +73,7 @@ pk.calc.aumcinf.obs_sparse(
 
   Additional arguments. Only `conc.blq` (see
   [`clean.conc.blq()`](https://humanpred.github.io/pknca/reference/clean.conc.blq.md))
-  is accepted here (wrappers also forward `method`, where only
-  `"linear"` is supported); any other argument raises
+  is accepted; any other argument raises
   `pknca_error_sparse_unused_argument`.
 
 - options:
@@ -87,6 +86,14 @@ pk.calc.aumcinf.obs_sparse(
 A data.frame with the point estimate, its standard error, and the
 degrees of freedom, named for the parameter (`aucinf.obs`,
 `aucinf.obs_se`, and `aucinf.obs_df`, or the `aumcinf.obs` equivalents)
+
+## Details
+
+The sparse variance theory is defined for the linear trapezoidal rule
+only, so these use the linear trapezoidal rule on the BLQ-cleaned mean
+profile and ignore the `auc.method` option;
+[`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md) says
+so when the option is set to anything else.
 
 ## Functions
 

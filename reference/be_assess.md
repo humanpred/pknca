@@ -33,6 +33,7 @@ be_assess(
   heteroscedastic = FALSE,
   widen_endpoints = NULL,
   widen_default = TRUE,
+  min_replicates = NULL,
   ...
 )
 
@@ -53,6 +54,7 @@ be_assess(
   heteroscedastic = FALSE,
   widen_endpoints = NULL,
   widen_default = TRUE,
+  min_replicates = NULL,
   ...
 )
 ```
@@ -166,17 +168,39 @@ be_assess(
   [`be_compare()`](https://humanpred.github.io/pknca/reference/be_compare.md)
   applies it to the expanding-limits frameworks only.
 
+- min_replicates:
+
+  For sparse-bootstrap results (`PKNCAresults_sparse_bootstrap`), the
+  minimum number of finite bootstrap replicate ratios required per
+  endpoint and test formulation; `NULL` (the default) is `0.9`. A value
+  in `(0, 1]` is a fraction of `n_boot` (the required count is
+  `ceiling(min_replicates * n_boot)`, so `1` requires every replicate);
+  a value greater than `1` must be a whole count; anything else stops
+  with `pknca_error_be_min_replicates_invalid`. Fewer surviving
+  replicates stop with `pknca_error_be_bootstrap_too_few_replicates`.
+  For inputs that are not a sparse bootstrap, any value stops with
+  `pknca_error_be_min_replicates_not_bootstrap`.
+
 ## Value
 
 An object of class `be_assess` (a data.frame), ordered by endpoint (in
 the order requested) then by test formulation (reference-first), with
 one row per endpoint and test formulation and the columns `endpoint`,
 `test`, `n` (the number of subjects behind the ratio shown; see
-Details), `design`, `units` (the endpoint's measurement units; the
-column is omitted with a warning when units are not provided), the
-reference and test geometric means with their 90% confidence intervals
-on the measurement scale (`gm_reference`, `gm_reference_lower`,
-`gm_reference_upper`, `gm_test`, `gm_test_lower`, `gm_test_upper`),
+Details), `design`, `units` (the endpoint's measurement units, which may
+differ between endpoints but must be consistent within each endpoint:
+mixed units stop with `pknca_error_be_units_mixed` and partially missing
+units stop with `pknca_error_be_units_partial_missing`; when units are
+not provided or all `NA`, the column is `NA` and a
+`pknca_warning_be_units_missing` warning is signaled), the reference and
+test geometric means with their 90% confidence intervals on the
+measurement scale (`gm_reference`, `gm_reference_lower`,
+`gm_reference_upper`, `gm_test`, `gm_test_lower`, `gm_test_upper`; for
+`model_type = "anova"` and `"isc"` in designs with repeated subjects
+these come from the `"lmer"` mixed model with subject as a random
+effect, requiring `lme4`, `lmerTest`, and `emmeans`, so
+`gm_test / gm_reference` equals `gmr_percent / 100` only for complete
+balanced data, while parallel designs keep the subject-free `lm` fit),
 `gmr_percent`, `ci_lower`, `ci_upper`, `cvwr_percent`, `cvwt_percent`,
 `swr`, `rule`, `limit_lower`, `limit_upper`, `criterion`, `regulator`,
 `model_type`, and `pass`. `rule` names the criterion the row's decision
@@ -285,7 +309,11 @@ independently; for a crossover, give the treatment column as `paired` to
 [`sparse_bootstrap()`](https://humanpred.github.io/pknca/reference/sparse_bootstrap.md).
 There is no within-subject variance, so only the `"ABE"` and
 `"descriptive"` frameworks apply, and the results may have no groups
-other than `reference_col` (filter them first).
+other than `reference_col` (filter them first). Each endpoint and test
+comparison requires at least `min_replicates` surviving (finite)
+bootstrap replicate ratios, otherwise `be_assess()` stops with
+`pknca_error_be_bootstrap_too_few_replicates`; the caption reports the
+surviving replicate count out of `n_boot`.
 
 ## Methods (by class)
 
@@ -339,12 +367,12 @@ d <- do.call(rbind, lapply(seq_len(nsub), function(i) {
 # The EMA widens the limits of Cmax
 be_assess(d, reference_col = "treatment", reference_value = "R",
           endpoints = "cmax", regulator = "EMA")
-#> Warning: Units were not found in the data; omitting the `units` column. Supply units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.
+#> Warning: Units were not found in the data; `units` is `NA`. Supply units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.
 #> Bioequivalence assessment: EMA (model_type lmer, 90% CI)
 #> Design: full_replicate
 #> 
-#>  endpoint test  n         design gm_reference gm_reference_lower
-#>      cmax    T 24 full_replicate       114.44              95.46
+#>  endpoint test  n         design units gm_reference gm_reference_lower
+#>      cmax    T 24 full_replicate  <NA>       114.44              95.46
 #>  gm_reference_upper gm_test gm_test_lower gm_test_upper gmr_percent ci_lower
 #>               137.2  112.15         93.55        134.46          98    85.72
 #>  ci_upper cvwr_percent cvwt_percent  swr rule limit_lower limit_upper criterion

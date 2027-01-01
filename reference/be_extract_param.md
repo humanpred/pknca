@@ -7,7 +7,10 @@ computes the intra-subject-contrast (ISC) point estimate and the FDA
 within-formulation standard deviations, then dispatches on the model
 type to extract the model-based geometric means, the geometric mean
 ratio and its confidence interval, and the model's within-formulation
-standard deviations.
+standard deviations. For `"anova"` and `"isc"` in designs with repeated
+subjects, arm geometric means and their confidence intervals are
+extracted from the `"lmer"` mixed model (requiring `lme4`, `lmerTest`,
+and `emmeans`), while parallel designs use the subject-free `lm` fit.
 
 ## Usage
 

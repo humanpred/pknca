@@ -412,7 +412,7 @@ be_assess(
     ##        ABE  bootstrap FALSE
     ##        ABE  bootstrap FALSE
     ## 
-    ## Caption: ABE bioequivalence assessment (90% CI). The estimates and their ratio come from the sparse data of each treatment; each 90% CI is the percentile interval of 200 replicates of a stratified nonparametric bootstrap (Shen and Machado 2017). Bioequivalence requires the confidence interval within 80.00-125.00%. Source: ICH M13A (2024), section 2.2.4.
+    ## Caption: ABE bioequivalence assessment (90% CI). The estimates and their ratio come from the sparse data of each treatment; each 90% CI is the percentile interval of 200 of 200 replicates of a stratified nonparametric bootstrap (Shen and Machado 2017). Bioequivalence requires the confidence interval within 80.00-125.00%. Source: ICH M13A (2024), section 2.2.4.
 
 The bootstrap methods are from Shen M. and Machado S. G. (2017).
 Bioequivalence evaluation of sparse sampling pharmacokinetics data using
@@ -485,14 +485,19 @@ set to zero. At exactly 50% BLQ, the mean is calculated normally
 ### Only the linear trapezoidal method is supported
 
 The sparse variance theory is derived for a fixed-weight linear
-combination of the per-time-point means, so the sparse estimators are
-defined with the linear trapezoidal method only. Calling
+combination of the per-time-point means, so the sparse estimators use
+the linear trapezoidal rule only. Calling
 [`pk.calc.sparse_auc()`](https://humanpred.github.io/pknca/reference/pk.calc.sparse_auc.md)
+or
+[`pk.calc.sparse_aumc()`](https://humanpred.github.io/pknca/reference/pk.calc.sparse_aumc.md)
 with any other `method` is an error, and within
-[`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md) the
-sparse estimators always use the linear method: the `auc.method` option
-does not apply to them, and
+[`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md)
+every sparse AUC and AUMC estimator, including `aucinf.obs` and
+`aumcinf.obs` and their IV bolus counterparts, integrates the
+BLQ-cleaned mean profile with the linear trapezoidal rule and ignores
+`auc.method`;
 [`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md) says
-so once per run when the option asks for anything else. Parameters that
-fall back to the mean profile, such as `aucinf.obs`, do follow
-`auc.method`.
+so once per run when `auc.method` asks for anything else. AUC and AUMC
+parameters without a sparse estimator that fall back to the mean
+profile, such as `aucinf.pred`, `aumcinf.pred`, and `aucint.*`, do
+follow `auc.method`.

@@ -33,11 +33,12 @@ be_fit_model_single(
 
 - model_type:
 
-  One of `"lmer"`, `"nlme"`, `"anova"`, `"isc"` (the FDA path: `"anova"`
-  for the geometric means plus, for a replicate design, the FDA
-  mixed-effects model for the ratio), or `"gls"` (generalized least
-  squares with treatment-specific residual variances, for parallel
-  designs).
+  One of `"lmer"`, `"nlme"`, `"anova"`, `"isc"` (the FDA path: for a
+  replicate design, the FDA mixed-effects model for the unscaled ratio;
+  arm geometric means come from `"lmer"` for repeated subjects via
+  [`be_extract_param()`](https://humanpred.github.io/pknca/reference/be_extract_param.md)),
+  or `"gls"` (generalized least squares with treatment-specific residual
+  variances, for parallel designs).
 
 - scaling:
 
@@ -50,8 +51,10 @@ An object of class `be_fit`: a list with `model_type`, the fitted
 `model`, (for lmer/anova/isc) `ref_var`/`test_var` within-formulation
 ANOVA variances, and (for isc with repeated measures) `fda`, the FDA
 mixed-model estimates. The endpoint's measurement units are attached as
-a `units` attribute (`NULL` when not provided). An endpoint with fewer
-than two subjects, or without values for both the reference and a test
+a `units` attribute (`NA_character_` when not provided); an endpoint
+whose rows have more than one unit, or a unit on some rows only, stops
+with `pknca_error_be_units_mixed`. An endpoint with fewer than two
+subjects, or without values for both the reference and a test
 formulation, stops with an error of class `pknca_error_be_not_estimable`
 before any model is fit, as does a mixed model that
 [`lme4::lmer()`](https://rdrr.io/pkg/lme4/man/lmer.html) cannot fit

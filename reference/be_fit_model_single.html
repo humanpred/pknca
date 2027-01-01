@@ -111,10 +111,10 @@ in the FDA progesterone and warfarin guidance SAS code).  Covariate columns carr
 
 <dt id="arg-model-type">model_type<a class="anchor" aria-label="anchor" href="#arg-model-type"></a></dt>
 <dd><p>One of <code>"lmer"</code>, <code>"nlme"</code>, <code>"anova"</code>, <code>"isc"</code> (the FDA
-path: <code>"anova"</code> for the geometric means plus, for a replicate design, the
-FDA mixed-effects model for the ratio), or <code>"gls"</code> (generalized least
-squares with treatment-specific residual variances, for parallel
-designs).</p></dd>
+path: for a replicate design, the FDA mixed-effects model for the unscaled
+ratio; arm geometric means come from <code>"lmer"</code> for repeated subjects via
+<code><a href="be_extract_param.html">be_extract_param()</a></code>), or <code>"gls"</code> (generalized least squares with
+treatment-specific residual variances, for parallel designs).</p></dd>
 
 
 <dt id="arg-scaling">scaling<a class="anchor" aria-label="anchor" href="#arg-scaling"></a></dt>
@@ -127,8 +127,10 @@ the within-formulation variances are estimated).</p></dd>
     <p>An object of class <code>be_fit</code>: a list with <code>model_type</code>, the fitted
 <code>model</code>, (for lmer/anova/isc) <code>ref_var</code>/<code>test_var</code> within-formulation
 ANOVA variances, and (for isc with repeated measures) <code>fda</code>, the FDA
-mixed-model estimates.  The endpoint's measurement units are attached as a <code>units</code>
-attribute (<code>NULL</code> when not provided).  An endpoint with fewer than two
+mixed-model estimates.  The endpoint's measurement units are attached as a
+<code>units</code> attribute (<code>NA_character_</code> when not provided); an endpoint whose
+rows have more than one unit, or a unit on some rows only, stops with
+<code>pknca_error_be_units_mixed</code>.  An endpoint with fewer than two
 subjects, or without values for both the reference and a test
 formulation, stops with an error of class <code>pknca_error_be_not_estimable</code>
 before any model is fit, as does a mixed model that <code><a href="https://rdrr.io/pkg/lme4/man/lmer.html" class="external-link">lme4::lmer()</a></code> cannot

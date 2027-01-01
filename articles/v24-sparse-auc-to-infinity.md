@@ -1478,6 +1478,16 @@ summary(o_nca)
 #> Caption: aucinf.obs, aumcinf.obs: estimate and standard error
 ```
 
+The sparse estimators of `aucinf.obs` and `aumcinf.obs` (and their IV
+bolus counterparts `aucivinf.obs` and `aumcivinf.obs`) integrate the
+BLQ-cleaned mean profile with the linear trapezoidal rule only and
+ignore the `auc.method` option;
+[`pk.nca()`](https://humanpred.github.io/pknca/reference/pk.nca.md)
+notes this once per run when `auc.method` asks for anything else.
+Parameters without a sparse estimator that fall back to the mean
+profile, such as `aucinf.pred` and `aumcinf.pred`, do follow
+`auc.method`.
+
 The `sparse_lambda_z_se` option (set globally with
 [`PKNCA.options()`](https://humanpred.github.io/pknca/reference/PKNCA.options.md)
 or for one analysis with the `options` argument of

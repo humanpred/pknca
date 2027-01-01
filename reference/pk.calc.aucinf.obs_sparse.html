@@ -147,8 +147,7 @@ profile</p></dd>
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
 <dd><p>Additional arguments.  Only <code>conc.blq</code> (see <code><a href="clean.conc.blq.html">clean.conc.blq()</a></code>)
-is accepted here (wrappers also forward <code>method</code>, where only <code>"linear"</code>
-is supported); any other argument raises
+is accepted; any other argument raises
 <code>pknca_error_sparse_unused_argument</code>.</p></dd>
 
 
@@ -162,6 +161,13 @@ is supported); any other argument raises
     <p>A data.frame with the point estimate, its standard error, and the
 degrees of freedom, named for the parameter (<code>aucinf.obs</code>, <code>aucinf.obs_se</code>,
 and <code>aucinf.obs_df</code>, or the <code>aumcinf.obs</code> equivalents)</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>The sparse variance theory is defined for the linear trapezoidal
+rule only, so these use the linear trapezoidal rule on the BLQ-cleaned
+mean profile and ignore the <code>auc.method</code> option; <code><a href="pk.nca.html">pk.nca()</a></code> says so when
+the option is set to anything else.</p>
     </div>
     <div class="section level2">
     <h2 id="functions">Functions<a class="anchor" aria-label="anchor" href="#functions"></a></h2>

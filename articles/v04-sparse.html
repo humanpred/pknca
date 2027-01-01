@@ -448,7 +448,7 @@ animals for every treatment.</p>
 <span><span class="co">##        ABE  bootstrap FALSE</span></span>
 <span><span class="co">##        ABE  bootstrap FALSE</span></span>
 <span><span class="co">## </span></span>
-<span><span class="co">## Caption: ABE bioequivalence assessment (90% CI). The estimates and their ratio come from the sparse data of each treatment; each 90% CI is the percentile interval of 200 replicates of a stratified nonparametric bootstrap (Shen and Machado 2017). Bioequivalence requires the confidence interval within 80.00-125.00%. Source: ICH M13A (2024), section 2.2.4.</span></span></code></pre>
+<span><span class="co">## Caption: ABE bioequivalence assessment (90% CI). The estimates and their ratio come from the sparse data of each treatment; each 90% CI is the percentile interval of 200 of 200 replicates of a stratified nonparametric bootstrap (Shen and Machado 2017). Bioequivalence requires the confidence interval within 80.00-125.00%. Source: ICH M13A (2024), section 2.2.4.</span></span></code></pre>
 <p>The bootstrap methods are from Shen M. and Machado S. G. (2017).
 Bioequivalence evaluation of sparse sampling pharmacokinetics data using
 bootstrap resampling method. Journal of Biopharmaceutical Statistics,
@@ -560,14 +560,19 @@ the mean is calculated normally (including the BLQ values as zero).</p>
 <h3 id="only-the-linear-trapezoidal-method-is-supported">Only the linear trapezoidal method is supported<a class="anchor" aria-label="anchor" href="#only-the-linear-trapezoidal-method-is-supported"></a>
 </h3>
 <p>The sparse variance theory is derived for a fixed-weight linear
-combination of the per-time-point means, so the sparse estimators are
-defined with the linear trapezoidal method only. Calling
-<code><a href="../reference/pk.calc.sparse_auc.html">pk.calc.sparse_auc()</a></code> with any other <code>method</code> is
-an error, and within <code><a href="../reference/pk.nca.html">pk.nca()</a></code> the sparse estimators always
-use the linear method: the <code>auc.method</code> option does not apply
-to them, and <code><a href="../reference/pk.nca.html">pk.nca()</a></code> says so once per run when the option
-asks for anything else. Parameters that fall back to the mean profile,
-such as <code>aucinf.obs</code>, do follow <code>auc.method</code>.</p>
+combination of the per-time-point means, so the sparse estimators use
+the linear trapezoidal rule only. Calling
+<code><a href="../reference/pk.calc.sparse_auc.html">pk.calc.sparse_auc()</a></code> or <code><a href="../reference/pk.calc.sparse_aumc.html">pk.calc.sparse_aumc()</a></code>
+with any other <code>method</code> is an error, and within
+<code><a href="../reference/pk.nca.html">pk.nca()</a></code> every sparse AUC and AUMC estimator, including
+<code>aucinf.obs</code> and <code>aumcinf.obs</code> and their IV bolus
+counterparts, integrates the BLQ-cleaned mean profile with the linear
+trapezoidal rule and ignores <code>auc.method</code>;
+<code><a href="../reference/pk.nca.html">pk.nca()</a></code> says so once per run when <code>auc.method</code>
+asks for anything else. AUC and AUMC parameters without a sparse
+estimator that fall back to the mean profile, such as
+<code>aucinf.pred</code>, <code>aumcinf.pred</code>, and
+<code>aucint.*</code>, do follow <code>auc.method</code>.</p>
 </div>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

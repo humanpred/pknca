@@ -4,12 +4,20 @@ the regulatory decision needs.  It always computes the intra-subject-contrast
 (ISC) point estimate and the FDA within-formulation standard deviations, then
 dispatches on the model type to extract the model-based geometric means, the
 geometric mean ratio and its confidence interval, and the model's
-within-formulation standard deviations."><meta property="og:description" content="be_extract_param() turns a be_fit_model_single() fit into the parameters
+within-formulation standard deviations.  For &quot;anova&quot; and &quot;isc&quot; in
+designs with repeated subjects, arm geometric means and their confidence
+intervals are extracted from the &quot;lmer&quot; mixed model (requiring lme4,
+lmerTest, and emmeans), while parallel designs use the subject-free lm
+fit."><meta property="og:description" content="be_extract_param() turns a be_fit_model_single() fit into the parameters
 the regulatory decision needs.  It always computes the intra-subject-contrast
 (ISC) point estimate and the FDA within-formulation standard deviations, then
 dispatches on the model type to extract the model-based geometric means, the
 geometric mean ratio and its confidence interval, and the model's
-within-formulation standard deviations."></head><body>
+within-formulation standard deviations.  For &quot;anova&quot; and &quot;isc&quot; in
+designs with repeated subjects, arm geometric means and their confidence
+intervals are extracted from the &quot;lmer&quot; mixed model (requiring lme4,
+lmerTest, and emmeans), while parallel designs use the subject-free lm
+fit."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -76,7 +84,11 @@ the regulatory decision needs.  It always computes the intra-subject-contrast
 (ISC) point estimate and the FDA within-formulation standard deviations, then
 dispatches on the model type to extract the model-based geometric means, the
 geometric mean ratio and its confidence interval, and the model's
-within-formulation standard deviations.</p>
+within-formulation standard deviations.  For <code>"anova"</code> and <code>"isc"</code> in
+designs with repeated subjects, arm geometric means and their confidence
+intervals are extracted from the <code>"lmer"</code> mixed model (requiring <code>lme4</code>,
+<code>lmerTest</code>, and <code>emmeans</code>), while parallel designs use the subject-free <code>lm</code>
+fit.</p>
     </div>
 
     <div class="section level2">

@@ -179,11 +179,17 @@ and endpoint instead of one per subject and period.</p>
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>The endpoint value is taken from the <code>PPSTRES</code> column when present, otherwise
 <code>PPORRES</code>.  The measurement units are read from the matching units column –
-<code>PPSTRESU</code> for <code>PPSTRES</code>, or <code>PPORRESU</code> for <code>PPORRES</code> – which a <code>PKNCAresults</code>
-object provides automatically; a plain data.frame supplies units the same way
-by including the corresponding <code>PPSTRESU</code>/<code>PPORRESU</code> column.  When no units
-column is present, units are unavailable and the <code>units</code> column is omitted
-from the assessment table.</p>
+<code>PPSTRESU</code> for <code>PPSTRES</code>, or <code>PPORRESU</code> for <code>PPORRES</code> – which a
+<code>PKNCAresults</code> object provides automatically; a plain data.frame supplies
+units the same way by including the corresponding <code>PPSTRESU</code>/<code>PPORRESU</code>
+column.  Units may differ between endpoints, but every analyzed row of a
+given endpoint must share one unit:  more than one distinct non-<code>NA</code> unit
+within an endpoint stops with <code>pknca_error_be_units_mixed</code> (no conversion is
+performed), and a mix of <code>NA</code> and non-<code>NA</code> units within an endpoint stops
+with <code>pknca_error_be_units_partial_missing</code> (a subclass of
+<code>pknca_error_be_units_mixed</code>).  When no units column is present or all units
+are <code>NA</code>, units are unavailable, a <code>pknca_warning_be_units_missing</code> warning
+is signaled, and the <code>units</code> column of the assessment table is <code>NA</code>.</p>
 <p>The subject, period, treatment, and (when present) sequence may not be
 missing in any row of the requested endpoints that is analyzed, and each
 subject must have a single sequence; otherwise <code>be_dataset()</code> stops with an
@@ -196,6 +202,13 @@ every row, and <code>columns$period</code> is <code>".period"</code>.</p>
 (character columns become factors).  A covariate may not be one of the
 subject, sequence, period, treatment, or value columns, and it may not be
 missing in any row that is analyzed.</p>
+<p>Non-positive (<code>&lt;= 0</code>) values in the requested endpoints are dropped with a
+<code>pknca_warning_be_nonpositive_dropped</code> warning naming the number dropped.
+If no usable (positive, non-missing) values remain for the reference
+formulation, <code>be_dataset()</code> stops with <code>pknca_error_be_reference_unusable</code>;
+if no test formulations with usable values remain, it stops with
+<code>pknca_error_be_no_test_levels</code> (both inherit from
+<code>pknca_error_be_not_estimable</code>).</p>
     </div>
     <div class="section level2">
     <h2 id="methods-by-class-">Methods (by class)<a class="anchor" aria-label="anchor" href="#methods-by-class-"></a></h2>

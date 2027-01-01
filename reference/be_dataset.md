@@ -109,8 +109,16 @@ otherwise `PPORRES`. The measurement units are read from the matching
 units column – `PPSTRESU` for `PPSTRES`, or `PPORRESU` for `PPORRES` –
 which a `PKNCAresults` object provides automatically; a plain data.frame
 supplies units the same way by including the corresponding
-`PPSTRESU`/`PPORRESU` column. When no units column is present, units are
-unavailable and the `units` column is omitted from the assessment table.
+`PPSTRESU`/`PPORRESU` column. Units may differ between endpoints, but
+every analyzed row of a given endpoint must share one unit: more than
+one distinct non-`NA` unit within an endpoint stops with
+`pknca_error_be_units_mixed` (no conversion is performed), and a mix of
+`NA` and non-`NA` units within an endpoint stops with
+`pknca_error_be_units_partial_missing` (a subclass of
+`pknca_error_be_units_mixed`). When no units column is present or all
+units are `NA`, units are unavailable, a
+`pknca_warning_be_units_missing` warning is signaled, and the `units`
+column of the assessment table is `NA`.
 
 The subject, period, treatment, and (when present) sequence may not be
 missing in any row of the requested endpoints that is analyzed, and each
@@ -125,6 +133,14 @@ Each covariate is copied to a standardized column named `.cov_<name>`
 (character columns become factors). A covariate may not be one of the
 subject, sequence, period, treatment, or value columns, and it may not
 be missing in any row that is analyzed.
+
+Non-positive (`<= 0`) values in the requested endpoints are dropped with
+a `pknca_warning_be_nonpositive_dropped` warning naming the number
+dropped. If no usable (positive, non-missing) values remain for the
+reference formulation, `be_dataset()` stops with
+`pknca_error_be_reference_unusable`; if no test formulations with usable
+values remain, it stops with `pknca_error_be_no_test_levels` (both
+inherit from `pknca_error_be_not_estimable`).
 
 ## Methods (by class)
 
