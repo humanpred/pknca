@@ -386,7 +386,7 @@ be_dataset.PKNCAresults_sparse_bootstrap <- function(object, reference_col, refe
   value_unit_cols <- .be_value_unit_cols(data)
   reference_value <- .be_check_reference(data, reference_col, reference_value)
   other_cols <- setdiff(group_cols, reference_col)
-  other_levels <- unique(data[, other_cols, drop = FALSE])
+  other_levels <- pknca_unique_rows(data[, other_cols, drop = FALSE])
   if (nrow(other_levels) > 1) {
     rlang::abort(
       sprintf(
