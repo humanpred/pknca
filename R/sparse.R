@@ -386,14 +386,7 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
     conc = conc,
     conc.na = conc.na,
     context = "Sparse AUC and AUMC calculation",
-    hint = paste0(
-      "Set conc.na = 'drop' or replace missing concentrations before ",
-      "calculation."
-    ),
-    class = c(
-      "pknca_error_sparse_conc_na_numeric",
-      "pknca_error_conc_na_numeric"
-    ),
+    class = "pknca_error_sparse_conc_na_numeric",
     call = .call
   )
   # Drop predose (negative) times so the estimate and its standard error cover

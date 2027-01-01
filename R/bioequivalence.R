@@ -6440,10 +6440,11 @@ be_compare <- function(object, reference_col, reference_value,
     classes = .be_compare_collapsed_warnings
   )
   withCallingHandlers(
-    for (rg in regulators) {
+    for (reg in regs) {
+      rg <- reg$name
       # Only the expanding-limits frameworks widen; each adds `widen_endpoints`
       # to its own choice of endpoints.
-      abel <- identical(be_regulator(rg)$scaling, "abel")
+      abel <- .be_reg_is_abel(reg)
       assess_args <- list(
         object = object, reference_col = reference_col,
         reference_value = reference_value, endpoints = endpoints,

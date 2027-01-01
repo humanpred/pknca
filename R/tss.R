@@ -320,9 +320,6 @@ pk.tss <- function(...,
     .fun = "pk.tss",
     ...,
     .allowed = allowed_dots,
-    .valid_args = c(
-      tss_prep_arg_names(), "type", "check", "level", allowed_dots
-    ),
     .unrequested = unrequested
   )
   dot_names <- ...names()
@@ -377,68 +374,35 @@ pk.tss <- function(...,
   ret
 }
 
-# Stub whose formals are the data-preparation arguments of pk.tss.data.prep()
-# (excluding `check` and `...`), used to match positional and named data
-# arguments before rejecting unrecognized names.
-tss_prep_formals_stub <- function(conc, time, subject, treatment,
-                                  subject.dosing, time.dosing,
-                                  options, conc.blq, conc.na, ...) {
-  NULL
-}
-
-tss_prep_arg_names <- function() {
-  setdiff(names(formals(tss_prep_formals_stub)), "...")
-}
-
 # Validate `...` for pk.tss(), pk.tss.monoexponential(), and
-# pk.tss.stepwise.linear(): match positional and named data arguments against
-# pk.tss.data.prep(), then reject any leftover unknown or duplicate names.
+# pk.tss.stepwise.linear() against pk.tss.data.prep() and `.allowed`.
 tss_assert_dots <- function(.fun, ..., .allowed = character(),
-                            .valid_args = character(),
                             .unrequested = list(),
                             .call = rlang::caller_env()) {
-  if (...length() == 0L) {
-    return(invisible(NULL))
-  }
-  mc <- match.call(
-    definition = tss_prep_formals_stub,
-    call = quote(tss_prep_formals_stub(...)),
-    expand.dots = FALSE
-  )
-  extra <- mc[["..."]]
-  if (is.null(extra) || length(extra) == 0L) {
-    return(invisible(NULL))
-  }
-  dot_names <- names(extra)
-  if (is.null(dot_names)) {
-    dot_names <- rep("", length(extra))
-  }
+  if (...length() == 0L) return(invisible(NULL))
+  prep <- pk.tss.data.prep
+  formals(prep)$check <- NULL
+  extra <- match.call(prep, quote(prep(...)), expand.dots = FALSE)[["..."]]
+  if (length(extra) == 0L) return(invisible(NULL))
+  dot_names <- names(extra) %||% rep("", length(extra))
   hint <- ""
-  if (length(.unrequested) > 0L) {
-    hints <- character()
-    for (method_name in names(.unrequested)) {
-      hit <- intersect(unique(dot_names), .unrequested[[method_name]])
-      if (length(hit) > 0L) {
-        hints <- c(
-          hints,
-          sprintf(
-            " %s %s only when `type` includes \"%s\".",
-            paste0("`", hit, "`", collapse = ", "),
-            ngettext(length(hit), "applies", "apply"),
-            method_name
-          )
-        )
-      }
+  for (method_name in names(.unrequested)) {
+    hit <- intersect(unique(dot_names), .unrequested[[method_name]])
+    if (length(hit) > 0L) {
+      hint <- paste0(
+        hint, " ", paste0("`", hit, "`", collapse = ", "),
+        ngettext(length(hit), " applies", " apply"),
+        ' only when `type` includes "', method_name, '".'
+      )
     }
-    hint <- paste(hints, collapse = "")
   }
+  valid_args <- setdiff(
+    c(names(formals(prep)), names(formals(match.fun(.fun))), .allowed),
+    "..."
+  )
   assert_unknown_dot_names(
-    dot_names = dot_names,
-    fun = .fun,
-    allowed = .allowed,
-    valid_args = .valid_args,
-    hint = hint,
-    call = .call
+    dot_names = dot_names, fun = .fun, allowed = .allowed,
+    valid_args = valid_args, hint = hint, call = .call
   )
 }
 

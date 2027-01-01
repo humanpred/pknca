@@ -108,14 +108,7 @@ pk.tss.monoexponential <- function(...,
                                    check=TRUE,
                                    verbose=FALSE,
                                    level=0.95) {
-  tss_assert_dots(
-    .fun = "pk.tss.monoexponential",
-    ...,
-    .valid_args = c(
-      tss_prep_arg_names(),
-      "tss.fraction", "output", "check", "verbose", "level"
-    )
-  )
+  tss_assert_dots(.fun = "pk.tss.monoexponential", ...)
   validated <-
     pk.tss.check_arguments(
       level = level,

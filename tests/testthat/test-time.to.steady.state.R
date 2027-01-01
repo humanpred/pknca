@@ -4970,9 +4970,21 @@ test_that("pk.tss, pk.tss.monoexponential, and pk.tss.stepwise.linear reject unk
   )
   expect_true(all(c("tss.monoexponential.single", "tss.stepwise.linear") %in% names(res_both)))
 
-  # Unknown arbitrary argument and duplicate allowed argument error in pk.tss()
+  # Unknown arbitrary argument, extra positional argument, partial match to
+  # check, and duplicate allowed argument error in pk.tss()
   expect_error(
     pk.tss(conc = cc, time = tt, time.dosing = tt, type = "stepwise.linear", bogus = 1),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    pk.tss.stepwise.linear(
+      cc, tt, rep(1L, length(tt)), rep("a", length(tt)),
+      rep(1L, length(tt)), tt, list(), NULL, NULL, 99
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    pk.tss.stepwise.linear(conc = cc, time = tt, time.dosing = tt, ch = TRUE),
     class = "pknca_error_unknown_argument"
   )
   expect_error(

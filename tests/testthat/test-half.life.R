@@ -8099,7 +8099,7 @@ test_that("Tobit half-life stops on numeric conc.na when missing concentrations 
   expect_identical(hl_ll_drop$lambda.z.n.points, 3L)
   expect_identical(hl_ll_num$lambda.z.n.points, 4L)
 
-  # Through pk.nca(): names the failing group and interval upfront
+  # Through pk.nca(): names the failing group and interval
   d_conc <- data.frame(
     subject = c(rep(1L, 5L), rep(2L, 5L)),
     time = rep(0:4, 2L),
@@ -8118,9 +8118,13 @@ test_that("Tobit half-life stops on numeric conc.na when missing concentrations 
     pk.nca(o_data),
     class = "pknca_error_tobit_conc_na_numeric"
   )
+  expect_s3_class(err_nca, "pknca_error_conc_na_numeric")
   expect_s3_class(err_nca, "pknca_error_interval_calculation")
-  expect_match(conditionMessage(err_nca), "subject=2", fixed = TRUE)
-  expect_match(conditionMessage(err_nca), "start=0, end=4", fixed = TRUE)
+  expect_match(
+    conditionMessage(err_nca),
+    "subject=2: Error with interval start=0, end=4:",
+    fixed = TRUE
+  )
 
   # NA excluded by exclude_half.life does not trigger the error
   d_conc_exc <- d_conc

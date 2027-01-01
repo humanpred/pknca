@@ -3266,7 +3266,7 @@ test_that("sparse AUC and AUMC estimators stop on numeric conc.na when NAs exist
     pk.calc.sparse_auc(cc_clean, tt, subj, options = list(conc.na = "drop"))
   )
 
-  # Through pk.nca(): names the failing group and interval upfront
+  # Through pk.nca(): names the failing group and interval
   d_sp <- data.frame(
     trt = c(rep("A", 6L), rep("B", 6L)),
     subject = 1:12,
@@ -3282,9 +3282,13 @@ test_that("sparse AUC and AUMC estimators stop on numeric conc.na when NAs exist
     suppressMessages(pk.nca(o_sp)),
     class = "pknca_error_sparse_conc_na_numeric"
   )
+  expect_s3_class(err_nca, "pknca_error_conc_na_numeric")
   expect_s3_class(err_nca, "pknca_error_interval_calculation")
-  expect_match(conditionMessage(err_nca), "trt=B", fixed = TRUE)
-  expect_match(conditionMessage(err_nca), "start=0, end=4", fixed = TRUE)
+  expect_match(
+    conditionMessage(err_nca),
+    "trt=B: Error with interval start=0, end=4:",
+    fixed = TRUE
+  )
 
   # Without any sparse AUC/AUMC requested, dense mean-profile cmax runs
   o_sp_cmax <- PKNCAdata(

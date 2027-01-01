@@ -244,13 +244,7 @@ add.interval.col("tmin",
 #' and the half-life.
 #'
 #' @inheritParams assert_conc_time
-#' @inheritParams clean.conc.blq
-#' @param check Run [assert_conc_time()]?  For `pk.calc.tlast()` and
-#'   `pk.calc.clast.obs()` (not `pk.calc.tfirst()`), this also cleans
-#'   concentrations with [clean.conc.blq()] first; with `check = FALSE`, input
-#'   checking and BLQ and missing-value handling are skipped, the data must
-#'   already be clean, and `conc.blq` and `conc.na` in `options` have no
-#'   effect.
+#' @inheritParams pk.calc.auxc
 #' @returns The time of the last (`pk.calc.tlast()`) or first
 #'   (`pk.calc.tfirst()`) observed concentration measurement, or `NA` with the
 #'   reason in its "exclude" attribute when no concentration is above zero
@@ -286,7 +280,8 @@ add.interval.col("tlast",
                  formula="$T_{\\text{last}} = t_{i: C_i > 0, i = \\max}$")
 
 #' @describeIn pk.calc.tlast Determine the first concentration above
-#'   the limit of quantification.
+#'   the limit of quantification.  Unlike `pk.calc.tlast()`, `check = TRUE`
+#'   runs only [assert_conc_time()] (without [clean.conc.blq()]).
 #' @export
 pk.calc.tfirst <- function(conc, time, check=TRUE) {
   if (check) {

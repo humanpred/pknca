@@ -330,14 +330,8 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
       conc = conc,
       conc.na = conc.na,
       context = "Tobit half-life (hl_method = 'tobit')",
-      hint = paste0(
-        "Set conc.na = 'drop', use hl_method = 'log-linear', or replace ",
-        "missing concentrations before calculation."
-      ),
-      class = c(
-        "pknca_error_tobit_conc_na_numeric",
-        "pknca_error_conc_na_numeric"
-      )
+      class = "pknca_error_tobit_conc_na_numeric",
+      alt = "use hl_method = 'log-linear'"
     )
   }
   if (!missing(tmax)) {

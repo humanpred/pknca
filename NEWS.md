@@ -15,9 +15,6 @@ the dosing including dose amount and route.
     (with a closest-match suggestion) on unrecognized arguments in `...`;
     `pk.tss()` also rejects method-specific arguments (`tss.fraction`,
     `output`, `min.points`) when the matching `type` is not requested.
-  * `pk.calc.sparse_auc()` and `pk.calc.sparse_auclast()` (and `pk.nca()` on
-    sparse data) now abort with `pknca_error_sparse_conc_na_numeric` when a
-    numeric `conc.na` applies and missing concentrations are present.
   * `pk.calc.ae()` now validates `check` (`pknca_error_check_invalid`) and
     checks concentrations with `assert_conc()` when `check = TRUE`.
   * `exclude()` now validates `reason` and warns with
@@ -2697,7 +2694,8 @@ analysis that relied on the generated intervals:
 ## Bug fixes
 
 * `print.PKNCAdose()` with `summarize = TRUE` now prints the first `n` rows of
-  dosing data, matching `print.PKNCAconc()`.
+  dosing data, matching `print.PKNCAconc()`, so `summary()` of a `PKNCAdata`
+  object shows the dosing rows too.
 
 * BLQ cleaning (`clean.conc.blq()` and the grouped path used by
   `pk.calc.auxcint()`, `interp.extrap.conc.dose()`, and `pk.tss.data.prep()`)
@@ -4167,7 +4165,8 @@ analysis that relied on the generated intervals:
     missing AUCs, and `start_conc0` was refused).  `start_conc0` with a
     missing sample beside measured ones at the start was refused and now
     gives the result without the missing sample.  The sparse estimators skip
-    missing samples whatever `conc.na` is, as before.
+    missing samples with `conc.na = "drop"`, and a numeric `conc.na` is an
+    error (`pknca_error_sparse_conc_na_numeric`).
   * `start_conc0` already set a missing start concentration to 0.  It now
     follows the same rule:  the row is dropped and the 0 is added with the
     values of an added observation, so a half-life flag on the missing row no
