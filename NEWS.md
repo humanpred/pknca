@@ -2273,6 +2273,11 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* `pk.calc.auciv_pbext()` (and the `aucivpbext.*` parameters) now returns `0`
+  instead of `NaN` when both `auc` and `auciv` are `0` (such as on an all-zero
+  profile with a measured concentration at time 0), because nothing was
+  back-extrapolated.
+
 * `choose_interval_method()` now assigns `"log"` only when both endpoints of a
   step are strictly positive (and distinct), for both `"lin up/log down"` and
   `"lin-log"`, falling back to linear integration and interpolation otherwise.

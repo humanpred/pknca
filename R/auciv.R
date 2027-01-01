@@ -745,7 +745,9 @@ add.interval.col(
 #'   requires a measured concentration at time 0; without one, `auc` does not
 #'   describe the observed part of `auciv` (it either cannot be calculated or,
 #'   for the `aucint` family, already extrapolates back to time 0 with
-#'   `conc.origin`), so `NA` is returned.
+#'   `conc.origin`), so `NA` is returned.  When both `auc` and `auciv` are 0
+#'   (as on an all-zero profile), `0` is returned because nothing was
+#'   back-extrapolated.
 #'
 #'   When `auciv` is less than `auc` by more than `sqrt(.Machine$double.eps)`
 #'   times the larger of the two, the concentration at the dose time (measured,
@@ -780,6 +782,10 @@ pk.calc.auciv_pbext <- function(conc, time, auc, auciv, ..., options = list(), c
         exclude = "Percent back-extrapolated requires a measured concentration at time 0"
       )
     )
+  }
+  if (!is.na(auciv) && !is.na(auc) && auc == 0 && auciv == 0) {
+    # Both AUCs are zero: nothing is back-extrapolated
+    return(0)
   }
   if (!is.na(auciv) && !is.na(auc) && auciv < auc) {
     if (abs(auc - auciv) <= sqrt(.Machine$double.eps) * max(abs(auc), abs(auciv))) {
