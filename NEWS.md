@@ -8,6 +8,15 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* Descriptions (`desc`), LaTeX formulas (`formula`), and the CDISC test names
+  (`PPTEST`) of PKNCA's own codes for the combinatorial parameter families
+  (`thalf.eff.*`, `kel.*`, `cl.*`, `f.*`, `mrt.*`, `vz.*`, `vss.*`, and
+  `cav.*`) now follow one uniform pattern (`<label> (<context>, <AUC basis>)`,
+  for example `CL (IV, AUCint,last)`), and every parameter in these families
+  now has a formula.  Parameter names, CDISC `PPTESTCD` codes, published CDISC
+  `PPTEST` texts, and calculated results do not change; code that matched the
+  previous descriptions or sponsor-defined `PPTEST` text needs an update.
+
 * `pk.tss.stepwise.linear()` (and `pk.tss()` with the stepwise-linear method)
   without `subject` now tests the slope with the t interval on the residual
   degrees of freedom instead of the z interval 0.12.1 used, so steady state is
