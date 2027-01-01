@@ -54,6 +54,27 @@ pknca_unique_names <- function(existing_names, new_names) {
   unique_names[seq_along(new_names) + length(existing_unique)]
 }
 
+#' Unique rows of a data frame, preserving zero-column inputs across R versions
+#'
+#' Before R 4.5, `duplicated()` on a zero-column data frame returns
+#' `logical(0)`, causing `unique()` to return zero rows on a `data.frame` and
+#' error on a tibble.  A zero-column data frame with one or more rows has one
+#' unique empty row; an empty one has zero rows.  Inputs with one or more
+#' columns delegate to [unique()].
+#'
+#' @param x A data.frame (including tibbles)
+#' @returns A data.frame of the same class as `x` with duplicate rows removed
+#' @keywords Internal
+#' @noRd
+pknca_unique_rows <- function(x) {
+  checkmate::assert_data_frame(x)
+  if (ncol(x) == 0L) {
+    if (nrow(x) > 0L) x[1L, , drop = FALSE] else x[0L, , drop = FALSE]
+  } else {
+    unique(x)
+  }
+}
+
 #' Check that the conversion to a data type does not change the number
 #' of NA values
 #'
