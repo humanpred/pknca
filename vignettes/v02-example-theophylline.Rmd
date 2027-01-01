@@ -25,7 +25,7 @@ Examples simplify understanding.  Below is an example of how to use the theophyl
 knitr::kable(head(datasets::Theoph))
 ```
 
-The columns that we will be interested in for our analysis are conc, Time, and Subject in the concentration data set and Dose, Time, and Subject for the dosing data set.  Note that `Dose` in the theophylline dataset is in mg/kg rather than mg; the parameters calculated below do not use the dose amount, but dose-dependent parameters (for example, clearance, volume of distribution, or dose-normalized parameters) would first require converting the dose to mg by multiplying by the subject's body weight (`Wt`).
+The columns that we will be interested in for our analysis are conc, Time, and Subject in the concentration data set and Dose, Time, and Subject for the dosing data set.  Note that `Dose` in the theophylline dataset is in mg/kg rather than mg, so dose-dependent parameters such as `cl.inf.obs` below are weight-normalized (in L/hr/kg); to report unnormalized clearance, volume of distribution, or dose-normalized parameters, convert `Dose` to mg by multiplying by the subject's body weight (`Wt`) first.
 
 ```{r setupconcdose}
 ## By default it is groupedData; convert it to a data frame for use
@@ -42,11 +42,10 @@ dose_obj <- PKNCAdose(d_dose, Dose~Time|Subject)
 
 # Merge the Concentration and Dose
 
-After loading the data, they must be combined to prepare for parameter calculation.  Intervals for calculation will automatically be selected based on the `single.dose.aucs` setting in `PKNCA.options`
+After loading the data, they must be combined to prepare for parameter calculation.  By default, single-dose data get one interval from the dose to infinity with the single-dose parameters and imputation from `pknca_interval_table()`.  The `single.dose.aucs` option in `PKNCA.options()` applies when you set it, or its default 0 to 24 and 0 to infinity table applies when `auto.interval.method = "legacy"`.
 
 ```{r autointervals}
 data_obj_automatic <- PKNCAdata(conc_obj, dose_obj)
-knitr::kable(PKNCA.options("single.dose.aucs"))
 knitr::kable(data_obj_automatic$intervals)
 ```
 

@@ -29,12 +29,15 @@ their interval table to be used rather than validated and silently ignored.
   argument to `choose.auc.intervals()`) or in a plain `options` list passed
   directly to `choose.auc.intervals()` (`"single.dose.aucs" %in% names(options)`
   when `options` is not a `pknca_options_merged` object).
-- Set globally via `PKNCA.options(single.dose.aucs = ...)` to a value that is
-  not `identical()` to `PKNCA_options_defaults("single.dose.aucs")`.
+- Set globally via `PKNCA.options(single.dose.aucs = ...)` to a value that
+  differs from `PKNCA_options_defaults("single.dose.aucs")` after normalizing
+  with `check.interval.specification()` (so registering a new parameter via
+  `add.interval.col()` does not make an untouched global option look custom).
 
-Setting `PKNCA.options(single.dose.aucs = )` to the exact default value cannot
-be distinguished from leaving it unset; users who want the default 0 to 24 and
-0 to `Inf` table set `auto.interval.method = "legacy"`.
+Setting `PKNCA.options(single.dose.aucs = )` to a value that matches the
+default after `check.interval.specification()` cannot be distinguished from
+leaving it unset; users who want the default 0 to 24 and 0 to `Inf` table set
+`auto.interval.method = "legacy"`.
 
 ### Behaviour
 

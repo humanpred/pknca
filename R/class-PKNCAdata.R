@@ -37,9 +37,11 @@
 #'   across all routes and sparse designs; `options` wins over the global
 #'   option, and setting `PKNCA.options(single.dose.aucs = )` to the exact
 #'   default cannot be told apart from leaving it unset (use
-#'   `auto.interval.method = "legacy"` for the default table).  With date-time
-#'   data, `start` and `end` may be date-times (see the "Date-time input"
-#'   section).
+#'   `auto.interval.method = "legacy"` for the default table).  A
+#'   `single.dose.aucs` entry in `options` counts as set by the user even when
+#'   it has the default value (for example, with `options = PKNCA.options()`).
+#'   With date-time data, `start` and `end` may be date-times (see the
+#'   "Date-time input" section).
 #' @param units A data.frame of unit assignments and conversions as created by
 #'   [pknca_units_table()]
 #' @param group_ref The reference profiles for automatically-linked secondary

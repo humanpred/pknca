@@ -367,11 +367,14 @@ head(o_nca_dt$data$intervals[, c("Subject", "start", "end", "interval_time_kind"
 head(as.data.frame(o_nca_dt)[, c("Subject", "start", "end", "PPTESTCD", "PPORRES")], 3)
 ```
 
-The default single-dose intervals (the `single.dose.aucs` option,
-0 to 24 and 0 to infinity) are written for hours, so with a preferred time unit
-such as `"day"` or `"min"` they would end at 24 days or 24 minutes; PKNCA warns
-when that happens, and you should give `intervals` or set `single.dose.aucs`
-for that unit.  Results formatted for CDISC give each row its time point
+By default, single-dose data get one interval from the dose to infinity, which
+does not depend on the time unit.  The `single.dose.aucs` option applies when
+you set it, or its default 0 to 24 and 0 to infinity table applies when
+`auto.interval.method = "legacy"`.  That default table is written for hours, so
+under `auto.interval.method = "legacy"` with a preferred time unit such as
+`"day"` or `"min"` it ends at 24 days or 24 minutes; PKNCA warns when that
+happens, and you should give `intervals` or set `single.dose.aucs` for that
+unit.  Results formatted for CDISC give each row its time point
 reference:  PPTPTREF names it (the dose that starts the interval), PPRFTDTC is
 its date-time, and PPSTINT and PPENINT are the interval start and end relative
 to it, in the preferred time unit.

@@ -326,11 +326,24 @@ whole rather than a single interval, including `choose.auc.intervals`,
 If intervals are not specified when combining the concentration and dosing data,
 they will automatically be found from the concentration and dosing data.
 
-Single dose data has a simple interval selection:  the option `single.dose.aucs`
-is used from the `PKNCA.options`.
+By default, single-dose data get one interval from the dose to infinity, with
+the single-dose parameters and imputation from `pknca_interval_table()`.  The
+`single.dose.aucs` option applies to single-dose data when you set it, or its
+default 0 to 24 and 0 to infinity table applies when
+`auto.interval.method = "legacy"`.
 
-```{r asis=TRUE, echo=FALSE}
-knitr::kable(PKNCA.options()$single.dose.aucs)
+```{r echo=FALSE}
+is_shown_col <- function(x) {
+  !is.logical(x) || any(x)
+}
+single_dose_interval <- choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0)
+knitr::kable(
+  single_dose_interval[
+    ,
+    vapply(single_dose_interval, is_shown_col, logical(1)),
+    drop = FALSE
+  ]
+)
 ```
 
 For multiple-dose studies, PKNCA selects one group at a time and compares the
