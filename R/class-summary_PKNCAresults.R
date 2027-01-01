@@ -191,7 +191,7 @@ summary.PKNCAresults <- function(object, ...,
   # requested.
   result_values[, names(result_values)] <- not_requested
   # Rows that will have results
-  result_groups <- unique(raw_results[, group_cols, drop = FALSE])
+  result_groups <- pknca_unique_rows(raw_results[, group_cols, drop = FALSE])
   # result_n will be the same as result_groups if summarize_n is FALSE and have
   # an "N" column added if summarize_n is TRUE.
   result_n <-
