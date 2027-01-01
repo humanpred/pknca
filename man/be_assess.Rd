@@ -25,6 +25,7 @@ be_assess(object, ...)
   widen_endpoints = NULL,
   widen_default = TRUE,
   min_replicates = NULL,
+  comparison = c("pairwise", "all_arms"),
   ...
 )
 
@@ -45,6 +46,7 @@ be_assess(object, ...)
   widen_endpoints = NULL,
   widen_default = TRUE,
   min_replicates = NULL,
+  comparison = c("pairwise", "all_arms"),
   ...
 )
 }
@@ -130,13 +132,27 @@ stops with \code{pknca_error_be_min_replicates_invalid}.  Fewer surviving
 replicates stop with \code{pknca_error_be_bootstrap_too_few_replicates}.  For
 inputs that are not a sparse bootstrap, any value stops with
 \code{pknca_error_be_min_replicates_not_bootstrap}.}
+
+\item{comparison}{How multi-arm studies (more than two treatment arms) are
+analyzed: \code{"pairwise"} (the default) subsets each endpoint to the
+reference and one test arm per comparison, excluding other arms per ICH
+M13A section 2.2.3 and the EMA bioequivalence guideline
+(CPMP/EWP/QWP/1401/98 Rev. 1); \code{"all_arms"} fits a single model over all
+arms for every model type.  Any other value stops with
+\code{pknca_error_be_comparison_invalid}.  For sparse bootstraps, \code{"all_arms"}
+stops with \code{pknca_error_be_bootstrap_argument}.}
 }
 \value{
 An object of class \code{be_assess} (a data.frame), ordered by endpoint
 (in the order requested) then by test formulation (reference-first), with
 one row per endpoint and test formulation and the columns \code{endpoint},
 \code{test}, \code{n} (the number of subjects behind the ratio shown; see Details),
-\code{design}, \code{units} (the endpoint's measurement units, which may differ
+\code{design} (the design label from \code{\link[=be_design]{be_design()}}: under
+\code{comparison = "pairwise"} when \code{design} is not supplied explicitly, each
+row reports the two-arm design of that reference-test pair, matching a
+two-arm-only call; under \code{comparison = "all_arms"} or when \code{design} is
+supplied explicitly, it reports the whole-study design), \code{units} (the
+endpoint's measurement units, which may differ
 between endpoints but must be consistent within each endpoint:  mixed
 units stop with \code{pknca_error_be_units_mixed} and partially missing units
 stop with \code{pknca_error_be_units_partial_missing}; when units are not
@@ -151,7 +167,8 @@ and \code{emmeans}, so \code{gm_test / gm_reference} equals \code{gmr_percent / 
 for complete balanced data, while parallel designs keep the subject-free
 \code{lm} fit), \code{gmr_percent}, \code{ci_lower}, \code{ci_upper},
 \code{cvwr_percent}, \code{cvwt_percent}, \code{swr}, \code{rule}, \code{limit_lower},
-\code{limit_upper}, \code{criterion}, \code{regulator}, \code{model_type}, and \code{pass}.  \code{rule}
+\code{limit_upper}, \code{criterion}, \code{regulator}, \code{model_type}, \code{comparison}, and
+\code{pass}.  \code{rule}
 names the criterion the row's decision used: \code{"ABE"} (the confidence
 interval within 80.00-125.00\%), \code{"ABEL"} (the confidence interval within
 widened limits), \code{"PE"} (the point estimate alone within 80.00-125.00\%),
@@ -245,6 +262,18 @@ require; the endpoints in \code{widen_endpoints} still widen.  Health Canada
 judges the Cmax group by its point estimate unless an endpoint is named in
 \code{widen_endpoints}.
 
+In multi-arm studies (more than two treatment arms), \code{comparison = "pairwise"} (the default) analyzes each test-versus-reference comparison on
+the data of those two arms only, excluding other treatment arms, as
+recommended by ICH M13A (2024, section 2.2.3) and the EMA bioequivalence
+guideline (CPMP/EWP/QWP/1401/98 Rev. 1).  Every reported quantity for a
+comparison (\verb{gm_*} for both arms, \code{gmr_percent}, confidence interval,
+degrees of freedom, and any residual or within-subject variance used by the
+decision) comes from that two-arm fit.  \code{comparison = "all_arms"} fits a
+single model across all arms for every model type (including fixed-effects
+ANOVA).  Two-arm studies give identical estimates under both options.
+Sparse bootstraps have no joint multi-arm model, so only \code{"pairwise"} is
+supported for \code{PKNCAresults_sparse_bootstrap}.
+
 For the results of a sparse bootstrap (Shen and Machado 2017; see
 \code{\link[=sparse_bootstrap]{sparse_bootstrap()}}), there is one estimate per treatment, from the sparse
 data, rather than one per subject.  The ratio of the test and reference
@@ -288,6 +317,13 @@ be_assess(d, reference_col = "treatment", reference_value = "R",
 \dontshow{\}) # examplesIf}
 }
 \references{
+International Council for Harmonisation.  ICH M13A: Bioequivalence for
+immediate-release solid oral dosage forms.  Step 4, 23 July 2024, section
+2.2.3.
+
+European Medicines Agency.  Guideline on the investigation of
+bioequivalence.  CPMP/EWP/QWP/1401/98 Rev. 1/Corr**, 2010.
+
 Shen M, Machado SG.  Bioequivalence evaluation of sparse sampling
 pharmacokinetics data using bootstrap resampling method.  Journal of
 Biopharmaceutical Statistics.  2017;27(2):257-264.

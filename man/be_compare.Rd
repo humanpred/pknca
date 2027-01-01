@@ -20,7 +20,8 @@ be_compare(
   heteroscedastic = FALSE,
   widen_endpoints = NULL,
   widen_default = TRUE,
-  min_replicates = NULL
+  min_replicates = NULL,
+  comparison = c("pairwise", "all_arms")
 )
 }
 \arguments{
@@ -102,6 +103,15 @@ stops with \code{pknca_error_be_min_replicates_invalid}.  Fewer surviving
 replicates stop with \code{pknca_error_be_bootstrap_too_few_replicates}.  For
 inputs that are not a sparse bootstrap, any value stops with
 \code{pknca_error_be_min_replicates_not_bootstrap}.}
+
+\item{comparison}{How multi-arm studies (more than two treatment arms) are
+analyzed: \code{"pairwise"} (the default) subsets each endpoint to the
+reference and one test arm per comparison, excluding other arms per ICH
+M13A section 2.2.3 and the EMA bioequivalence guideline
+(CPMP/EWP/QWP/1401/98 Rev. 1); \code{"all_arms"} fits a single model over all
+arms for every model type.  Any other value stops with
+\code{pknca_error_be_comparison_invalid}.  For sparse bootstraps, \code{"all_arms"}
+stops with \code{pknca_error_be_bootstrap_argument}.}
 }
 \value{
 An object of class \code{be_compare} (a data.frame) with the \code{\link[=be_assess]{be_assess()}}

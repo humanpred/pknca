@@ -891,4 +891,49 @@ test_that("be_assess() on a sparse bootstrap gives typed errors and warns on non
   expect_no_warning(
     be_assess(r_nonpos, "formulation", "reference", endpoints = "auclast")
   )
+
+  # Sparse bootstrap comparison argument: pairwise default is recorded,
+  # all_arms errors as an unsupported bootstrap argument, and invalid values
+  # signal pknca_error_be_comparison_invalid.
+  res_pw <- be_assess(
+    o_nca, "formulation", "reference", endpoints = "cmax",
+    comparison = "pairwise"
+  )
+  expect_identical(res_pw$comparison, "pairwise")
+  expect_identical(attr(res_pw, "comparison"), "pairwise")
+  expect_output(print(res_pw), "comparison: pairwise", fixed = TRUE)
+  expect_match(attr(summary(res_pw), "caption"), "comparison pairwise", fixed = TRUE)
+
+  expect_error(
+    be_assess(
+      o_nca, "formulation", "reference", endpoints = "cmax",
+      comparison = "all_arms"
+    ),
+    class = "pknca_error_be_bootstrap_argument"
+  )
+  expect_no_warning(
+    expect_error(
+      be_compare(
+        o_nca, "formulation", "reference", endpoints = "cmax",
+        regulators = c("ABE", "descriptive"), comparison = "all_arms"
+      ),
+      class = "pknca_error_be_bootstrap_argument"
+    )
+  )
+  expect_error(
+    be_assess(
+      o_nca, "formulation", "reference", endpoints = "cmax",
+      comparison = "invalid"
+    ),
+    class = "pknca_error_be_comparison_invalid"
+  )
+  expect_no_warning(
+    expect_error(
+      be_compare(
+        o_nca, "formulation", "reference", endpoints = "cmax",
+        regulators = c("ABE", "descriptive"), comparison = "invalid"
+      ),
+      class = "pknca_error_be_comparison_invalid"
+    )
+  )
 })

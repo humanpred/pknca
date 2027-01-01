@@ -51,11 +51,14 @@ path, the coordinator `be_fit_models()`, which runs these stages in order:
    reference as the first factor level, and carry any covariates.
 2. **`be_design()`** -- classify the design (parallel, 2x2x2 crossover, full or
    partial replicate) and report which frameworks it can support.
-3. **`be_fit_model_single()`** -- fit the average-BE model (this is the only
-   place models are fit), dispatching on the model type to `be_fit_model_lmer()`,
+3. **`be_fit_model_single()`** -- fit the primary average-BE model,
+   dispatching on the model type to `be_fit_model_lmer()`,
    `be_fit_model_nlme()`, `be_fit_model_gls()`, or `be_fit_model_anova()`.
 4. **`be_extract_param()`** -- extract the geometric means, the GMR and its
-   confidence interval, and the within-formulation standard deviations.
+   confidence interval, and the within-formulation standard deviations (fitting
+   the fixed-subject ANOVA contrast, the `lmer` arm-mean model for
+   repeated-measures `"anova"`/`"isc"`, and the FDA within-formulation
+   variances as needed).
 5. **`be_table()`** -- apply the regulatory limits or criterion and decide
    pass/fail (using the constants from `be_regulator()`), or, for the
    `"descriptive"` framework, report the estimates without a decision.
@@ -447,15 +450,92 @@ Its caption records the model and states that no decision was applied:
 attr(food, "caption")
 ```
 
+## Multi-arm studies
+
+When a study has more than two treatment arms (for example, a three-period
+Williams crossover comparing two test formulations `T1` and `T2` against one
+reference `R`, or a three-arm parallel study), regulatory guidances recommend
+analyzing each test-versus-reference comparison excluding the data from
+treatment arms not involved in that comparison
+([ICH M13A](https://database.ich.org/sites/default/files/ICH_M13A_Step4_Final_Guideline_2024_0723.pdf),
+section 2.2.3;
+[EMA guideline](https://www.ema.europa.eu/en/documents/scientific-guideline/guideline-investigation-bioequivalence-rev1_en.pdf),
+CPMP/EWP/QWP/1401/98 Rev. 1).  Otherwise, a more variable third arm inflates
+the pooled residual variance and widens the confidence interval of the pair
+being judged.
+
+`be_assess()`, `be_compare()`, and `be_fit_models()` control this through the
+`comparison` argument:
+
+* **`comparison = "pairwise"` (default)**: subsets each endpoint to the
+  reference and one test arm per comparison (dropping unused factor levels)
+  before fitting, for every model type (`"anova"`, `"lmer"`, `"nlme"`,
+  `"gls"`, and `"isc"`).  Every reported quantity for a row (`gm_*`,
+  `gmr_percent`, confidence interval, degrees of freedom, and any residual or
+  within-subject variance used by the decision) comes solely from those two
+  arms.
+* **`comparison = "all_arms"`**: fits a single model over all treatment arms
+  for every model type, including fixed-effects ANOVA.
+
+Two-arm studies give identical estimates under both options.  The `comparison`
+column and `comparison` attribute of the result record which analysis was run.
+
+```{r multi-arm, eval = has_be_pkgs}
+simulate_williams <- function(nsub = 18, seed = 20260928) {
+  set.seed(seed)
+  seqs <- list(
+    c("R", "T1", "T2"), c("T1", "T2", "R"), c("T2", "R", "T1"),
+    c("R", "T2", "T1"), c("T1", "R", "T2"), c("T2", "T1", "R")
+  )
+  eff <- c(R = 0, T1 = log(1.05), T2 = log(0.85))
+  sd_trt <- c(R = 0.15, T1 = 0.35, T2 = 0.25)
+  b <- stats::rnorm(nsub, sd = 0.3)
+  rows <- vector("list", nsub)
+  for (i in seq_len(nsub)) {
+    trts <- seqs[[(i - 1L) %% length(seqs) + 1L]]
+    rows[[i]] <- data.frame(
+      subject = i, sequence = paste(trts, collapse = "-"),
+      period = seq_along(trts), treatment = trts,
+      PPTESTCD = "auclast", PPORRESU = "h*ng/mL",
+      PPORRES = exp(
+        log(100) + eff[trts] + b[i] +
+          stats::rnorm(length(trts), sd = sd_trt[trts])
+      )
+    )
+  }
+  do.call(rbind, rows)
+}
+
+williams <- simulate_williams()
+be_pw <- be_assess(
+  williams,
+  reference_col = "treatment", reference_value = "R",
+  endpoints = "auclast", comparison = "pairwise"
+)
+be_all <- be_assess(
+  williams,
+  reference_col = "treatment", reference_value = "R",
+  endpoints = "auclast", comparison = "all_arms"
+)
+knitr::kable(
+  rbind(as.data.frame(be_pw), as.data.frame(be_all))[
+    , c("test", "comparison", "gm_reference", "gm_test",
+        "gmr_percent", "ci_lower", "ci_upper", "pass")
+  ],
+  digits = 2
+)
+```
+
 ## Reporting checklist
 
 The assessment table supports common bioequivalence reporting requirements:
 
-1. **Framework and model**: the `regulator` and `model_type` columns record the
-   framework and the average-BE model used, and the table's `caption` attribute
-   gives a short methods statement (model, confidence-interval method,
-   within-subject variability, the decision rule for each endpoint, and its
-   source guidance).
+1. **Framework, model, and comparison scope**: the `regulator`, `model_type`,
+   and `comparison` columns record the framework, the average-BE model, and
+   whether multi-arm comparisons were fit pairwise or across all arms; the
+   table's `caption` attribute gives a short methods statement (model,
+   confidence-interval method, within-subject variability, the decision rule
+   for each endpoint, and its source guidance).
 2. **%GMR, confidence interval, within-subject CV, limits/criterion, and the
    pass/fail decision**: one row per endpoint and test formulation in
    `as.data.frame(be_assess(...))`.

@@ -4,7 +4,12 @@
 \alias{be_extract_param}
 \title{Extract bioequivalence parameters from a fitted model}
 \usage{
-be_extract_param(fit, ds_ep, alpha = 0.1)
+be_extract_param(
+  fit,
+  ds_ep,
+  alpha = 0.1,
+  comparison = c("pairwise", "all_arms")
+)
 }
 \arguments{
 \item{fit}{A \code{be_fit} object from \code{\link[=be_fit_model_single]{be_fit_model_single()}}.}
@@ -13,6 +18,12 @@ be_extract_param(fit, ds_ep, alpha = 0.1)
 
 \item{alpha}{The significance level; the confidence interval has level
 \code{1 - alpha}.}
+
+\item{comparison}{How multi-arm endpoints (more than two treatment arms) are
+extracted: \code{"pairwise"} (the default) extracts each reference-test pair
+from a pairwise \code{be_fit} (\code{fit$pairs}); \code{"all_arms"} extracts all test
+arms from a single all-arm \code{be_fit}.  Must match how \code{fit} was created on
+multi-arm data (\code{pknca_error_be_comparison_mismatch} otherwise).}
 }
 \value{
 A data.frame with one row per test formulation, carrying the model
