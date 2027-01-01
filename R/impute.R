@@ -244,6 +244,7 @@ pknca_register_impute_method <- function(fun, description, details = NULL, drop_
 #' @inheritParams pk.calc.auxc
 #' @inheritParams assert_intervaltime_single
 #' @param ... ignored
+#' @param options Unused (kept for the imputation method interface)
 #' @export
 PKNCA_impute_method_start_conc0 <- function(conc, time, start=0, ..., options = list()) {
   ret <- data.frame(conc = conc, time = time)

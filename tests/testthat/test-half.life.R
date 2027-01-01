@@ -8030,3 +8030,131 @@ test_that("get_halflife_points excludes post-bolus samples at rounded interval e
     }
   }
 })
+
+test_that("Tobit half-life stops on numeric conc.na when missing concentrations exist", {
+  local_pknca_options(.default = TRUE)
+  cc <- c(10, 5, NA_real_, 1.25, 0.6)
+  tt <- 1:5
+
+  err_arg <- expect_error(
+    pk.calc.half.life(
+      cc, tt, tmax = 1, tlast = 5, hl_method = "tobit", lloq = 0.5,
+      conc.na = 2.5
+    ),
+    class = "pknca_error_tobit_conc_na_numeric"
+  )
+  expect_s3_class(err_arg, "pknca_error_conc_na_numeric")
+  expect_match(conditionMessage(err_arg), "conc.na = 'drop'", fixed = TRUE)
+
+  expect_error(
+    pk.calc.half.life(
+      cc, tt, tmax = 1, tlast = 5, hl_method = "tobit", lloq = 0.5,
+      options = list(conc.na = 2.5)
+    ),
+    class = "pknca_error_tobit_conc_na_numeric"
+  )
+
+  # Global conc.na option also stops when NA is present
+  PKNCA.options(conc.na = 2.5)
+  expect_error(
+    pk.calc.half.life(
+      cc, tt, tmax = 1, tlast = 5, hl_method = "tobit", lloq = 0.5
+    ),
+    class = "pknca_error_tobit_conc_na_numeric"
+  )
+  PKNCA.options(default = TRUE)
+
+  # Without missing concentrations, numeric conc.na succeeds and matches "drop"
+  cc_clean <- c(10, 5, 2.5, 1.25, 0.6)
+  expect_equal(
+    pk.calc.half.life(
+      cc_clean, tt, tmax = 1, tlast = 5, hl_method = "tobit", lloq = 0.5,
+      conc.na = 2.5
+    ),
+    pk.calc.half.life(
+      cc_clean, tt, tmax = 1, tlast = 5, hl_method = "tobit", lloq = 0.5,
+      conc.na = "drop"
+    )
+  )
+
+  # check = FALSE skips conc.na handling
+  expect_equal(
+    pk.calc.half.life(
+      cc, tt, tmax = 1, tlast = 5, hl_method = "tobit", lloq = 0.5,
+      conc.na = 2.5, check = FALSE
+    ),
+    pk.calc.half.life(
+      cc, tt, tmax = 1, tlast = 5, hl_method = "tobit", lloq = 0.5,
+      conc.na = "drop", check = TRUE
+    )
+  )
+
+  # Log-linear still imputes numeric conc.na
+  hl_ll_drop <- pk.calc.half.life(
+    cc, tt, tmax = 1, tlast = 5, hl_method = "log-linear", conc.na = "drop"
+  )
+  hl_ll_num <- pk.calc.half.life(
+    cc, tt, tmax = 1, tlast = 5, hl_method = "log-linear", conc.na = 2.5
+  )
+  expect_identical(hl_ll_drop$lambda.z.n.points, 3L)
+  expect_identical(hl_ll_num$lambda.z.n.points, 4L)
+
+  # Through pk.nca(): names the failing group and interval
+  d_conc <- data.frame(
+    subject = c(rep(1L, 5L), rep(2L, 5L)),
+    time = rep(0:4, 2L),
+    conc = c(10, 5, 2.5, 1.25, 0.6, 10, 5, NA_real_, 1.25, 0.6),
+    lloq = 0.5
+  )
+  d_dose <- data.frame(subject = c(1L, 2L), time = c(0, 0), dose = c(100, 100))
+  ivl <- data.frame(start = 0, end = 4, half.life = TRUE)
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject, lloq = "lloq"),
+    PKNCAdose(d_dose, dose ~ time | subject),
+    intervals = ivl,
+    options = list(hl_method = "tobit", conc.na = 2.5)
+  )
+  err_nca <- expect_error(
+    pk.nca(o_data),
+    class = "pknca_error_tobit_conc_na_numeric"
+  )
+  expect_s3_class(err_nca, "pknca_error_conc_na_numeric")
+  expect_s3_class(err_nca, "pknca_error_interval_calculation")
+  expect_match(
+    conditionMessage(err_nca),
+    "subject=2: Error with interval start=0, end=4:",
+    fixed = TRUE
+  )
+
+  # NA excluded by exclude_half.life does not trigger the error
+  d_conc_exc <- d_conc
+  d_conc_exc$exc_hl <- is.na(d_conc_exc$conc)
+  o_data_exc <- PKNCAdata(
+    PKNCAconc(
+      d_conc_exc, conc ~ time | subject,
+      lloq = "lloq", exclude_half.life = "exc_hl"
+    ),
+    PKNCAdose(d_dose, dose ~ time | subject),
+    intervals = ivl,
+    options = list(hl_method = "tobit", conc.na = 2.5)
+  )
+  res_exc <- as.data.frame(pk.nca(o_data_exc))
+  expect_true(all(is.finite(res_exc$PPORRES[res_exc$PPTESTCD == "half.life"])))
+
+  # NA at start replaced by start_conc0 does not trigger the error
+  d_conc_start <- data.frame(
+    subject = 1L,
+    time = 0:4,
+    conc = c(NA_real_, 10, 5, 2.5, 1.25),
+    lloq = 0.5
+  )
+  o_data_start <- PKNCAdata(
+    PKNCAconc(d_conc_start, conc ~ time | subject, lloq = "lloq"),
+    PKNCAdose(data.frame(subject = 1L, time = 0, dose = 100), dose ~ time | subject),
+    intervals = data.frame(start = 0, end = 4, half.life = TRUE),
+    impute = "start_conc0",
+    options = list(hl_method = "tobit", conc.na = 2.5)
+  )
+  res_start <- as.data.frame(pk.nca(o_data_start))
+  expect_true(is.finite(res_start$PPORRES[res_start$PPTESTCD == "half.life"]))
+})

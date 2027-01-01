@@ -452,6 +452,13 @@ test_that("summary.PKNCAdata", {
       " treatment ID",
       "         2  2",
       "",
+      "Data for dosing:",
+      " treatment ID dose time exclude         route duration",
+      "     Trt 1  1    1    0    <NA> extravascular        0",
+      "     Trt 1  2    1    0    <NA> extravascular        0",
+      "     Trt 2  1    2    0    <NA> extravascular        0",
+      "     Trt 2  2    2    0    <NA> extravascular        0",
+      "",
       "With 4 rows of interval specifications.",
       "No options are set differently than default."
     ),

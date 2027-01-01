@@ -15,7 +15,7 @@ pk.calc.erlst(conc, volume, time, duration.conc, check = TRUE)
 
 \item{duration.conc}{The duration of the collection interval}
 
-\item{check}{Should the concentration data be checked?}
+\item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?}
 }
 \value{
 The last measurable (positive) excretion rate, or \code{NA_real_} with

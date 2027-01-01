@@ -3322,3 +3322,55 @@ test_that("pk.calc.auxciv.int() returns res_orig via auxciv_int_result() when on
     )
   )
 })
+
+test_that("pk.calc.auciv_pbext honors conc.blq and conc.na in ... and rejects unknown args", {
+  # conc.blq = "drop" drops time 0 (BLQ) so time 0 is absent -> NA
+  expect_equal(
+    pk.calc.auciv_pbext(
+      c(0, 10, 5), 0:2, auc = 10, auciv = 20, conc.blq = "drop"
+    ),
+    structure(
+      NA_real_,
+      exclude = "Percent back-extrapolated requires a measured concentration at time 0"
+    )
+  )
+  expect_equal(
+    pk.calc.auciv_pbext(
+      c(0, 10, 5), 0:2, auc = 10, auciv = 20, conc.blq = "keep"
+    ),
+    50
+  )
+
+  # conc.na = 5 keeps time 0 (imputed to 5), whereas conc.na = "drop" drops it
+  expect_equal(
+    pk.calc.auciv_pbext(
+      c(NA_real_, 10, 5), 0:2, auc = 10, auciv = 20, conc.na = 5
+    ),
+    50
+  )
+  expect_equal(
+    pk.calc.auciv_pbext(
+      c(NA_real_, 10, 5), 0:2, auc = 10, auciv = 20, conc.na = "drop"
+    ),
+    structure(
+      NA_real_,
+      exclude = "Percent back-extrapolated requires a measured concentration at time 0"
+    )
+  )
+
+  # Unknown or misspelled arguments in ... abort with suggestion
+  err <- expect_error(
+    pk.calc.auciv_pbext(
+      c(0, 10, 5), 0:2, auc = 10, auciv = 20, conc_blq = "drop"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_match(conditionMessage(err), "did you mean `conc.blq`?", fixed = TRUE)
+
+  expect_error(
+    pk.calc.auciv_pbext(
+      c(0, 10, 5), 0:2, auc = 10, auciv = 20, bogus_arg = 999
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+})

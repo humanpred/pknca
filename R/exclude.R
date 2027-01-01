@@ -18,9 +18,12 @@
 #'   PKNCAconc object), `FUN(current_group, object)`, and it must return a
 #'   logical vector equivalent to `mask` or a character vector with the reason
 #'   text given when data should be excluded or `NA_character_` when the data
-#'   should be included (for the current exclusion test).  When the object's
-#'   data have zero rows, `FUN` is not called and the object is returned
-#'   unchanged (without requiring `reason`).
+#'   should be included (for the current exclusion test).  If `reason` is also
+#'   given when `FUN` returns a character vector, `reason` is still validated,
+#'   the reasons returned by `FUN` are recorded, and a
+#'   `pknca_warning_exclude_reason_unused` warning is signaled.  When the
+#'   object's data have zero rows, `FUN` is not called and the object is
+#'   returned unchanged (without requiring `reason`).
 #'
 #'   On a `PKNCAresults` object, exclusions on a reference interval's parameter
 #'   propagate to any secondary parameters (such as bioavailability, renal
@@ -60,9 +63,14 @@ exclude <- function(object, reason, mask, FUN)
 #' @export
 exclude.default <- function(object, reason, mask, FUN) {
   dataname <- getDataName(object)
+  n_rows <- nrow(object[[dataname]])
   # Check inputs
   group_rows <- NULL
+  reason_given <- !missing(reason)
   if (missing(mask) && !missing(FUN)) {
+    if (reason_given) {
+      assert_exclude_reason(reason, n_rows)
+    }
     # operate on one group at a time
     groupnames <- exclude_group_cols(object)
     group_rows <- dplyr::group_rows(
@@ -75,19 +83,27 @@ exclude.default <- function(object, reason, mask, FUN) {
       group_rows = group_rows
     )
     if (is.character(mask)) {
+      if (reason_given) {
+        rlang::warn(
+          paste0(
+            "`reason` is not used when `FUN` returns character ",
+            "exclusion reasons."
+          ),
+          class = "pknca_warning_exclude_reason_unused"
+        )
+      }
       reason <- mask
       mask <- !is.na(reason)
-    } else if (missing(reason) && length(mask) == 0L) {
+    } else if (!reason_given && length(mask) == 0L) {
       reason <- character(0)
     }
   } else if (!xor(missing(mask), missing(FUN))) {
-    rlang::abort("Either mask or FUN must be given (but not both).", class = "pknca_error_mask_or_fun")
+    rlang::abort(
+      "Either mask or FUN must be given (but not both).",
+      class = "pknca_error_mask_or_fun"
+    )
   }
-  if (!(length(reason) %in% c(1, nrow(object[[dataname]])))) {
-    rlang::abort("reason must be a scalar or have the same length as the data.", class = "pknca_error_reason_length")
-  } else if (!is.character(reason)) {
-    rlang::abort("reason must be a character vector.", class = "pknca_error_reason_type")
-  }
+  assert_exclude_reason(reason, n_rows)
 
   if (!("exclude" %in% names(object$columns))) {
     rlang::abort("object must have an exclude column specified.", class = "pknca_error_no_exclude_col")
@@ -134,6 +150,24 @@ exclude.default <- function(object, reason, mask, FUN) {
     }
   }
   ret_object
+}
+
+# Validate `reason` for exclude.default(): character scalar or one per row.
+assert_exclude_reason <- function(reason, n_rows, call = rlang::caller_env()) {
+  if (!(length(reason) %in% c(1L, n_rows))) {
+    rlang::abort(
+      "reason must be a scalar or have the same length as the data.",
+      class = "pknca_error_reason_length",
+      call = call
+    )
+  } else if (!is.character(reason)) {
+    rlang::abort(
+      "reason must be a character vector.",
+      class = "pknca_error_reason_type",
+      call = call
+    )
+  }
+  invisible(reason)
 }
 
 # The columns that exclude() with `FUN` calls the rule once for each

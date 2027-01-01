@@ -885,17 +885,26 @@ add.interval.col(
 #'   measured concentration at the dose time is C0 when it is above the next
 #'   concentration and is at or below C0 otherwise, so `auciv < auc` occurs
 #'   only in direct calls or if a custom imputation alters a measured
-#'   concentration at the dose time to lie above C0.
+#'   concentration at the dose time to lie above C0.  Only `conc.blq` and
+#'   `conc.na` are accepted in `...` (as in [pk.calc.auciv()]); any other
+#'   argument signals `pknca_error_unknown_argument`.
 #' @param auc The AUC calculated without C0 back-extrapolation 
 #' @param auciv The AUC calculated using `c0`
 #' @returns `pk.calc.auciv_pbext`: The AUC percent back-extrapolated
 #' @export
 pk.calc.auciv_pbext <- function(conc, time, auc, auciv, ..., options = list(), check = TRUE) {
+  dots <- assert_unknown_dots(
+    "pk.calc.auciv_pbext",
+    ...,
+    allowed = c("conc.blq", "conc.na")
+  )
   if (check) {
     assert_conc_time(conc = conc, time = time)
     data <-
       clean.conc.blq(
         conc, time,
+        conc.blq = dots[["conc.blq"]],
+        conc.na = dots[["conc.na"]],
         options = options,
         check = FALSE
       )

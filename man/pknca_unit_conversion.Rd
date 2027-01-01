@@ -23,7 +23,9 @@ pknca_unit_conversion(object, ...)
 \code{PPTESTCD} and \code{PPORRES} columns (and the grouping columns of the units
 table, if it has any)}
 
-\item{...}{Passed to the methods}
+\item{...}{Passed to the methods.  Must be empty for the \code{PKNCAresults} and
+\code{data.frame} methods; unknown arguments signal
+\code{pknca_error_unknown_argument}.}
 
 \item{units}{The units table, as made by \code{\link[=pknca_units_table]{pknca_units_table()}}.  For a
 \code{PKNCAresults} object, the default is the units table of the \code{PKNCAdata}

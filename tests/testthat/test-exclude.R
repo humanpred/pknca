@@ -1533,3 +1533,63 @@ test_that("exclude() returns zero-row objects unchanged and preserves input chec
     regexp = 'argument "reason" is missing'
   )
 })
+
+exclude_test_fun_char <- function(x, ...) {
+  ifelse(x$time == 0, "from FUN", NA_character_)
+}
+
+exclude_test_fun_char_none <- function(x, ...) {
+  rep(NA_character_, nrow(x))
+}
+
+exclude_test_fun_lgl <- function(x, ...) {
+  x$time == 0
+}
+
+test_that("exclude() warns when reason is given with character-returning FUN and validates reason", {
+  d_conc <- data.frame(
+    subject = c(1, 1, 2, 2),
+    time = c(0, 1, 0, 1),
+    conc = c(0, 10, 0, 8)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+
+  # When FUN returns character reasons and reason is given: one warning, FUN wins
+  w <- expect_warning(
+    res <- exclude(o_conc, reason = "my custom reason", FUN = exclude_test_fun_char),
+    class = "pknca_warning_exclude_reason_unused"
+  )
+  expect_identical(res$data$exclude, c("from FUN", NA_character_, "from FUN", NA_character_))
+
+  # Also warns even when FUN returns all NA_character_
+  expect_warning(
+    res_none <- exclude(o_conc, reason = "unused", FUN = exclude_test_fun_char_none),
+    class = "pknca_warning_exclude_reason_unused"
+  )
+  expect_identical(res_none$data$exclude, rep(NA_character_, 4L))
+
+  # No warning when reason is omitted
+  expect_no_warning(
+    res_no_reason <- exclude(o_conc, FUN = exclude_test_fun_char)
+  )
+  expect_identical(res_no_reason$data$exclude, c("from FUN", NA_character_, "from FUN", NA_character_))
+
+  # Invalid reason still errors (without warning) even when FUN returns character
+  expect_error(
+    exclude(o_conc, reason = 12345, FUN = exclude_test_fun_char),
+    class = "pknca_error_reason_type"
+  )
+  expect_error(
+    exclude(o_conc, reason = c("a", "b"), FUN = exclude_test_fun_char),
+    class = "pknca_error_reason_length"
+  )
+
+  # Logical-returning FUN uses reason with no warning
+  expect_no_warning(
+    res_lgl <- exclude(o_conc, reason = "my custom reason", FUN = exclude_test_fun_lgl)
+  )
+  expect_identical(
+    res_lgl$data$exclude,
+    c("my custom reason", NA_character_, "my custom reason", NA_character_)
+  )
+})

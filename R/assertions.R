@@ -741,28 +741,21 @@ format_unknown_arg <- function(name, choices, label = name, quote = "`") {
   sprintf("%s (did you mean %s?)", base, opts)
 }
 
-# Validate `...` against `allowed` and return the matched arguments invisibly.
-# Unnamed, unknown, or duplicate arguments abort with
+# Validate a character vector of argument names (empty string for unnamed)
+# against `allowed`.  Unnamed, unknown, or duplicate names abort with
 # `pknca_error_unknown_argument`, suggesting close matches from `valid_args`.
-assert_unknown_dots <- function(fun = NULL, ..., allowed = character(),
-                                valid_args = NULL, hint = "",
-                                unnamed_hint = "",
-                                call = rlang::caller_env()) {
-  if (...length() == 0L) return(invisible(list()))
-  dot_names <- ...names()
-  if (is.null(dot_names)) dot_names <- rep("", ...length())
+assert_unknown_dot_names <- function(dot_names, fun = NULL,
+                                     allowed = character(),
+                                     valid_args = character(), hint = "",
+                                     unnamed_hint = "",
+                                     call = rlang::caller_env()) {
+  if (length(dot_names) == 0L) return(invisible(NULL))
   is_unnamed <- is.na(dot_names) | !nzchar(dot_names)
   dot_names[is_unnamed] <- ""
   where <- if (is.null(fun)) "" else sprintf(" to %s()", fun)
   quote <- if (is.null(fun)) "" else "`"
   is_bad <- is_unnamed | !(dot_names %in% allowed)
   if (any(is_bad)) {
-    if (is.null(valid_args)) {
-      caller_fn <- sys.function(sys.parent())
-      if (is.function(caller_fn)) valid_args <- names(formals(caller_fn))
-      valid_args <- union(valid_args, allowed)
-      valid_args <- valid_args[!startsWith(valid_args, ".")]
-    }
     formatted <- vapply(
       unique(dot_names[is_bad]), format_unknown_arg, character(1L),
       choices = valid_args, quote = quote
@@ -782,5 +775,33 @@ assert_unknown_dots <- function(fun = NULL, ..., allowed = character(),
     )
     rlang::abort(msg, class = "pknca_error_unknown_argument", call = call)
   }
+  invisible(NULL)
+}
+
+# Validate `...` against `allowed` and return the matched arguments invisibly.
+# Unnamed, unknown, or duplicate arguments abort with
+# `pknca_error_unknown_argument`, suggesting close matches from `valid_args`.
+assert_unknown_dots <- function(fun = NULL, ..., allowed = character(),
+                                valid_args = NULL, hint = "",
+                                unnamed_hint = "",
+                                call = rlang::caller_env()) {
+  if (...length() == 0L) return(invisible(list()))
+  dot_names <- ...names()
+  if (is.null(dot_names)) dot_names <- rep("", ...length())
+  if (is.null(valid_args)) {
+    caller_fn <- sys.function(sys.parent())
+    if (is.function(caller_fn)) valid_args <- names(formals(caller_fn))
+    valid_args <- union(valid_args, allowed)
+    valid_args <- valid_args[!startsWith(valid_args, ".")]
+  }
+  assert_unknown_dot_names(
+    dot_names = dot_names,
+    fun = fun,
+    allowed = allowed,
+    valid_args = valid_args,
+    hint = hint,
+    unnamed_hint = unnamed_hint,
+    call = call
+  )
   invisible(list(...))
 }

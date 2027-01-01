@@ -36,7 +36,9 @@ pk.calc.half.life(
 \item{time}{Time of the measurement of the concentrations}
 
 \item{tmax}{Time of maximum concentration (will be calculated and
-included in the return data frame if not given)}
+included in the return data frame if not given; not used when
+\code{manually.selected.points} is \code{TRUE}, though still omitted from the
+return value when given)}
 
 \item{tlast}{Time of last concentration above the limit of
 quantification (will be calculated and included in the return data
@@ -67,7 +69,7 @@ entry in \code{options} or \code{\link[=PKNCA.options]{PKNCA.options()}} (whose 
 \item{manually.selected.points}{Have the input points (\code{conc} and
 \code{time}) been manually selected?  The impact of setting this to
 \code{TRUE} is that no selection for the best points will be done.  When
-\code{TRUE}, this option causes the options of \code{adj.r.squared.factor},
+\code{TRUE}, this option causes \code{tmax}, \code{adj.r.squared.factor},
 \code{r.squared.factor}, \code{adj.tobit.residual.factor},
 \code{tobit_n_points_penalty}, \code{min.hl.points}, \code{max.hl.points},
 \code{min.hl.start.time}, and \code{allow.tmax.in.half.life} to be ignored.}
@@ -142,7 +144,10 @@ last is considered Tmax/ERTmax.}
 \item{allow.tmax.in.half.life}{Allow the concentration point for tmax
 to be included in the half-life slope calculation.}
 
-\item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?}
+\item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}} and clean concentrations with
+\code{\link[=clean.conc.blq]{clean.conc.blq()}}?  When \code{FALSE}, input checking and BLQ and
+missing-value handling are skipped: the data must already be clean, and
+\code{conc.blq} and \code{conc.na} (as arguments or in \code{options}) have no effect.}
 }
 \value{
 A data frame with one row.  Columns depend on \code{hl_method}:
@@ -235,7 +240,7 @@ retained, then \code{lambda.z > 0} is required, and the largest surviving window
 
 If \code{manually.selected.points} is \code{TRUE}, the \code{conc} and \code{time} data are
 used as-is without any form of point selection.  When
-\code{TRUE}, \code{adj.r.squared.factor}, \code{r.squared.factor},
+\code{TRUE}, \code{tmax}, \code{adj.r.squared.factor}, \code{r.squared.factor},
 \code{adj.tobit.residual.factor}, \code{tobit_n_points_penalty}, \code{min.hl.points},
 \code{max.hl.points}, \code{min.hl.start.time}, and \code{allow.tmax.in.half.life} are
 ignored.  If the selected points give a half-life that is not positive,

@@ -14,12 +14,16 @@ pk.calc.time_above(conc, time, conc_above, ..., options = list(), check = TRUE)
 \item{conc_above}{The concentration to be above}
 
 \item{...}{Extra arguments.  Currently used extra arguments are \code{method},
-\code{conc.blq}, and \code{conc.na}.}
+\code{conc.blq}, and \code{conc.na}; any other argument signals
+\code{pknca_error_unknown_argument}.}
 
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}
 
-\item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?}
+\item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}} and clean concentrations with
+\code{\link[=clean.conc.blq]{clean.conc.blq()}}?  When \code{FALSE}, input checking and BLQ and
+missing-value handling are skipped: the data must already be clean, and
+\code{conc.blq} and \code{conc.na} (as arguments or in \code{options}) have no effect.}
 }
 \value{
 the time above the given concentration

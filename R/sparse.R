@@ -380,7 +380,15 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
     df = NA_real_,
     c0_method = NA_character_
   )
+  conc.na <- PKNCA.choose.option(name = "conc.na", options = options)
   sparse_pk <- as_sparse_pk(conc = conc, time = time, subject = subject)
+  assert_conc_na_drop(
+    conc = conc,
+    conc.na = conc.na,
+    context = "Sparse AUC and AUMC calculation",
+    class = "pknca_error_sparse_conc_na_numeric",
+    call = .call
+  )
   # Drop predose (negative) times so the estimate and its standard error cover
   # [0, Inf), matching pk.calc.auxc()'s default interval.
   if (length(sparse_pk) > 0L) {

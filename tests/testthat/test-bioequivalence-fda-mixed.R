@@ -635,21 +635,21 @@ test_that("the FDA deciders apply the unscaled criterion to the unscaled estimat
   fda <- be_regulator("FDA")
   low <- list(swR = 0.2, s2wR = 0.04, df_wR = 22)
   # RSABE below the switch: the unscaled estimate decides and is reported.
-  expect_false(.be_rsabe(inside, low, fda, 0.1, unscaled = outside)$pass)
-  expect_true(.be_rsabe(outside, low, fda, 0.1, unscaled = inside)$pass)
-  expect_identical(.be_rsabe(inside, low, fda, 0.1, unscaled = outside)$report, outside)
+  expect_false(.be_rsabe(inside, low, fda, unscaled = outside)$pass)
+  expect_true(.be_rsabe(outside, low, fda, unscaled = inside)$pass)
+  expect_identical(.be_rsabe(inside, low, fda, unscaled = outside)$report, outside)
   # Above the switch the intra-subject contrasts decide and are reported.
   high <- list(swR = 0.4, s2wR = 0.16, df_wR = 22)
-  scaled <- .be_rsabe(inside, high, fda, 0.1, unscaled = outside)
+  scaled <- .be_rsabe(inside, high, fda, unscaled = outside)
   expect_true(scaled$pass)
   expect_identical(scaled$report, inside)
   # NTID and HVNTID: the conventional interval is the unscaled one.
   ntid_wv <- list(swR = 0.2, s2wR = 0.04, df_wR = 22, swT = 0.2, sw_ratio_ci_upper = 1.5)
-  expect_true(.be_ntid(fda_est(100, 70, 140), ntid_wv, be_regulator("NTID"), 0.1, unscaled = inside)$pass)
-  expect_false(.be_ntid(inside, ntid_wv, be_regulator("NTID"), 0.1, unscaled = outside)$pass)
-  expect_identical(.be_ntid(inside, ntid_wv, be_regulator("NTID"), 0.1, unscaled = outside)$report, outside)
-  expect_true(.be_hvntid(outside, ntid_wv, be_regulator("HVNTID"), 0.1, unscaled = inside)$pass)
-  expect_false(.be_hvntid(inside, ntid_wv, be_regulator("HVNTID"), 0.1, unscaled = outside)$pass)
+  expect_true(.be_ntid(fda_est(100, 70, 140), ntid_wv, be_regulator("NTID"), unscaled = inside)$pass)
+  expect_false(.be_ntid(inside, ntid_wv, be_regulator("NTID"), unscaled = outside)$pass)
+  expect_identical(.be_ntid(inside, ntid_wv, be_regulator("NTID"), unscaled = outside)$report, outside)
+  expect_true(.be_hvntid(outside, ntid_wv, be_regulator("HVNTID"), unscaled = inside)$pass)
+  expect_false(.be_hvntid(inside, ntid_wv, be_regulator("HVNTID"), unscaled = outside)$pass)
 })
 
 test_that("the FDA unscaled criteria use the FDA mixed model and report its interval", {

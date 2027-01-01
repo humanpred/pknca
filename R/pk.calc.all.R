@@ -2294,8 +2294,9 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
         # A start method in the chain dropped the missing samples at the start
         # time (impute_conc_time()), so the imputed samples are compared
         # (sparse_impute_samples()) with the samples without them.  The sparse
-        # estimators skip missing samples (as_sparse_pk(), whatever conc.na
-        # is), so this changes no result that does not impute at the start.
+        # estimators skip missing samples with `conc.na = "drop"` (a numeric
+        # `conc.na` is an error), so this changes no result that does not
+        # impute at the start.
         sparse_data <-
           impute_drop_missing_start(
             data.frame(conc = conc.sparse, time = time.sparse, subject = subject),
