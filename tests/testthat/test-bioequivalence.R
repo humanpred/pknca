@@ -5855,19 +5855,43 @@ test_that(".be_period_factor keeps value order across types and degenerate input
   expect_identical(levels(f_date), c("2024-12-31", "2025-01-02", "2025-01-10"))
 
   ct <- as.POSIXct(
-    c("2025-01-10 08:00:00", "2025-01-02 00:00:00"),
+    c(
+      "2025-01-10 08:00:00",
+      "2025-01-02 00:00:00",
+      "2025-01-02 12:30:00",
+      "2025-01-02 00:00:00"
+    ),
     tz = "UTC"
   )
+  # as.character() on POSIXt omits "00:00:00" on R >= 4.3 and keeps it
+  # alongside non-midnight times on R < 4.3; check level count, time order,
+  # and row-to-level mapping independently of that label convention.
   f_ct <- PKNCA:::.be_period_factor(ct)
-  expect_identical(levels(f_ct), c("2025-01-02", "2025-01-10 08:00:00"))
-  f_lt <- PKNCA:::.be_period_factor(as.POSIXlt(ct))
-  expect_identical(levels(f_lt), c("2025-01-02", "2025-01-10 08:00:00"))
+  expect_identical(nlevels(f_ct), 3L)
+  expect_identical(levels(f_ct), as.character(ct)[c(2L, 3L, 1L)])
+  expect_identical(as.integer(f_ct), c(3L, 1L, 2L, 1L))
+  expect_false(is.ordered(f_ct))
+
+  lt <- as.POSIXlt(ct)
+  f_lt <- PKNCA:::.be_period_factor(lt)
+  expect_identical(nlevels(f_lt), 3L)
+  expect_identical(levels(f_lt), as.character(lt)[c(2L, 3L, 1L)])
+  expect_identical(as.integer(f_lt), c(3L, 1L, 2L, 1L))
+  expect_false(is.ordered(f_lt))
+  expect_identical(f_lt, f_ct)
 
   f_dt <- PKNCA:::.be_period_factor(as.difftime(c(10, 2, 1), units = "days"))
   expect_identical(levels(f_dt), c("1", "2", "10"))
 
   # Degenerate inputs: empty, all-NA, mixed NA/NaN, and single point.
-  for (empty_x in list(numeric(0), character(0), factor(), as.Date(character(0)))) {
+  for (empty_x in list(
+    numeric(0),
+    character(0),
+    factor(),
+    as.Date(character(0)),
+    as.POSIXct(character(0), tz = "UTC"),
+    as.POSIXlt(character(0), tz = "UTC")
+  )) {
     f_empty <- PKNCA:::.be_period_factor(empty_x)
     expect_identical(length(f_empty), 0L)
     expect_identical(levels(f_empty), character(0))
@@ -5876,7 +5900,9 @@ test_that(".be_period_factor keeps value order across types and degenerate input
     c(NA_real_, NA_real_),
     c(NA_character_, NA_character_),
     factor(c(NA, NA), levels = c("B", "A")),
-    as.Date(c(NA, NA))
+    as.Date(c(NA, NA)),
+    as.POSIXct(c(NA_real_, NA_real_), origin = "1970-01-01", tz = "UTC"),
+    as.POSIXlt(c(NA_real_, NA_real_), origin = "1970-01-01", tz = "UTC")
   )) {
     f_na <- PKNCA:::.be_period_factor(na_x)
     expect_identical(length(f_na), 2L)
