@@ -442,7 +442,7 @@ assert_unit <- function(unit, data) {
 #' @keywords Internal
 #' @noRd
 assert_time_calc_units <- function(units, allow_null = TRUE) {
-  valid_units <- c("secs", "mins", "hours", "days", "weeks")
+  valid_units <- names(time_calc_unit_map)
   if (allow_null && is.null(units)) {
     return(invisible(units))
   }

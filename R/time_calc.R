@@ -3,8 +3,9 @@
 #' @param time_event A vector of times for events
 #' @param time_obs A vector of times for observations
 #' @param units Time unit for `POSIXt` and `difftime` inputs: one of `"secs"`,
-#'   `"mins"`, `"hours"`, `"days"`, or `"weeks"` (`"auto"` is not allowed).
-#'   Defaults to `NULL` (for numeric inputs).
+#'   `"mins"`, `"hours"`, `"days"`, `"weeks"`, or their abbreviations `"sec"`,
+#'   `"min"`, `"hr"`, `"day"`, `"week"` (`"auto"` is not allowed). Defaults to
+#'   `NULL` (for numeric inputs).
 #' @returns A data.frame with columns for:
 #' \describe{
 #'   \item{event_number_before}{The index of `time_event` that is the last one
@@ -88,13 +89,53 @@ time_calc.numeric <- function(time_event, time_obs, units=NULL) {
   ret
 }
 
+# Map accepted time_calc() unit strings (base R difftime names and datetime.R
+# abbreviations) to the canonical datetime.R time unit names.
+time_calc_unit_map <- c(
+  secs = "sec",
+  mins = "min",
+  hours = "hr",
+  days = "day",
+  weeks = "week",
+  sec = "sec",
+  min = "min",
+  hr = "hr",
+  day = "day",
+  week = "week"
+)
+
+# Exact seconds per canonical time_calc() unit, used when the Suggested units
+# package is not installed.
+time_calc_unit_seconds <- c(
+  sec = 1,
+  min = 60,
+  hr = 3600,
+  day = 86400,
+  week = 604800
+)
+
+# Convert a difftime vector to numeric in a validated time_calc() unit via
+# pknca_difftime_to_unit(), falling back to exact base-R division when the
+# Suggested units package is not installed.
+time_calc_difftime_to_numeric <- function(x, units) {
+  unit_dt <- unname(time_calc_unit_map[units])
+  if (identical(unit_dt, "hr") || rlang::is_installed("units")) {
+    pknca_difftime_to_unit(x, unit = unit_dt)
+  } else {
+    as.numeric(x, units = "secs") / unname(time_calc_unit_seconds[unit_dt])
+  }
+}
+
 #' @export
-time_calc.POSIXt <- function(time_event, time_obs, units=NULL) {
+time_calc.POSIXt <- function(time_event, time_obs, units = NULL) {
   if (is.null(units)) {
-    rlang::abort("`units` must be provided.", class = "pknca_error_time_calc_posixt_missing_units")
+    rlang::abort(
+      "`units` must be provided.",
+      class = "pknca_error_time_calc_posixt_missing_units"
+    )
   }
   assert_time_calc_units(units, allow_null = FALSE)
-  if (!("POSIXt" %in% class(time_obs))) {
+  if (!inherits(time_obs, "POSIXt")) {
     rlang::abort(
       "Both `time_event` and `time_obs` must be the same class (POSIXt).",
       class = "pknca_error_time_calc_class_mismatch_posix"
@@ -107,26 +148,29 @@ time_calc.POSIXt <- function(time_event, time_obs, units=NULL) {
       min(time_event, na.rm = TRUE)
     }
   time_calc(
-    time_event=difftime(time_event, first_event, units=units),
-    time_obs=difftime(time_obs, first_event, units=units),
-    units=units
+    time_event = difftime(time_event, first_event, units = "secs"),
+    time_obs = difftime(time_obs, first_event, units = "secs"),
+    units = units
   )
 }
 
 #' @export
-time_calc.difftime <- function(time_event, time_obs, units=NULL) {
+time_calc.difftime <- function(time_event, time_obs, units = NULL) {
   if (is.null(units)) {
-    rlang::abort("`units` must be provided.", class = "pknca_error_time_calc_difftime_missing_units")
+    rlang::abort(
+      "`units` must be provided.",
+      class = "pknca_error_time_calc_difftime_missing_units"
+    )
   }
   assert_time_calc_units(units, allow_null = FALSE)
-  if (!("difftime" %in% class(time_obs))) {
+  if (!inherits(time_obs, "difftime")) {
     rlang::abort(
       "Both `time_event` and `time_obs` must be the same class (difftime).",
       class = "pknca_error_time_calc_class_mismatch_difftime"
     )
   }
   time_calc(
-    time_event=as.numeric(time_event, units=units),
-    time_obs=as.numeric(time_obs, units=units)
+    time_event = time_calc_difftime_to_numeric(time_event, units = units),
+    time_obs = time_calc_difftime_to_numeric(time_obs, units = units)
   )
 }

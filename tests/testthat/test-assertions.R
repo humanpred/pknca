@@ -477,7 +477,11 @@ test_that("assert_time_calc_units() validates units and allow_null", {
     class = "pknca_error_time_calc_units"
   )
 
-  for (u in c("secs", "mins", "hours", "days", "weeks")) {
+  valid_units <- c(
+    "secs", "mins", "hours", "days", "weeks",
+    "sec", "min", "hr", "day", "week"
+  )
+  for (u in valid_units) {
     expect_identical(
       expect_invisible(assert_time_calc_units(u, allow_null = TRUE)),
       u
@@ -490,7 +494,7 @@ test_that("assert_time_calc_units() validates units and allow_null", {
 
   bad_units <- list(
     "auto",
-    "hr",
+    "bogus",
     "",
     NA_character_,
     character(0),
