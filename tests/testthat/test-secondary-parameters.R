@@ -4471,6 +4471,552 @@ test_that("assert_group_cols_not_ref() and secondary_ref_group_col_names() handl
   )
 })
 
+# Impute-split and keep_interval_cols-split intervals -------------------------
+
+# Two-interval IV bolus fixture with hand-computable Cmax and C0:
+#   0-24:  trough 2 at t=0, post-dose (1, 100), (2, 50), (4, 25), (24, 5)
+#          -> cmax = 100, c0 = 100 * (100/50)^1 = 200
+#   24-48: trough 5 at t=24, post-dose (25, 300), (26, 100), (28, 50), (48, 10)
+#          -> cmax = 300, c0 = 300 * (300/100)^1 = 900
+#   Exact ratios: ratio.cmax = 300/100 = 3, ratio.c0 = 900/200 = 4.5
+make_iv_bolus_split_fixture <- function() {
+  d_conc <- data.frame(
+    subject = 1,
+    time = c(0, 1, 2, 4, 24, 25, 26, 28, 48),
+    conc = c(2, 100, 50, 25, 5, 300, 100, 50, 10)
+  )
+  d_dose <- data.frame(
+    subject = 1,
+    time = c(0, 24),
+    dose = c(100, 100),
+    route = "intravascular"
+  )
+  list(
+    conc = PKNCAconc(d_conc, conc ~ time | subject),
+    dose = PKNCAdose(d_dose, dose ~ time | subject, route = "route")
+  )
+}
+
+test_that("steady-state IV bolus split intervals compute ratio.cmax and ratio.c0", {
+  fix <- make_iv_bolus_split_fixture()
+  iv <- pknca_interval_table(
+    c(0, 24), c(24, 48),
+    dosing = "steady_state",
+    route = "iv_bolus"
+  )
+  expect_equal(nrow(iv), 4L)
+  expect_identical(
+    iv$impute,
+    c(NA_character_, "start_predose", NA_character_, "start_predose")
+  )
+
+  # interval_add_secondary() puts ratio.cmax on the start_predose row only
+  iv_cmax <- interval_add_secondary(
+    iv,
+    param = "ratio.cmax",
+    reference = data.frame(start = 0, end = 24)
+  )
+  expect_identical(iv_cmax$interval_id, c("ref1", "ref1", NA, NA))
+  expect_identical(iv_cmax$ratio.cmax, c(FALSE, FALSE, FALSE, TRUE))
+  expect_identical(iv_cmax$ratio.cmax_ref, c(NA, NA, NA, "ref1"))
+
+  # Adding ratio.c0 puts it on the unimputed c0 row only
+  iv_both <- interval_add_secondary(
+    iv_cmax,
+    param = "ratio.c0",
+    reference = data.frame(start = 0, end = 24)
+  )
+  expect_identical(iv_both$interval_id, c("ref1", "ref1", NA, NA))
+  expect_identical(iv_both$ratio.c0, c(FALSE, FALSE, TRUE, FALSE))
+  expect_identical(iv_both$ratio.c0_ref, c(NA, NA, "ref1", NA))
+
+  res <- pk.nca(PKNCAdata(fix$conc, fix$dose, intervals = iv_both))
+  df_all <- as.data.frame(res)
+  r_cmax <- df_all[df_all$PPTESTCD %in% "ratio.cmax", ]
+  r_c0 <- df_all[df_all$PPTESTCD %in% "ratio.c0", ]
+  expect_equal(nrow(r_cmax), 1L)
+  expect_equal(r_cmax$PPORRES, 3, tolerance = 1e-12)
+  expect_identical(r_cmax$impute, "start_predose")
+  expect_equal(r_cmax$start, 24)
+  expect_equal(r_cmax$end, 48)
+  expect_identical(r_cmax$PPANMETH, "Reference interval: 0-24")
+
+  expect_equal(nrow(r_c0), 1L)
+  expect_equal(r_c0$PPORRES, 4.5, tolerance = 1e-12)
+  expect_identical(r_c0$impute, NA_character_)
+  expect_equal(r_c0$start, 24)
+  expect_equal(r_c0$end, 48)
+  expect_identical(r_c0$PPANMETH, "Reference interval: 0-24")
+
+  # Both ratios survive filter_requested = TRUE on their own impute rows
+  df_req <- as.data.frame(res, filter_requested = TRUE)
+  req_cmax <- df_req[df_req$PPTESTCD %in% "ratio.cmax", ]
+  req_c0 <- df_req[df_req$PPTESTCD %in% "ratio.c0", ]
+  expect_equal(nrow(req_cmax), 1L)
+  expect_equal(req_cmax$PPORRES, 3, tolerance = 1e-12)
+  expect_identical(req_cmax$impute, "start_predose")
+  expect_equal(nrow(req_c0), 1L)
+  expect_equal(req_c0$PPORRES, 4.5, tolerance = 1e-12)
+  expect_identical(req_c0$impute, NA_character_)
+
+  # summary() reports each ratio on the row that requested it
+  df_sum <- as.data.frame(summary(res))
+  expect_identical(df_sum$ratio.cmax, c(".", ".", ".", "3.00"))
+  expect_identical(df_sum$ratio.c0, c(".", ".", "4.50", "."))
+
+  # Post-hoc exclusion propagates selectively to the matching split row
+  res_ex <- exclude(
+    res,
+    reason = "Bad reference Cmax",
+    mask = df_all$PPTESTCD %in% "cmax" & df_all$start == 0
+  )
+  df_ex <- as.data.frame(res_ex)
+  expect_identical(
+    df_ex$exclude[df_ex$PPTESTCD %in% "ratio.cmax"],
+    "Reference cmax (0-24): Bad reference Cmax"
+  )
+  expect_identical(
+    df_ex$exclude[df_ex$PPTESTCD %in% "ratio.c0"],
+    NA_character_
+  )
+})
+
+test_that("single-dose IV bolus resolves c0 and dependency auclast on split intervals", {
+  fix <- make_iv_bolus_split_fixture()
+  iv_sd <- pknca_interval_table(
+    c(0, 24), c(24, 48),
+    dosing = "single",
+    route = "iv_bolus"
+  )
+
+  # On single-dose IV bolus, row 2 calculates c0 and auclast as dependencies of
+  # aucivlast while row 1 explicitly requests c0.
+  iv_c0 <- interval_add_secondary(
+    iv_sd,
+    param = "ratio.c0",
+    reference = data.frame(start = 0, end = 24)
+  )
+  expect_identical(iv_c0$ratio.c0, c(FALSE, FALSE, TRUE, FALSE))
+  res_c0 <- pk.nca(
+    PKNCAdata(
+      fix$conc, fix$dose, intervals = iv_c0,
+      options = list(auc.method = "linear")
+    )
+  )
+  df_c0 <- as.data.frame(res_c0, filter_requested = TRUE)
+  expect_equal(
+    df_c0$PPORRES[df_c0$PPTESTCD %in% "ratio.c0"],
+    4.5,
+    tolerance = 1e-12
+  )
+  expect_identical(
+    df_c0$impute[df_c0$PPTESTCD %in% "ratio.c0"],
+    NA_character_
+  )
+
+  # Excluding the requested c0 row propagates even though row 2 also holds c0
+  df_c0_full <- as.data.frame(res_c0)
+  res_c0_ex <- exclude(
+    res_c0,
+    reason = "Bad reference C0",
+    mask = df_c0_full$PPTESTCD %in% "c0" &
+      df_c0_full$start == 0 &
+      is.na(df_c0_full$impute)
+  )
+  df_c0_ex <- as.data.frame(res_c0_ex)
+  expect_identical(
+    df_c0_ex$exclude[df_c0_ex$PPTESTCD %in% "ratio.c0"],
+    "Reference c0 (0-24): Bad reference C0"
+  )
+
+  # ratio.auclast resolves auclast to the imputed row (already a dependency of
+  # aucivlast) both via interval_add_secondary() and expand_secondary_intervals()
+  iv_auc <- interval_add_secondary(
+    iv_sd,
+    param = "ratio.auclast",
+    reference = data.frame(start = 0, end = 24)
+  )
+  expect_identical(iv_auc$auclast, c(FALSE, TRUE, FALSE, FALSE))
+  expect_identical(iv_auc$ratio.auclast, c(FALSE, FALSE, FALSE, TRUE))
+  res_auc <- pk.nca(
+    PKNCAdata(
+      fix$conc, fix$dose, intervals = iv_auc,
+      options = list(auc.method = "linear")
+    )
+  )
+  df_auc <- as.data.frame(res_auc)
+  # Linear trapezoids:
+  #   0-24:  (2+100)/2*1 + (100+50)/2*1 + (50+25)/2*2 + (25+5)/2*20 = 501
+  #   24-48: (5+300)/2*1 + (300+100)/2*1 + (100+50)/2*2 + (50+10)/2*20 = 1102.5
+  expect_equal(
+    df_auc$PPORRES[df_auc$PPTESTCD %in% "ratio.auclast"],
+    1102.5 / 501,
+    tolerance = 1e-12
+  )
+  expect_identical(
+    df_auc$impute[df_auc$PPTESTCD %in% "ratio.auclast"],
+    "start_predose_conc0"
+  )
+
+  # Same via hand-written link where expand_secondary_intervals() adds auclast
+  iv_auc_manual <- iv_sd
+  iv_auc_manual$interval_id <- c("ref1", "ref1", NA, NA)
+  iv_auc_manual$ratio.auclast <- c(FALSE, FALSE, FALSE, TRUE)
+  iv_auc_manual$ratio.auclast_ref <- c(NA, NA, NA, "ref1")
+  res_auc_m <- pk.nca(
+    PKNCAdata(
+      fix$conc, fix$dose, intervals = iv_auc_manual,
+      options = list(auc.method = "linear")
+    )
+  )
+  df_auc_m <- as.data.frame(res_auc_m, filter_requested = TRUE)
+  expect_equal(
+    df_auc_m$PPORRES[df_auc_m$PPTESTCD %in% "ratio.auclast"],
+    1102.5 / 501,
+    tolerance = 1e-12
+  )
+})
+
+test_that("interval_add_secondary() respects impute exclusions when inputs are not yet requested", {
+  # On steady-state IV bolus, neither row requests aucivlast -> pick imputed row
+  iv_ss <- pknca_interval_table(
+    c(0, 24), c(24, 48),
+    dosing = "steady_state",
+    route = "iv_bolus"
+  )
+  iv_auciv <- interval_add_secondary(
+    iv_ss,
+    param = "ratio.aucivlast",
+    reference = data.frame(start = 0, end = 24)
+  )
+  expect_identical(iv_auciv$aucivlast, c(FALSE, TRUE, FALSE, FALSE))
+  expect_identical(iv_auciv$ratio.aucivlast, c(FALSE, FALSE, FALSE, TRUE))
+
+  # When start_cmin excludes cmin, ratio.cmin and cmin go on the unimputed row
+  iv_md <- data.frame(
+    start = c(0, 0, 24, 24),
+    end = c(24, 24, 48, 48),
+    impute = c(NA_character_, "start_cmin", NA_character_, "start_cmin"),
+    count.conc.measured = c(TRUE, FALSE, TRUE, FALSE),
+    cmax = c(FALSE, TRUE, FALSE, TRUE)
+  )
+  iv_cmin <- interval_add_secondary(
+    iv_md,
+    param = "ratio.cmin",
+    reference = data.frame(start = 0, end = 24)
+  )
+  expect_identical(iv_cmin$cmin, c(TRUE, FALSE, FALSE, FALSE))
+  expect_identical(iv_cmin$ratio.cmin, c(FALSE, FALSE, TRUE, FALSE))
+})
+
+test_that("genuinely ambiguous links on split intervals still abort", {
+  fix <- make_iv_bolus_split_fixture()
+  iv <- pknca_interval_table(
+    c(0, 24), c(24, 48),
+    dosing = "steady_state",
+    route = "iv_bolus"
+  )
+
+  # Both split rows of the reference interval explicitly request cmax
+  iv_ambig_ref <- iv
+  iv_ambig_ref$interval_id <- c("ref1", "ref1", NA, NA)
+  iv_ambig_ref$cmax <- c(TRUE, TRUE, FALSE, TRUE)
+  iv_ambig_ref$ratio.cmax <- c(FALSE, FALSE, FALSE, TRUE)
+  iv_ambig_ref$ratio.cmax_ref <- c(NA, NA, NA, "ref1")
+  expect_error(
+    pk.nca(PKNCAdata(fix$conc, fix$dose, intervals = iv_ambig_ref)),
+    class = "pknca_error_secondary_ambiguous_reference"
+  )
+
+  # Duplicate reference rows sharing the same impute value are still ambiguous
+  iv_dup_ref <- rbind(iv[c(1, 2, 2, 3, 4), ])
+  rownames(iv_dup_ref) <- NULL
+  iv_dup_ref$interval_id <- c("ref1", "ref1", NA, NA, NA)
+  iv_dup_ref$ratio.cmax <- c(FALSE, FALSE, FALSE, FALSE, TRUE)
+  iv_dup_ref$ratio.cmax_ref <- c(NA, NA, NA, NA, "ref1")
+  expect_error(
+    pk.nca(PKNCAdata(fix$conc, fix$dose, intervals = iv_dup_ref)),
+    class = "pknca_error_secondary_ambiguous_reference"
+  )
+
+  # Duplicate requesting rows sharing the same impute value are still ambiguous
+  iv_dup_own <- rbind(iv[c(1, 2, 3, 4, 4), ])
+  rownames(iv_dup_own) <- NULL
+  iv_dup_own$interval_id <- c("ref1", "ref1", NA, NA, NA)
+  iv_dup_own$ratio.cmax <- c(FALSE, FALSE, FALSE, TRUE, TRUE)
+  iv_dup_own$ratio.cmax_ref <- c(NA, NA, NA, "ref1", "ref1")
+  expect_error(
+    pk.nca(PKNCAdata(fix$conc, fix$dose, intervals = iv_dup_own)),
+    class = "pknca_error_secondary_ambiguous_reference"
+  )
+})
+
+test_that("automatic linkage, auto failures, custom impute, and keep_interval_cols work on split intervals", {
+  # interval_add_secondary(reference = NULL) on a split urine interval
+  iv_urine_split <- data.frame(
+    PCSPEC = c("urine", "urine"),
+    start = c(0, 0),
+    end = c(24, 24),
+    impute = c(NA_character_, "start_conc0"),
+    count.conc.measured = c(TRUE, FALSE),
+    ae = c(FALSE, TRUE)
+  )
+  o_data_urine <- PKNCAdata(
+    o_conc_sec,
+    intervals = iv_urine_split,
+    options = list(auc.method = "linear")
+  )
+  expect_message(
+    o_data_linked <- interval_add_secondary(o_data_urine, param = "clr.last"),
+    class = "pknca_message_secondary_created_interval"
+  )
+  expect_identical(o_data_linked$intervals$clr.last, c(FALSE, TRUE, FALSE))
+  res_urine <- pk.nca(o_data_linked)
+  df_urine <- as.data.frame(res_urine, filter_requested = TRUE)
+  r_clr <- df_urine[df_urine$PPTESTCD %in% "clr.last", ]
+  expect_equal(nrow(r_clr), 1L)
+  # start_conc0 sets urine conc at t=0 from 2 to 0 -> ae = 0*100 + 1*150 = 150
+  # plasma auclast = 144 -> clr.last = 150 / 144
+  expect_equal(r_clr$PPORRES, 150 / 144, tolerance = 1e-12)
+  expect_identical(r_clr$impute, "start_conc0")
+
+  # Automatic group_ref metabolite ratio on a split IV bolus table
+  d_met_iv <- rbind(
+    data.frame(
+      Analyte = "parent", subject = 1,
+      time = c(0, 1, 2, 4, 24), conc = c(2, 100, 50, 25, 5)
+    ),
+    data.frame(
+      Analyte = "metabolite", subject = 1,
+      time = c(0, 1, 2, 4, 24), conc = c(1, 40, 20, 10, 2)
+    )
+  )
+  d_dose_met <- data.frame(
+    subject = 1, time = 0, dose = 100, route = "intravascular"
+  )
+  iv_met <- pknca_interval_table(
+    0, 24,
+    dosing = "steady_state",
+    route = "iv_bolus",
+    include = "ratio.cmax"
+  )
+  o_data_met <- PKNCAdata(
+    PKNCAconc(d_met_iv, conc ~ time | Analyte + subject),
+    PKNCAdose(d_dose_met, dose ~ time | subject, route = "route"),
+    intervals = iv_met,
+    group_ref = data.frame(Analyte = "parent")
+  )
+  expect_message(
+    res_met <- pk.nca(o_data_met),
+    class = "pknca_message_secondary_ref_created"
+  )
+  df_met <- as.data.frame(res_met, filter_requested = TRUE)
+  r_met <- df_met[df_met$PPTESTCD %in% "ratio.cmax", ]
+  expect_equal(nrow(r_met), 2L)
+  expect_identical(r_met$impute, c("start_predose", "start_predose"))
+  expect_equal(
+    r_met$PPORRES[r_met$Analyte %in% "metabolite"],
+    0.4,
+    tolerance = 1e-12
+  )
+  expect_true(is.na(r_met$PPORRES[r_met$Analyte %in% "parent"]))
+
+  # Automatic failure on a split requesting row keeps the requesting row's impute
+  d_only_parent <- d_met_iv[d_met_iv$Analyte == "parent", ]
+  o_data_fail <- PKNCAdata(
+    PKNCAconc(d_only_parent, conc ~ time | Analyte + subject),
+    PKNCAdose(d_dose_met, dose ~ time | subject, route = "route"),
+    intervals = iv_met,
+    group_ref = data.frame(Analyte = "parent")
+  )
+  expect_warning(
+    res_fail <- pk.nca(o_data_fail),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  df_fail <- as.data.frame(res_fail, filter_requested = TRUE)
+  r_fail <- df_fail[df_fail$PPTESTCD %in% "ratio.cmax", ]
+  expect_equal(nrow(r_fail), 1L)
+  expect_true(is.na(r_fail$PPORRES))
+  expect_identical(r_fail$impute, "start_predose")
+
+  # Custom imputation column name via PKNCAdata(impute = "my_impute")
+  fix <- make_iv_bolus_split_fixture()
+  iv_custom <- pknca_interval_table(
+    c(0, 24), c(24, 48),
+    dosing = "steady_state",
+    route = "iv_bolus"
+  )
+  names(iv_custom)[names(iv_custom) == "impute"] <- "my_impute"
+  o_data_custom <- PKNCAdata(
+    fix$conc, fix$dose, intervals = iv_custom, impute = "my_impute"
+  )
+  o_data_custom <- interval_add_secondary(
+    o_data_custom,
+    param = "ratio.cmax",
+    reference = data.frame(start = 0, end = 24)
+  )
+  expect_identical(o_data_custom$intervals$ratio.cmax, c(FALSE, FALSE, FALSE, TRUE))
+  res_custom <- pk.nca(o_data_custom)
+  df_custom <- as.data.frame(res_custom, filter_requested = TRUE)
+  r_custom <- df_custom[df_custom$PPTESTCD %in% "ratio.cmax", ]
+  expect_equal(nrow(r_custom), 1L)
+  expect_equal(r_custom$PPORRES, 3, tolerance = 1e-12)
+  expect_identical(r_custom$my_impute, "start_predose")
+
+  # Non-impute keep_interval_cols splitting requesting rows
+  iv_note <- data.frame(
+    start = c(0, 24, 24),
+    end = c(24, 48, 48),
+    note = c("ref", "a", "b"),
+    cmax = c(TRUE, TRUE, TRUE),
+    interval_id = c("ref1", NA, NA),
+    ratio.cmax = c(FALSE, FALSE, TRUE),
+    ratio.cmax_ref = c(NA, NA, "ref1")
+  )
+  res_note <- pk.nca(
+    PKNCAdata(
+      fix$conc, fix$dose, intervals = iv_note,
+      options = list(keep_interval_cols = "note")
+    )
+  )
+  df_note <- as.data.frame(res_note, filter_requested = TRUE)
+  r_note <- df_note[df_note$PPTESTCD %in% "ratio.cmax", ]
+  expect_equal(nrow(r_note), 1L)
+  expect_equal(r_note$PPORRES, 3, tolerance = 1e-12)
+  expect_identical(r_note$note, "b")
+})
+
+test_that("split-interval secondary helpers handle degenerate inputs", {
+  iv_one <- data.frame(start = 0, end = 24, cmax = TRUE)
+  expect_identical(
+    PKNCA:::interval_pick_split_row(integer(0), iv_one, param = "ratio.cmax"),
+    integer(0)
+  )
+  expect_identical(
+    PKNCA:::interval_pick_split_row(1L, iv_one, param = "ratio.cmax"),
+    1L
+  )
+  iv_ptr <- data.frame(
+    start = c(0, 0),
+    end = c(24, 24),
+    impute = c(NA_character_, "start_predose"),
+    cmax = c(FALSE, TRUE),
+    ratio.cmax = c(FALSE, TRUE),
+    ratio.cmax_ref = c("ref1", NA_character_)
+  )
+  expect_identical(
+    PKNCA:::interval_pick_split_row(
+      c(1L, 2L), iv_ptr, param = "ratio.cmax", own_args = "cmax"
+    ),
+    1L
+  )
+  expect_identical(
+    PKNCA:::interval_pick_split_row(c(1L, 2L), iv_ptr, param = NULL),
+    2L
+  )
+  expect_identical(
+    PKNCA:::interval_select_test_rows(iv_one, integer(0), param = "ratio.cmax"),
+    integer(0)
+  )
+  expect_identical(
+    PKNCA:::interval_select_test_rows(iv_one, 1L, param = "ratio.cmax"),
+    1L
+  )
+  expect_identical(
+    PKNCA:::secondary_ref_target_row(iv_one, integer(0), "cmax"),
+    NA_integer_
+  )
+  expect_identical(
+    PKNCA:::secondary_ref_target_row(iv_one, 1L, "cmax"),
+    1L
+  )
+  iv_two_none <- data.frame(start = c(0, 0), end = c(24, 24), cmax = c(FALSE, FALSE))
+  expect_identical(
+    PKNCA:::secondary_ref_target_row(iv_two_none, c(1L, 2L), "cmax"),
+    NA_integer_
+  )
+
+  # Ungrouped split-interval calculation and exclusion propagation
+  d_conc_u <- data.frame(
+    time = c(0, 1, 2, 4, 24, 25, 26, 28, 48),
+    conc = c(2, 100, 50, 25, 5, 300, 100, 50, 10)
+  )
+  d_dose_u <- data.frame(
+    time = c(0, 24),
+    dose = c(100, 100),
+    route = "intravascular"
+  )
+  iv_u <- interval_add_secondary(
+    pknca_interval_table(
+      c(0, 24), c(24, 48), dosing = "steady_state", route = "iv_bolus"
+    ),
+    param = "ratio.cmax",
+    reference = data.frame(start = 0, end = 24)
+  )
+  res_u <- pk.nca(
+    PKNCAdata(
+      PKNCAconc(d_conc_u, conc ~ time),
+      PKNCAdose(d_dose_u, dose ~ time, route = "route"),
+      intervals = iv_u
+    )
+  )
+  df_u <- as.data.frame(res_u)
+  expect_equal(df_u$PPORRES[df_u$PPTESTCD %in% "ratio.cmax"], 3, tolerance = 1e-12)
+  res_u_ex <- exclude(
+    res_u,
+    reason = "Bad ref",
+    mask = df_u$PPTESTCD %in% "cmax" & df_u$start == 0
+  )
+  df_u_ex <- as.data.frame(res_u_ex)
+  expect_identical(
+    df_u_ex$exclude[df_u_ex$PPTESTCD %in% "ratio.cmax"],
+    "Reference cmax (0-24): Bad ref"
+  )
+
+  # Crossover ref_vary with an impute-split reference and kept interval column
+  d_conc_xo <- rbind(
+    data.frame(
+      subject = 1, trt = "Ref", period = 1,
+      time = c(0, 1, 2, 4, 24), conc = c(2, 100, 50, 25, 5)
+    ),
+    data.frame(
+      subject = 1, trt = "Test", period = 2,
+      time = c(0, 1, 2, 4, 24), conc = c(5, 300, 100, 50, 10)
+    )
+  )
+  d_dose_xo <- data.frame(
+    subject = 1, trt = c("Ref", "Test"), period = c(1, 2),
+    time = c(0, 0), dose = c(100, 100), route = "intravascular"
+  )
+  iv_xo_one <- pknca_interval_table(
+    0, 24, dosing = "steady_state", route = "iv_bolus"
+  )
+  iv_xo <- rbind(
+    cbind(data.frame(trt = "Ref", tag = "main"), iv_xo_one),
+    cbind(data.frame(trt = "Test", tag = "main"), iv_xo_one)
+  )
+  iv_xo <- interval_add_secondary(
+    iv_xo,
+    param = "ratio.cmax",
+    reference = data.frame(trt = "Ref"),
+    ref_vary = "period"
+  )
+  res_xo <- pk.nca(
+    PKNCAdata(
+      PKNCAconc(d_conc_xo, conc ~ time | trt + period + subject),
+      PKNCAdose(d_dose_xo, dose ~ time | trt + period + subject, route = "route"),
+      intervals = iv_xo,
+      options = list(keep_interval_cols = "tag")
+    )
+  )
+  df_xo <- as.data.frame(res_xo, filter_requested = TRUE)
+  r_xo <- df_xo[df_xo$PPTESTCD %in% "ratio.cmax", ]
+  expect_equal(nrow(r_xo), 1L)
+  expect_equal(r_xo$PPORRES, 3, tolerance = 1e-12)
+  expect_identical(r_xo$tag, "main")
+  expect_identical(r_xo$impute, "start_predose")
+})
+
 test_that("secondary_override_keys() distinguishes overrides that format identically", {
   ov <- list(
     list(a = "1, b=2"),

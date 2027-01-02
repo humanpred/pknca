@@ -1863,6 +1863,12 @@ analysis that relied on the generated intervals:
   gets back, and exclusions on the reference values carry through to the
   secondary result with a reason naming the reference parameter and interval,
   both during `pk.nca()` and when applied afterward with `exclude()` (#76).
+  An interval split across rows by imputation is treated as one logical
+  interval for a link:  own-side inputs, result rows, and propagated
+  exclusions stay on the requesting row's kept interval columns, and
+  reference source parameters resolve to the single split row that requests
+  them (while genuinely ambiguous references still stop with
+  `pknca_error_secondary_ambiguous_reference`).
   `update()` recalculates all groups when the intervals request a secondary
   parameter, since a change to either group changes it (@billdenney, #808).
 
@@ -1872,7 +1878,11 @@ analysis that relied on the generated intervals:
   parent analyte for a metabolite ratio), it requests the parameter, gives the
   reference interval an `interval_id`, points the calculating intervals at it,
   and creates the reference interval when the specification does not have one
-  yet (#76).
+  yet (#76).  On intervals split across rows by imputation (such as IV bolus
+  tables from `pknca_interval_table()`), it requests the secondary parameter
+  and any added source parameter on one row per logical interval, preferring
+  the row that already calculates its inputs or whose imputation does not
+  exclude them.
 
 * When `interval_add_secondary()` on a `PKNCAdata` object creates a spot-sample
   reference for an excretion analysis (renal clearance), the created interval
