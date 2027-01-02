@@ -1573,34 +1573,58 @@ test_that("Tobit residual exclusion rule factories validate their threshold argu
   }
 })
 
-test_that("half-life QC rules drop exactly the interval AUCs to infinity and what reaches the half-life only through them", {
+test_that("half-life QC rules drop interval AUCs and IV last/all AUCs from the affected set", {
   affected <- exclude_nca_halflife_affected_parameters()
-  # Every registered interval AUC or AUMC to infinity, so a new one that is not
-  # recognized as a root fails here
+  # Every registered interval AUC or AUMC to infinity, and every IV AUC/AUMC
+  # to last or all, is omitted from the half-life QC affected set
   all_names <- names(get.interval.cols())
   interval_aucs <- grep("^(aucint|aumcint|aucivint|aumcivint)\\.inf\\.", all_names, value = TRUE)
   expect_length(interval_aucs, 12L)
   expect_false(any(interval_aucs %in% affected))
+  iv_last_all <- grep("^aum?civ(int\\.)?(last|all)$", all_names, value = TRUE)
+  expect_length(iv_last_all, 8L)
+  expect_false(any(iv_last_all %in% affected))
   expect_equal(
     sort(setdiff(get.parameter.deps("half.life"), affected)),
     c(
       "aucint.inf.obs", "aucint.inf.obs.dose", "aucint.inf.pred",
-      "aucint.inf.pred.dose", "aucivint.inf.obs", "aucivint.inf.pred",
-      "aumcint.inf.obs", "aumcint.inf.obs.dose", "aumcint.inf.pred",
-      "aumcint.inf.pred.dose", "aumcivint.inf.obs", "aumcivint.inf.pred",
-      "cav.int.inf.obs", "cav.int.inf.pred", "cav.ivint.inf.obs", "cav.ivint.inf.pred",
-      "cl.int.inf.obs", "cl.int.inf.pred", "cl.ivint.inf.obs", "cl.ivint.inf.pred",
-      "f.int.inf.obs", "f.int.inf.pred", "f.int.obs", "f.int.pred",
-      "kel.int.inf.obs", "kel.int.inf.pred", "kel.ivint.inf.obs", "kel.ivint.inf.pred",
-      "mr.aucint.inf.obs", "mr.aucint.inf.pred", "mr.aucivint.inf.obs",
-      "mr.aucivint.inf.pred", "mr.cav.int.inf.obs", "mr.cav.int.inf.pred",
-      "mr.cav.ivint.inf.obs", "mr.cav.ivint.inf.pred", "mrt.int.inf.obs",
-      "mrt.int.inf.pred", "mrt.ivint.inf.obs", "mrt.ivint.inf.pred",
-      "ratio.aucint.inf.obs", "ratio.aucint.inf.pred", "ratio.aucivint.inf.obs",
-      "ratio.aucivint.inf.pred", "ratio.cav.int.inf.obs", "ratio.cav.int.inf.pred",
-      "ratio.cav.ivint.inf.obs", "ratio.cav.ivint.inf.pred", "thalf.eff.int.inf.obs",
-      "thalf.eff.int.inf.pred", "thalf.eff.ivint.inf.obs", "thalf.eff.ivint.inf.pred",
-      "vss.int.inf.obs", "vss.int.inf.pred", "vss.ivint.inf.obs", "vss.ivint.inf.pred"
+      "aucint.inf.pred.dose", "aucivall", "aucivall_df", "aucivall_se",
+      "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred", "aucivint.last",
+      "aucivlast", "aucivlast_df", "aucivlast_se", "aucivpbext.all",
+      "aucivpbext.int.all", "aucivpbext.int.last", "aucivpbext.last",
+      "aucivpbextall", "aucivpbextint.all", "aucivpbextint.last",
+      "aucivpbextlast", "aumcint.inf.obs", "aumcint.inf.obs.dose",
+      "aumcint.inf.pred", "aumcint.inf.pred.dose", "aumcivall",
+      "aumcivall_df", "aumcivall_se", "aumcivint.all", "aumcivint.inf.obs",
+      "aumcivint.inf.pred", "aumcivint.last", "aumcivlast", "aumcivlast_df",
+      "aumcivlast_se", "cav.int.inf.obs", "cav.int.inf.pred",
+      "cav.iv.all", "cav.iv.last", "cav.ivint.all", "cav.ivint.inf.obs",
+      "cav.ivint.inf.pred", "cav.ivint.last", "cl.int.inf.obs",
+      "cl.int.inf.pred", "cl.iv.all", "cl.iv.last", "cl.ivint.all",
+      "cl.ivint.inf.obs", "cl.ivint.inf.pred", "cl.ivint.last",
+      "deg.fluc.iv", "f.int.inf.obs", "f.int.inf.pred", "f.int.obs",
+      "f.int.pred", "kel.int.inf.obs", "kel.int.inf.pred", "kel.iv.all",
+      "kel.iv.last", "kel.ivint.all", "kel.ivint.inf.obs",
+      "kel.ivint.inf.pred", "kel.ivint.last", "mr.aucint.inf.obs",
+      "mr.aucint.inf.pred", "mr.aucivall", "mr.aucivint.all",
+      "mr.aucivint.inf.obs", "mr.aucivint.inf.pred", "mr.aucivint.last",
+      "mr.aucivlast", "mr.cav.int.inf.obs", "mr.cav.int.inf.pred",
+      "mr.cav.iv.all", "mr.cav.iv.last", "mr.cav.ivint.all",
+      "mr.cav.ivint.inf.obs", "mr.cav.ivint.inf.pred", "mr.cav.ivint.last",
+      "mrt.int.inf.obs", "mrt.int.inf.pred", "mrt.iv.all", "mrt.iv.last",
+      "mrt.ivint.all", "mrt.ivint.inf.obs", "mrt.ivint.inf.pred",
+      "mrt.ivint.last", "ratio.aucint.inf.obs", "ratio.aucint.inf.pred",
+      "ratio.aucivall", "ratio.aucivint.all", "ratio.aucivint.inf.obs",
+      "ratio.aucivint.inf.pred", "ratio.aucivint.last", "ratio.aucivlast",
+      "ratio.cav.int.inf.obs", "ratio.cav.int.inf.pred", "ratio.cav.iv.all",
+      "ratio.cav.iv.last", "ratio.cav.ivint.all", "ratio.cav.ivint.inf.obs",
+      "ratio.cav.ivint.inf.pred", "ratio.cav.ivint.last",
+      "thalf.eff.int.inf.obs", "thalf.eff.int.inf.pred",
+      "thalf.eff.iv.all", "thalf.eff.iv.last", "thalf.eff.ivint.all",
+      "thalf.eff.ivint.inf.obs", "thalf.eff.ivint.inf.pred",
+      "thalf.eff.ivint.last", "vss.int.inf.obs", "vss.int.inf.pred",
+      "vss.iv.all", "vss.iv.last", "vss.ivint.all", "vss.ivint.inf.obs",
+      "vss.ivint.inf.pred", "vss.ivint.last"
     )
   )
   # Nothing outside the half-life's dependents is added
@@ -1625,37 +1649,6 @@ test_that("exclude_nca_tmax_coverage checks each imputation method of a split in
       "Tmax coverage is not checked for start=0, end=24, impute=start_conc0:  3 subject(s) have a Tmax, fewer than the 4 needed (min_subjects)",
       "Tmax coverage is not checked for start=0, end=24, impute=NA:  3 subject(s) have a Tmax, fewer than the 4 needed (min_subjects)"
     )
-  )
-})
-
-test_that("exclude_nca_max.aucinf.pext excludes a route-switching parameter on both infusions and boluses", {
-  local_by_route_param(
-    "pknca_test_excl_br",
-    plain = "aucinf.obs",
-    iv_bolus = "aucivinf.obs",
-    pretty_name = "Test excl by route",
-    desc = "Test excl by route"
-  )
-
-  rule <- exclude_nca_max.aucinf.pext(20)
-  # Infusion result has aucpext.inf.obs > 20 (no aucivpext.inf.obs)
-  slice_inf <- data.frame(
-    PPTESTCD = c("cmax", "aucpext.inf.obs", "aucinf.obs", "pknca_test_excl_br"),
-    PPORRES = c(10, 30, 100, 200)
-  )
-  expect_equal(
-    rule(slice_inf),
-    c(NA_character_, "aucpext > 20", "aucpext > 20", "aucpext > 20")
-  )
-
-  # Bolus result has aucivpext.inf.obs > 20 (no aucpext.inf.obs)
-  slice_bolus <- data.frame(
-    PPTESTCD = c("cmax", "aucivpext.inf.obs", "aucivinf.obs", "pknca_test_excl_br"),
-    PPORRES = c(10, 30, 120, 240)
-  )
-  expect_equal(
-    rule(slice_bolus),
-    c(NA_character_, "aucivpext > 20", "aucivpext > 20", "aucivpext > 20")
   )
 })
 

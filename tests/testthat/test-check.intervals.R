@@ -196,7 +196,7 @@ test_that("get.parameter.deps", {
   )
   expect_equal(
     setdiff(get.parameter.deps("cl.inf.obs"), names(parameter_renames())),
-    c("cl.inf.obs", "vss.inf.obs", "vss.iv.inf.obs", "vz.inf.obs"),
+    c("cl.inf.obs", "vss.inf.obs", "vz.inf.obs"),
     info="Parameters with dependencies return them."
   )
 })
@@ -601,99 +601,19 @@ test_that("get.parameter.deps() tells apart calls that differ only in a number's
   expect_equal(get.parameter.deps("pknca_test_deps_b_"), "pknca_test_deps_b_")
 })
 
-test_that("get.parameter.deps() uses the union over routes while parameter_deps_for_route() is per-route", {
-  local_interval_cols()
-  base_aucivlast <- get.parameter.deps("aucivlast")
-  base_auclast <- get.parameter.deps("auclast")
-  base_c0 <- get.parameter.deps("c0")
-  base_aucivlast_inputs <- get.parameter.deps("aucivlast", recursive = TRUE)
-  base_auclast_inputs <- get.parameter.deps("auclast", recursive = TRUE)
-  # Each route's own graph before the test parameter is added
-  base_route <- list(
-    aucivlast_iv_bolus =
-      PKNCA:::parameter_deps_for_route("aucivlast", "iv_bolus"),
-    c0_iv_bolus =
-      PKNCA:::parameter_deps_for_route("c0", "iv_bolus"),
-    aucivlast_iv_infusion =
-      PKNCA:::parameter_deps_for_route("aucivlast", "iv_infusion"),
-    c0_iv_infusion =
-      PKNCA:::parameter_deps_for_route("c0", "iv_infusion"),
-    aucivlast_extravascular =
-      PKNCA:::parameter_deps_for_route("aucivlast", "extravascular"),
-    auclast_iv_bolus =
-      PKNCA:::parameter_deps_for_route("auclast", "iv_bolus"),
-    auclast_iv_infusion =
-      PKNCA:::parameter_deps_for_route("auclast", "iv_infusion"),
-    auclast_extravascular =
-      PKNCA:::parameter_deps_for_route("auclast", "extravascular")
-  )
+test_that("get.parameter.deps() keeps sparse companions of shared-FUN IV AUCs distinct", {
+  deps_inf <- get.parameter.deps("aucivinf.obs")
+  expect_true(all(c("aucivinf.obs_se", "aucivinf.obs_df") %in% deps_inf))
+  expect_false(any(
+    c("aucivlast_se", "aucivlast_df", "aucivall_se", "aucivall_df") %in% deps_inf
+  ))
 
-  local_by_route_param(
-    "pknca_test_br_dep",
-    plain = "auclast",
-    iv_bolus = "aucivlast",
-    pretty_name = "Test route dep",
-    desc = "Test route dep"
-  )
-  # Union over routes (exported get.parameter.deps) includes the parameter for
-  # both aucivlast and auclast, and recursive = TRUE takes the union of inputs
-  expect_equal(
-    get.parameter.deps("aucivlast"),
-    sort(c(base_aucivlast, "pknca_test_br_dep"))
-  )
-  expect_equal(
-    get.parameter.deps("auclast"),
-    sort(c(base_auclast, "pknca_test_br_dep"))
-  )
-  expect_equal(
-    get.parameter.deps("c0"),
-    sort(c(base_c0, "pknca_test_br_dep"))
-  )
-  expect_equal(get.parameter.deps("pknca_test_br_dep"), "pknca_test_br_dep")
-  expect_equal(
-    get.parameter.deps("pknca_test_br_dep", recursive = TRUE),
-    sort(union(base_aucivlast_inputs, base_auclast_inputs))
-  )
-
-  # Per-route graph includes it under aucivlast/c0 only for iv_bolus
-  expect_equal(
-    PKNCA:::parameter_deps_for_route("aucivlast", "iv_bolus"),
-    sort(c(base_route[["aucivlast_iv_bolus"]], "pknca_test_br_dep"))
-  )
-  expect_equal(
-    PKNCA:::parameter_deps_for_route("c0", "iv_bolus"),
-    sort(c(base_route[["c0_iv_bolus"]], "pknca_test_br_dep"))
-  )
-  expect_equal(
-    PKNCA:::parameter_deps_for_route("aucivlast", "iv_infusion"),
-    base_route[["aucivlast_iv_infusion"]]
-  )
-  expect_equal(
-    PKNCA:::parameter_deps_for_route("c0", "iv_infusion"),
-    base_route[["c0_iv_infusion"]]
-  )
-  expect_equal(
-    PKNCA:::parameter_deps_for_route("aucivlast", "extravascular"),
-    base_route[["aucivlast_extravascular"]]
-  )
-  expect_equal(
-    PKNCA:::parameter_deps_for_route("auclast", "iv_bolus"),
-    sort(c(base_route[["auclast_iv_bolus"]], "pknca_test_br_dep"))
-  )
-  expect_equal(
-    PKNCA:::parameter_deps_for_route("auclast", "iv_infusion"),
-    sort(c(base_route[["auclast_iv_infusion"]], "pknca_test_br_dep"))
-  )
-  expect_equal(
-    PKNCA:::parameter_deps_for_route("auclast", "extravascular"),
-    sort(c(base_route[["auclast_extravascular"]], "pknca_test_br_dep"))
-  )
-
-  # Invalid parameter name errors cleanly
-  expect_error(
-    PKNCA:::parameter_deps_for_route("not_a_param", "iv_bolus"),
-    class = "pknca_error_invalid_parameter"
-  )
+  deps_m_inf <- get.parameter.deps("aumcivinf.obs")
+  expect_true(all(c("aumcivinf.obs_se", "aumcivinf.obs_df") %in% deps_m_inf))
+  expect_false(any(
+    c("aumcivlast_se", "aumcivlast_df", "aumcivall_se", "aumcivall_df") %in%
+      deps_m_inf
+  ))
 })
 
 pknca_test_capture_state <- new.env(parent = emptyenv())

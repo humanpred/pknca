@@ -431,125 +431,6 @@ assert_selection <- function(selection, name) {
   selection
 }
 
-# Validate the `by_route` argument of add.interval.col(): a named list keyed
-# by route classes from pknca_routes(), each element a list with optional
-# `formalsmap` and/or `depends` that replace the defaults for that route.
-assert_by_route <- function(by_route, name, FUN, FUN_sparse) {
-  if (!checkmate::test_list(by_route, names = "unique")) {
-    rlang::abort(
-      sprintf("`by_route` for parameter '%s' must be a named list", name),
-      class = "pknca_error_by_route_not_list"
-    )
-  }
-  if (length(by_route) == 0L) {
-    return(list())
-  }
-  if (is.na(FUN)) {
-    if (!is.na(FUN_sparse)) {
-      rlang::abort(
-        sprintf(
-          "`by_route` is not supported for sparse-only parameter '%s'",
-          name
-        ),
-        class = "pknca_error_by_route_sparse_only"
-      )
-    }
-    rlang::abort(
-      sprintf(
-        "`by_route` may not be provided for parameter '%s' when `FUN` is NA",
-        name
-      ),
-      class = "pknca_error_by_route_with_na_fun"
-    )
-  }
-  unknown_routes <- setdiff(names(by_route), pknca_routes())
-  if (length(unknown_routes) > 0L) {
-    rlang::abort(
-      sprintf(
-        "`by_route` for parameter '%s' has unknown route(s): %s",
-        name, paste(unknown_routes, collapse = ", ")
-      ),
-      class = "pknca_error_by_route_unknown_route"
-    )
-  }
-  for (current_route in names(by_route)) {
-    entry <- by_route[[current_route]]
-    if (!checkmate::test_list(entry, names = "unique")) {
-      rlang::abort(
-        sprintf(
-          "`by_route$%s` for parameter '%s' must be a named list",
-          current_route, name
-        ),
-        class = "pknca_error_by_route_entry_not_list"
-      )
-    }
-    extra <- setdiff(names(entry), c("formalsmap", "depends"))
-    if (length(extra) > 0L) {
-      rlang::abort(
-        sprintf(
-          "`by_route$%s` for parameter '%s' has unknown element(s): %s",
-          current_route, name, paste(extra, collapse = ", ")
-        ),
-        class = "pknca_error_by_route_unknown_element"
-      )
-    }
-    if ("formalsmap" %in% names(entry)) {
-      fm <- entry$formalsmap
-      fm_valid <-
-        checkmate::test_list(fm, names = "unique") &&
-        (length(fm) == 0L ||
-          checkmate::test_character(
-            names(fm), min.chars = 1, any.missing = FALSE
-          ))
-      if (!fm_valid) {
-        rlang::abort(
-          sprintf(
-            "`by_route$%s$formalsmap` for parameter '%s' must be a named list",
-            current_route, name
-          ),
-          class = "pknca_error_by_route_formalsmap_invalid"
-        )
-      }
-      assert_fun_formalsmap(
-        FUN = FUN,
-        formalsmap = fm,
-        formalsmap_arg = sprintf("by_route$%s$formalsmap", current_route)
-      )
-      if (any(vapply(X = fm, FUN = is_pknca_ref, FUN.VALUE = TRUE))) {
-        rlang::abort(
-          sprintf(
-            paste0(
-              "`by_route$%s$formalsmap` for parameter '%s' may not contain ",
-              "pknca_ref()"
-            ),
-            current_route, name
-          ),
-          class = "pknca_error_by_route_pknca_ref"
-        )
-      }
-    }
-    if ("depends" %in% names(entry)) {
-      deps_valid <-
-        checkmate::test_character(
-          entry$depends, min.chars = 1, any.missing = FALSE, null.ok = TRUE
-        )
-      if (!deps_valid) {
-        rlang::abort(
-          sprintf(
-            paste0(
-              "`by_route$%s$depends` for parameter '%s' must be NULL or ",
-              "a character vector of non-empty names without NA"
-            ),
-            current_route, name
-          ),
-          class = "pknca_error_by_route_depends_invalid"
-        )
-      }
-    }
-  }
-  by_route
-}
-
 #' Check the earlier names of a parameter before it is registered
 #'
 #' @param name The parameter being registered
@@ -729,9 +610,10 @@ interval_cols_aliases_last <- function(current) {
 #'       `depends`.}
 #'     \item{`route`}{The routes of administration the parameter applies to
 #'       (see [pknca_routes()]).  Derived as IV bolus for anything calculated
-#'       from `c0` or from a parameter declared bolus-only (even when it also
-#'       needs a dose duration), as intravenous for anything else needing a
-#'       dose duration, and as any route otherwise.}
+#'       from `c0` (even when it also needs a dose duration), as intravenous
+#'       for anything else needing a dose duration, as IV bolus for anything
+#'       else calculated from a parameter declared bolus-only, and as any route
+#'       otherwise.}
 #'     \item{`dosing`}{The dosing patterns the parameter applies to (see
 #'       [pknca_dosing()]).  Derived as single-dose for anything calculated
 #'       from an extrapolation to infinity.  By default (`dosing_propagates =
@@ -773,14 +655,6 @@ interval_cols_aliases_last <- function(current) {
 #'       A declared value propagates to every parameter calculated from this
 #'       one.}
 #'   }
-#' @param by_route A named list keyed by route classes from [pknca_routes()]
-#'   (`"extravascular"`, `"iv_bolus"`, `"iv_infusion"`,
-#'   `"iv_continuous_infusion"`), each element a named list with `formalsmap`
-#'   and/or `depends`.  For an interval whose route class is named, the given
-#'   `formalsmap` and/or `depends` replace the parameter's defaults (an element
-#'   that gives only one keeps the other).  Not supported when `FUN` is `NA`
-#'   (including sparse-only parameters), and `by_route` formalsmaps may not
-#'   contain [pknca_ref()].  Defaults to `list()`.
 #' @returns NULL (Calling this function has a side effect of changing the
 #'   available intervals for calculations)
 #'
@@ -900,8 +774,7 @@ add.interval.col <- function(name,
                              formula_note=NULL,
                              tier="uncommon",
                              selection=NULL,
-                             historical_names=NULL,
-                             by_route=list()) {
+                             historical_names=NULL) {
   # Check inputs
   checkmate::assert_character(x = name, len = 1, min.chars = 1, any.missing = FALSE)
   # `<name>_ref` columns in an interval specification are the reference-interval
@@ -979,13 +852,6 @@ add.interval.col <- function(name,
     FUN = FUN_sparse, formalsmap = formalsmap_sparse,
     fun_arg = "FUN_sparse", formalsmap_arg = "formalsmap_sparse"
   )
-  by_route <-
-    assert_by_route(
-      by_route = by_route,
-      name = name,
-      FUN = FUN,
-      FUN_sparse = FUN_sparse
-    )
 
   # Default CDISC mappings to name/desc when not provided
   if (is.null(pptestcd_cdisc)) {
@@ -1032,14 +898,13 @@ add.interval.col <- function(name,
       formula=formula,
       formula_note=formula_note,
       tier=tier,
-      selection=selection,
-      by_route=by_route
+      selection=selection
     )
   if (length(historical_names) > 0) {
     current[[name]]$historical_names <- historical_names
   }
   current <- interval_cols_refresh_aliases(current)
-  cycle <- find_dependency_cycle(current, roots = c(name, historical_names))
+  cycle <- find_dependency_cycle(current, name)
   if (length(cycle) > 0L) {
     abort_dependency_cycle(cycle)
   }
@@ -1117,7 +982,7 @@ interval_cols_cache_valid <- function(cached, all_intervals) {
 }
 
 # Read a value from a registry cache named in interval_cols_cache_names(), or
-# NULL on a miss.  When `key` is given, reads `by_route[[key]]`.
+# NULL on a miss.  When `key` is given, reads `by_key[[key]]`.
 interval_cols_cache_get <- function(cache_name, all_intervals, key = NULL) {
   cached <- get0(cache_name, envir = .PKNCAEnv, inherits = FALSE)
   if (!interval_cols_cache_valid(cached, all_intervals)) {
@@ -1126,12 +991,12 @@ interval_cols_cache_get <- function(cache_name, all_intervals, key = NULL) {
   if (is.null(key)) {
     cached$value
   } else {
-    cached$by_route[[key]]
+    cached$by_key[[key]]
   }
 }
 
 # Store a value in a registry cache for `all_intervals` and the current
-# registry version.  When `key` is given, stores it under `by_route[[key]]`
+# registry version.  When `key` is given, stores it under `by_key[[key]]`
 # alongside other keys cached for the same registry state.
 interval_cols_cache_set <- function(cache_name, value, all_intervals,
                                     key = NULL) {
@@ -1155,74 +1020,38 @@ interval_cols_cache_set <- function(cache_name, value, all_intervals,
         list(
           version = interval_cols_version(),
           registry = all_intervals,
-          by_route = list()
+          by_key = list()
         )
     }
-    entry$by_route[[key]] <- value
+    entry$by_key[[key]] <- value
   }
   assign(cache_name, entry, envir = .PKNCAEnv)
   invisible(value)
 }
 
-# Find a dependency cycle reachable from `roots` in `specs`.  Returns the
-# parameter names in the cycle in dependency order, closed by repeating the
-# starting parameter (e.g. c("p1", "p2", "p1")), or character(0) when no cycle
-# is reachable.
-find_dependency_cycle <- function(specs, roots = names(specs)) {
-  spec_names <- names(specs)
-  if (length(spec_names) == 0L || length(roots) == 0L) {
+# Find a dependency cycle reachable from the parameter `current` by a
+# three-color depth-first search:  a parameter is not yet visited, on the
+# current `path`, or `done` (searched without finding a cycle).  `done` is an
+# environment so that all levels of the recursion share it.  Returns the cycle
+# in dependency order, closed by repeating its first parameter
+# (e.g. c("p1", "p2", "p1")), or character(0) without a cycle.
+find_dependency_cycle <- function(specs, current, path = character(0),
+                                  done = new.env(parent = emptyenv())) {
+  if (current %in% path) {
+    return(c(path[seq.int(match(current, path), length(path))], current))
+  }
+  if (!is.null(done[[current]])) {
     return(character(0))
   }
-  roots <- intersect(roots, spec_names)
-  if (length(roots) == 0L) {
-    return(character(0))
-  }
-  # 1L = on the active DFS path, 2L = fully explored without a cycle
-  state <- new.env(hash = TRUE, parent = emptyenv())
-  for (root in roots) {
-    if (!is.null(state[[root]])) {
-      next
-    }
-    raw_deps <- spec_all_depends(specs[[root]])
-    root_deps <- raw_deps[raw_deps %in% spec_names]
-    if (length(root_deps) == 0L) {
-      state[[root]] <- 2L
-      next
-    }
-    path <- root
-    deps_stack <- list(root_deps)
-    idx <- 1L
-    state[[root]] <- 1L
-    while (length(path) > 0L) {
-      top <- length(path)
-      node_deps <- deps_stack[[top]]
-      if (idx[[top]] <= length(node_deps)) {
-        nxt <- node_deps[[idx[[top]]]]
-        idx[[top]] <- idx[[top]] + 1L
-        nxt_state <- state[[nxt]]
-        if (identical(nxt_state, 1L)) {
-          cycle_start <- match(nxt, path)
-          return(c(path[seq.int(cycle_start, top)], nxt))
-        } else if (is.null(nxt_state)) {
-          raw_nxt <- spec_all_depends(specs[[nxt]])
-          nxt_deps <- raw_nxt[raw_nxt %in% spec_names]
-          if (length(nxt_deps) == 0L) {
-            state[[nxt]] <- 2L
-          } else {
-            state[[nxt]] <- 1L
-            path <- c(path, nxt)
-            deps_stack[[top + 1L]] <- nxt_deps
-            idx <- c(idx, 1L)
-          }
-        }
-      } else {
-        state[[path[[top]]]] <- 2L
-        path <- path[-top]
-        deps_stack <- deps_stack[-top]
-        idx <- idx[-top]
-      }
+  for (dep in intersect(specs[[current]]$depends, names(specs))) {
+    cycle <- find_dependency_cycle(
+      specs, dep, path = c(path, current), done = done
+    )
+    if (length(cycle) > 0L) {
+      return(cycle)
     }
   }
+  done[[current]] <- TRUE
   character(0)
 }
 
@@ -1261,7 +1090,7 @@ sort_interval_cols <- function() {
   while (anyNA(myorder)) {
     placed_before <- nextnum
     for (nextorder in seq_along(myorder)[is.na(myorder)]) {
-      deps <- spec_all_depends(current[[nextorder]])
+      deps <- current[[nextorder]]$depends
       if (length(deps) == 0) {
         # If it doesn't depend on anything then it can go next in order.
         myorder[nextorder] <- nextnum
@@ -1287,20 +1116,7 @@ sort_interval_cols <- function() {
     }
     if (nextnum == placed_before) {
       unplaced <- names(myorder)[is.na(myorder)]
-      cycle <- find_dependency_cycle(current, roots = unplaced)
-      if (length(cycle) > 0L) {
-        abort_dependency_cycle(cycle)
-      }
-      rlang::abort(
-        sprintf(
-          paste0(
-            "Circular dependency detected in interval columns; ",
-            "unplaced parameters: %s"
-          ),
-          paste(unplaced, collapse = ", ")
-        ),
-        class = "pknca_error_interval_cols_dependency_cycle"
-      )
+      abort_dependency_cycle(find_dependency_cycle(current, unplaced[1]))
     }
   }
   new_names <- names(sort(myorder))
@@ -1362,58 +1178,9 @@ interval_cols_derived <- function(all_intervals = get.interval.cols()) {
 # that interval_cols_derived() returns for the current registry.
 set_interval_cols_derived <- function(type, values) {
   store <- interval_cols_derived()
-  if (is.null(store[[type]])) {
-    store[[type]] <- list()
-  }
   store[[type]][names(values)] <- values
-  assign("interval.cols_derived", store, envir=.PKNCAEnv)
+  assign("interval.cols_derived", store, envir = .PKNCAEnv)
   invisible(store)
-}
-
-# Dependencies of a registry entry for `route` (NULL for the default, or one
-# of pknca_routes()).  An override for `route` that names `depends` replaces
-# `spec$depends`; otherwise `spec$depends` applies.
-spec_depends_for_route <- function(spec, route = NULL) {
-  if (!is.null(route) && !is.null(spec$by_route) &&
-      (route %in% names(spec$by_route))) {
-    override <- spec$by_route[[route]]
-    if ("depends" %in% names(override)) {
-      return(override$depends)
-    }
-  }
-  spec$depends
-}
-
-# All dependencies a registry entry can have across the default and every
-# route override.
-spec_all_depends <- function(spec) {
-  deps <- list(spec$depends)
-  if (length(spec$by_route) > 0L) {
-    for (override in spec$by_route) {
-      if ("depends" %in% names(override)) {
-        deps[[length(deps) + 1L]] <- override$depends
-      }
-    }
-  }
-  unique(unlist(deps, use.names = FALSE))
-}
-
-# Formals map of a registry entry for `route` (NULL for the default, or one
-# of pknca_routes()).  An override for `route` that names `formalsmap`
-# replaces `spec$formalsmap`.  A sparse-only parameter has no `by_route` and
-# uses `formalsmap_sparse`.
-spec_formalsmap_for_route <- function(spec, route = NULL) {
-  if (!has_dense_fun(spec)) {
-    return(spec$formalsmap_sparse %||% list())
-  }
-  if (!is.null(route) && !is.null(spec$by_route) &&
-      (route %in% names(spec$by_route))) {
-    override <- spec$by_route[[route]]
-    if ("formalsmap" %in% names(override)) {
-      return(override$formalsmap)
-    }
-  }
-  spec$formalsmap
 }
 
 # Does a registry entry have a dense calculation function?  `start` and `end`

@@ -161,34 +161,6 @@ simple_param_inputs <- function(family, variant) {
   list(formalsmap = fm, depends = deps)
 }
 
-# --- IV bolus/infusion by_route rule (self-contained block) ------------------
-# mrt.* and vss.* on these variants default to the plain infusion basis and
-# switch to the C0-back-extrapolated IV basis under by_route$iv_bolus.
-simple_apply_iv_by_route <- function(reg) {
-  iv_variants <- c(
-    "iv.last", "iv.inf.obs", "iv.inf.pred", "ivmd.inf.obs", "ivmd.inf.pred"
-  )
-  idx <- which(reg$family %in% c("mrt", "vss") & reg$variant %in% iv_variants)
-  for (i in idx) {
-    fam <- reg$family[[i]]
-    v <- reg$variant[[i]]
-    reg$by_route[[i]] <- list(iv_bolus = list(
-      formalsmap = reg$formalsmap[[i]], depends = reg$depends[[i]]
-    ))
-    plain <- simple_param_inputs(fam, sub("^iv\\.?", "", v))
-    if (fam == "vss") {
-      plain$formalsmap$mrt <- paste0("mrt.", v)
-      plain$depends <- unlist(plain$formalsmap, use.names = FALSE)
-    }
-    reg$formalsmap[[i]] <- plain$formalsmap
-    reg$depends[[i]] <- plain$depends
-  }
-  reg$in_var[idx] <- sub("^iv\\.?", "", reg$in_var[idx])
-  reg$inf_var[idx] <- sub("^iv\\.?", "", reg$inf_var[idx])
-  reg
-}
-# --- end IV bolus/infusion by_route rule -------------------------------------
-
 # LaTeX subscript for variant(s) (e.g. "ivint.inf.obs" ->
 # "\text{iv},\text{int},\infty,\text{obs}").
 simple_tex_sub <- function(variant) {
@@ -264,7 +236,6 @@ simple_add_inputs <- function(reg) {
   reg$formalsmap[is_sparse] <- list(list())
   reg$formalsmap_sparse <- empty
   reg$formalsmap_sparse[is_sparse] <- fm[is_sparse]
-  reg$by_route <- empty
   reg$in_var <- sub("md\\.", "int.", reg$variant)
   reg$inf_var <- simple_inf_variant(reg$variant)
   reg
@@ -317,7 +288,6 @@ build_simple_param_registry <- function() {
   reg <- simple_build_variants()
   reg <- simple_add_labels(reg)
   reg <- simple_add_inputs(reg)
-  reg <- simple_apply_iv_by_route(reg)
   reg <- simple_add_selection_and_cdisc(reg)
   reg <- simple_add_formulas(reg)
   reg[setdiff(names(reg), c("cell", "context", "basis", "in_var", "inf_var"))]

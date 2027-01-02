@@ -35,12 +35,16 @@
 #'     `exclude_nca_min.hl.r.squared()`, `exclude_nca_min.hl.adj.r.squared()`,
 #'     `exclude_nca_max.hl.tobit.residual()`, and
 #'     `exclude_nca_max.hl.adj.tobit.residual()`) exclude interval AUCs or AUMCs
-#'     (`aucint.inf.*`, `aumcint.inf.*`, `aucivint.inf.*`, `aumcivint.inf.*`) or
-#'     parameters whose only dependency on the half-life runs through them (such
-#'     as `cl.int.inf.*`, `cav.int.inf.*`, `mrt.int.inf.*`, `vss.int.inf.*`,
-#'     `kel.int.inf.*`, and `thalf.eff.int.inf.*`).  Parameters that also depend
-#'     on the half-life by another route (such as `vz.int.inf.*`, which depends
-#'     on `lambda.z` directly, or `aucinf.*`) are still excluded.
+#'     (`aucint.*`, `aumcint.*`, `aucivint.*`, `aumcivint.*`), the IV AUCs or
+#'     AUMCs to last or all (`aucivlast`, `aucivall`, `aumcivlast`,
+#'     `aumcivall`), or parameters whose only dependency on the half-life runs
+#'     through them (such as `cl.int.inf.*`, `cav.int.inf.*`, `mrt.int.inf.*`,
+#'     `vss.int.inf.*`, `kel.int.inf.*`, `thalf.eff.int.inf.*`, `cl.iv.last`,
+#'     `mrt.iv.last`, and `vss.iv.last`), whether or not `lambda.z` entered the
+#'     calculation (`PPANMETH` records `"Extrapolation: half-life"` when it
+#'     did).  Parameters that also depend on the half-life by another route
+#'     (such as `vz.int.inf.*` and `vz.iv.last`, which depend on `lambda.z`
+#'     directly, or `aucinf.*` and `aucivinf.*`) are still excluded.
 #' @section Tmax coverage:
 #'
 #'   `exclude_nca_tmax_coverage()` compares each subject's samples with the
@@ -298,40 +302,34 @@ exclude_nca_options_used <- function(fun) {
 # Parameters that half-life QC exclusion rules (span.ratio, r.squared,
 # adj.r.squared, tobit.residual, adj.tobit.residual) can exclude.
 #
-# Interval AUCs and AUMCs that extrapolate with the half-life (aucint.inf.*,
-# aumcint.inf.*, aucivint.inf.*, aumcivint.inf.*) and any parameter reached from
-# half.life only through them (such as cl.int.inf.*, cav.int.inf.*,
-# mrt.int.inf.*, vss.int.inf.*, kel.int.inf.*, thalf.eff.int.inf.*, and any
-# newly registered parameter built on them) are never excluded by half-life QC
-# rules:  a poor half-life fit can still give good extrapolation over the short
-# span after Tlast within a finite interval.  Parameters that also depend on the
-# half-life by another route (such as vz.int.inf.*, which depends on lambda.z
-# directly, or aucinf.*) stay in the affected set.
+# Interval AUCs and AUMCs (aucint.*, aumcint.*, aucivint.*, aumcivint.*), the
+# IV AUCs and AUMCs to last or all (aucivlast, aucivall, aumcivlast,
+# aumcivall), and any parameter reached from half.life only through them are
+# never excluded by half-life QC rules, whether or not lambda.z entered the
+# calculation (PPANMETH records when it did).  Parameters that also depend on
+# the half-life by another route (such as vz.*, which depends on lambda.z
+# directly, or aucinf.* and aucivinf.*) stay in the affected set.
 #
 # Computed from the parameter registry by searching the dependency graph from
-# "half.life" with the interval AUC/AUMC roots removed, so any parameter
-# reachable only through those roots is omitted while any parameter reachable by
-# another route is kept.
+# "half.life" with those roots removed, so any parameter reachable only through
+# them is omitted while any parameter reachable by another route is kept.
 exclude_nca_halflife_affected_parameters <- function() {
   all_intervals <- get.interval.cols()
-  # Every interval AUC and AUMC (aucint.*, aumcint.*, aucivint.*, aumcivint.*),
-  # found by name so a newly registered one is included.  Those that do not
-  # use the half-life (such as aucint.last) lead to nothing that half.life
-  # reaches, so removing them changes nothing.
-  interval_auc_roots <-
-    grep(x = names(all_intervals), pattern = "^aum?c(iv)?int\\.", value = TRUE)
-  # The dependency index is built from the full registry, so a companion
-  # parameter (FUN = NA) depending on a removed root still resolves cleanly;
-  # the search then runs on the subgraph without the interval AUC/AUMC roots.
+  excluded_roots <- grep(
+    x = names(all_intervals),
+    pattern = "^aum?c((iv)?int\\.|iv(last|all)$)",
+    value = TRUE
+  )
+  # Build the index from the full registry so companion parameters (FUN = NA)
+  # depending on an omitted root still resolve cleanly before filtering.
   index <- parameter_deps_index()
-  keep <- setdiff(names(all_intervals), interval_auc_roots)
+  keep <- setdiff(names(all_intervals), excluded_roots)
   mask_edge <- index$from %in% keep & index$to %in% keep
-  index_keep <-
-    list(
-      fun_key = index$fun_key[keep],
-      from = index$from[mask_edge],
-      to = index$to[mask_edge]
-    )
+  index_keep <- list(
+    fun_key = index$fun_key[keep],
+    from = index$from[mask_edge],
+    to = index$to[mask_edge]
+  )
   sort(get.parameter.deps_helper_searchdeps("half.life", index_keep))
 }
 
@@ -439,18 +437,23 @@ pknca_register_exclude_rule(
   parameters = "span.ratio"
 )
 
-# Parameters depending on `plain_param` without going through `iv_param` on
-# at least one route.  A parameter that uses `plain_param` on an infusion and
-# `iv_param` on an IV bolus is kept here so `aucpext.inf.*` still excludes it
-# on infusions while `aucivpext.inf.*` excludes it on boluses.
-exclude_nca_plain_aucinf_deps <- function(plain_param, iv_param) {
-  ret <- character(0)
-  for (r in pknca_routes()) {
-    plain_deps <- parameter_deps_for_route(plain_param, route = r)
-    iv_deps <- parameter_deps_for_route(iv_param, route = r)
-    ret <- union(ret, setdiff(plain_deps, iv_deps))
-  }
-  sort(ret)
+has_infusion_route <- function(route_vec) {
+  "iv_infusion" %in% route_vec
+}
+
+# Parameters judged by plain `aucpext.inf.*`: everything depending on
+# `plain_param` except bolus-only IV parameters (those that do not apply to
+# infusions, such as `aucivinf.*` and `cl.iv.inf.*`), which are judged by
+# `aucivpext.inf.*` alone.  All-IV parameters (such as `mrt.iv.inf.*` and
+# `vss.iv.inf.*`) stay in both sets so `aucpext.inf.*` judges them on infusions
+# and `aucivpext.inf.*` takes precedence on boluses when present and non-NA.
+exclude_nca_plain_aucinf_deps <- function(plain_param, iv_param, routes) {
+  iv_deps <- get.parameter.deps(iv_param)
+  infusion_iv <- iv_deps[
+    vapply(X = routes[iv_deps], FUN = has_infusion_route, FUN.VALUE = TRUE)
+  ]
+  bolus_only_iv <- setdiff(iv_deps, infusion_iv)
+  setdiff(get.parameter.deps(plain_param), bolus_only_iv)
 }
 
 #' @eval pknca_rd_exclude_rule("exclude_nca_max.aucinf.pext")
@@ -459,15 +462,13 @@ exclude_nca_max.aucinf.pext <- function(max.aucinf.pext) {
   if (missing(max.aucinf.pext)) {
     max.aucinf.pext <- exclude_nca_option("max.aucinf.pext")
   }
-  # Exclude for both obs and pred, on the plain and IV bolus bases.  The IV
-  # bolus AUCs are built on the plain ones, so the plain percent extrapolated
-  # does not exclude them:  `aucivpext.inf.*` judges them.  Route-switching
-  # parameters (such as mrt.iv.* and vss.iv.*) are judged by `aucivpext.inf.*`
-  # only when that result is present and not NA in the interval, and by
-  # `aucpext.inf.*` otherwise.
-  plain_obs_deps <- exclude_nca_plain_aucinf_deps("aucinf.obs", "aucivinf.obs")
-  plain_pred_deps <-
-    exclude_nca_plain_aucinf_deps("aucinf.pred", "aucivinf.pred")
+  routes <- classify_routes(get.interval.cols())
+  plain_obs_deps <- exclude_nca_plain_aucinf_deps(
+    "aucinf.obs", "aucivinf.obs", routes
+  )
+  plain_pred_deps <- exclude_nca_plain_aucinf_deps(
+    "aucinf.pred", "aucivinf.pred", routes
+  )
   iv_obs_deps <- get.parameter.deps("aucivinf.obs")
   iv_pred_deps <- get.parameter.deps("aucivinf.pred")
   dual_obs <- intersect(plain_obs_deps, iv_obs_deps)

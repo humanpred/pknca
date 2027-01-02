@@ -213,9 +213,13 @@ test_that("aucivint is unchanged when every concentration after the bolus is mis
   expect_equal(
     pk.calc.auciv.int(
       conc = conc, time = time, start = 12, end = 24, time.dose = c(0, 12),
-      route = "intravascular", duration.dose = 0, auc = 100
+      route = "intravascular", duration.dose = 0
     ),
-    structure(NA_real_, exclude = "No concentration after the IV bolus dose in the interval")
+    structure(
+      NA_real_,
+      exclude = "No concentration after the IV bolus dose in the interval",
+      exclude_unused_args = "lambda.z"
+    )
   )
 })
 

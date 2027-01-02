@@ -35,7 +35,8 @@ pk.calc.auxcint(
   fun_log,
   fun_inf,
   ...,
-  .clast_name = "clast"
+  .clast_name = "clast",
+  .time_origin = NULL
 )
 
 pk.calc.aucint(conc, time, ..., options = list())
@@ -210,6 +211,9 @@ argument not accepted by \code{pk.calc.auxcint()} signals
 
 \item{.clast_name}{The name of \code{clast} in an error message:  the argument
 as the calling function names it (such as \code{clast.obs})}
+
+\item{.time_origin}{Internal: time origin for AUMC weighting (defaults to
+the interval start)}
 }
 \value{
 The AUXC for an interval of time as a number

@@ -726,115 +726,112 @@ test_that("multiple-dose MRT and Vss use the interval AUC/AUMC basis when tlast 
 
 test_that("multiple-dose MRT and Vss registry entries depend on interval AUCs", {
   ic <- get.interval.cols()
-  for (p in c("mrt.md.inf.obs", "mrt.ivmd.inf.obs")) {
-    expect_setequal(
-      ic[[p]]$depends,
-      c("aucint.inf.obs", "aumcint.inf.obs", "aucinf.obs")
+  expect_setequal(
+    ic[["mrt.md.inf.obs"]]$depends,
+    c("aucint.inf.obs", "aumcint.inf.obs", "aucinf.obs")
+  )
+  expect_false(any(c("auclast", "aumclast") %in% ic[["mrt.md.inf.obs"]]$depends))
+  expect_equal(
+    ic[["mrt.md.inf.obs"]]$formalsmap,
+    list(
+      auctau = "aucint.inf.obs",
+      aumctau = "aumcint.inf.obs",
+      aucinf = "aucinf.obs"
     )
-    expect_false(any(c("auclast", "aumclast") %in% ic[[p]]$depends))
-    expect_equal(
-      ic[[p]]$formalsmap,
-      list(
-        auctau = "aucint.inf.obs",
-        aumctau = "aumcint.inf.obs",
-        aucinf = "aucinf.obs"
-      )
-    )
-  }
-  for (p in c("mrt.md.inf.pred", "mrt.ivmd.inf.pred")) {
-    expect_setequal(
-      ic[[p]]$depends,
-      c("aucint.inf.pred", "aumcint.inf.pred", "aucinf.pred")
-    )
-    expect_false(any(c("auclast", "aumclast") %in% ic[[p]]$depends))
-  }
+  )
+  expect_setequal(
+    ic[["mrt.md.inf.pred"]]$depends,
+    c("aucint.inf.pred", "aumcint.inf.pred", "aucinf.pred")
+  )
+  expect_false(any(c("auclast", "aumclast") %in% ic[["mrt.md.inf.pred"]]$depends))
   expect_setequal(ic[["vss.md.inf.obs"]]$depends, c("cl.int.inf.obs", "mrt.md.inf.obs"))
   expect_setequal(ic[["vss.md.inf.pred"]]$depends, c("cl.int.inf.pred", "mrt.md.inf.pred"))
-  expect_setequal(ic[["vss.ivmd.inf.obs"]]$depends, c("cl.int.inf.obs", "mrt.ivmd.inf.obs"))
-  expect_setequal(ic[["vss.ivmd.inf.pred"]]$depends, c("cl.int.inf.pred", "mrt.ivmd.inf.pred"))
   expect_false("cl.last" %in% ic[["vss.md.inf.obs"]]$depends)
-  # IV MRT/Vss carry iv_bolus overrides on the C0-back-extrapolated basis
-  expect_equal(
-    ic[["mrt.ivmd.inf.obs"]]$by_route$iv_bolus,
-    list(
-      formalsmap = list(
-        auctau = "aucivint.inf.obs",
-        aumctau = "aumcivint.inf.obs",
-        aucinf = "aucivinf.obs"
-      ),
-      depends = c("aucivint.inf.obs", "aumcivint.inf.obs", "aucivinf.obs")
-    )
+
+  # IV MRT/Vss always use their matching auciv*/aumciv* and cl.iv* inputs
+  expect_setequal(
+    ic[["mrt.ivmd.inf.obs"]]$depends,
+    c("aucivint.inf.obs", "aumcivint.inf.obs", "aucivinf.obs")
   )
   expect_equal(
-    ic[["mrt.ivmd.inf.pred"]]$by_route$iv_bolus,
+    ic[["mrt.ivmd.inf.obs"]]$formalsmap,
     list(
-      formalsmap = list(
-        auctau = "aucivint.inf.pred",
-        aumctau = "aumcivint.inf.pred",
-        aucinf = "aucivinf.pred"
-      ),
-      depends = c("aucivint.inf.pred", "aumcivint.inf.pred", "aucivinf.pred")
+      auctau = "aucivint.inf.obs",
+      aumctau = "aumcivint.inf.obs",
+      aucinf = "aucivinf.obs"
     )
+  )
+  expect_setequal(
+    ic[["mrt.ivmd.inf.pred"]]$depends,
+    c("aucivint.inf.pred", "aumcivint.inf.pred", "aucivinf.pred")
   )
   expect_equal(
-    ic[["vss.ivmd.inf.obs"]]$by_route$iv_bolus,
+    ic[["mrt.ivmd.inf.pred"]]$formalsmap,
     list(
-      formalsmap = list(cl = "cl.ivint.inf.obs", mrt = "mrt.ivmd.inf.obs"),
-      depends = c("cl.ivint.inf.obs", "mrt.ivmd.inf.obs")
+      auctau = "aucivint.inf.pred",
+      aumctau = "aumcivint.inf.pred",
+      aucinf = "aucivinf.pred"
     )
+  )
+  expect_setequal(
+    ic[["vss.ivmd.inf.obs"]]$depends,
+    c("cl.ivint.inf.obs", "mrt.ivmd.inf.obs")
   )
   expect_equal(
-    ic[["vss.ivmd.inf.pred"]]$by_route$iv_bolus,
-    list(
-      formalsmap = list(cl = "cl.ivint.inf.pred", mrt = "mrt.ivmd.inf.pred"),
-      depends = c("cl.ivint.inf.pred", "mrt.ivmd.inf.pred")
-    )
+    ic[["vss.ivmd.inf.obs"]]$formalsmap,
+    list(cl = "cl.ivint.inf.obs", mrt = "mrt.ivmd.inf.obs")
   )
-  # Single-dose MRT family keeps plain defaults; IV forms override iv_bolus
+  expect_setequal(
+    ic[["vss.ivmd.inf.pred"]]$depends,
+    c("cl.ivint.inf.pred", "mrt.ivmd.inf.pred")
+  )
+  expect_equal(
+    ic[["vss.ivmd.inf.pred"]]$formalsmap,
+    list(cl = "cl.ivint.inf.pred", mrt = "mrt.ivmd.inf.pred")
+  )
+
+  # Single-dose MRT/Vss: plain forms use plain AUCs, IV forms use auciv*/aumciv*
   expect_setequal(ic[["mrt.inf.obs"]]$depends, c("aucinf.obs", "aumcinf.obs"))
   expect_setequal(ic[["mrt.last"]]$depends, c("auclast", "aumclast"))
-  expect_setequal(ic[["mrt.iv.inf.obs"]]$depends, c("aucinf.obs", "aumcinf.obs"))
+  expect_setequal(ic[["mrt.iv.inf.obs"]]$depends, c("aucivinf.obs", "aumcivinf.obs"))
   expect_equal(
-    ic[["mrt.iv.inf.obs"]]$by_route$iv_bolus,
-    list(
-      formalsmap = list(auc = "aucivinf.obs", aumc = "aumcivinf.obs"),
-      depends = c("aucivinf.obs", "aumcivinf.obs")
-    )
+    ic[["mrt.iv.inf.obs"]]$formalsmap,
+    list(auc = "aucivinf.obs", aumc = "aumcivinf.obs")
   )
+  expect_setequal(ic[["mrt.iv.inf.pred"]]$depends, c("aucivinf.pred", "aumcivinf.pred"))
   expect_equal(
-    ic[["mrt.iv.inf.pred"]]$by_route$iv_bolus,
-    list(
-      formalsmap = list(auc = "aucivinf.pred", aumc = "aumcivinf.pred"),
-      depends = c("aucivinf.pred", "aumcivinf.pred")
-    )
+    ic[["mrt.iv.inf.pred"]]$formalsmap,
+    list(auc = "aucivinf.pred", aumc = "aumcivinf.pred")
   )
+  expect_setequal(ic[["mrt.iv.last"]]$depends, c("aucivlast", "aumcivlast"))
   expect_equal(
-    ic[["mrt.iv.last"]]$by_route$iv_bolus,
-    list(
-      formalsmap = list(auc = "aucivlast", aumc = "aumcivlast"),
-      depends = c("aucivlast", "aumcivlast")
-    )
+    ic[["mrt.iv.last"]]$formalsmap,
+    list(auc = "aucivlast", aumc = "aumcivlast")
   )
+  expect_setequal(ic[["mrt.iv.all"]]$depends, c("aucivall", "aumcivall"))
   expect_equal(
-    ic[["vss.iv.inf.obs"]]$by_route$iv_bolus,
-    list(
-      formalsmap = list(cl = "cl.iv.inf.obs", mrt = "mrt.iv.inf.obs"),
-      depends = c("cl.iv.inf.obs", "mrt.iv.inf.obs")
-    )
+    ic[["mrt.iv.all"]]$formalsmap,
+    list(auc = "aucivall", aumc = "aumcivall")
   )
+  expect_setequal(ic[["vss.iv.inf.obs"]]$depends, c("cl.iv.inf.obs", "mrt.iv.inf.obs"))
   expect_equal(
-    ic[["vss.iv.inf.pred"]]$by_route$iv_bolus,
-    list(
-      formalsmap = list(cl = "cl.iv.inf.pred", mrt = "mrt.iv.inf.pred"),
-      depends = c("cl.iv.inf.pred", "mrt.iv.inf.pred")
-    )
+    ic[["vss.iv.inf.obs"]]$formalsmap,
+    list(cl = "cl.iv.inf.obs", mrt = "mrt.iv.inf.obs")
   )
+  expect_setequal(ic[["vss.iv.inf.pred"]]$depends, c("cl.iv.inf.pred", "mrt.iv.inf.pred"))
   expect_equal(
-    ic[["vss.iv.last"]]$by_route$iv_bolus,
-    list(
-      formalsmap = list(cl = "cl.iv.last", mrt = "mrt.iv.last"),
-      depends = c("cl.iv.last", "mrt.iv.last")
-    )
+    ic[["vss.iv.inf.pred"]]$formalsmap,
+    list(cl = "cl.iv.inf.pred", mrt = "mrt.iv.inf.pred")
+  )
+  expect_setequal(ic[["vss.iv.last"]]$depends, c("cl.iv.last", "mrt.iv.last"))
+  expect_equal(
+    ic[["vss.iv.last"]]$formalsmap,
+    list(cl = "cl.iv.last", mrt = "mrt.iv.last")
+  )
+  expect_setequal(ic[["vss.iv.all"]]$depends, c("cl.iv.all", "mrt.iv.all"))
+  expect_equal(
+    ic[["vss.iv.all"]]$formalsmap,
+    list(cl = "cl.iv.all", mrt = "mrt.iv.all")
   )
 })
 
@@ -1308,15 +1305,31 @@ test_that("deg.fluc uses cav.iv.last for IV bolus and cav.last for other routes"
     conc = c(10, 80, 40, 20, 10)
   )
   o_conc <- PKNCAconc(d_conc, conc ~ time | id)
-  ivl <- data.frame(
+  ivl_plain <- data.frame(
     start = 0,
     end = 4,
     deg.fluc = TRUE,
     cmax = TRUE,
     cmin = TRUE
   )
+  ivl_iv <- data.frame(
+    start = 0,
+    end = 4,
+    deg.fluc.iv = TRUE,
+    cmax = TRUE,
+    cmin = TRUE
+  )
+  ivl_both <- data.frame(
+    start = 0,
+    end = 4,
+    deg.fluc = TRUE,
+    deg.fluc.iv = TRUE,
+    cmax = TRUE,
+    cmin = TRUE
+  )
 
-  # IV bolus: uses cav.iv.last (back-extrapolated C0 basis)
+  # IV bolus: deg.fluc.iv uses cav.iv.last (back-extrapolated C0 basis),
+  # matching the former deg.fluc; deg.fluc always uses cav.last.
   o_dose_bolus <- PKNCAdose(
     data.frame(id = 1, time = 0, dose = 100),
     dose ~ time | id,
@@ -1327,17 +1340,18 @@ test_that("deg.fluc uses cav.iv.last for IV bolus and cav.last for other routes"
       PKNCAdata(
         o_conc,
         o_dose_bolus,
-        intervals = ivl,
+        intervals = ivl_both,
         options = list(auc.method = "linear")
       )
     )
   )
   vals_bolus <- stats::setNames(res_bolus$PPORRES, res_bolus$PPTESTCD)
   expect_equal(vals_bolus[["cav.iv.last"]], 56.25, tolerance = 1e-12)
-  expect_equal(vals_bolus[["deg.fluc"]], 1120 / 9, tolerance = 1e-12)
-  expect_false("cav.last" %in% names(vals_bolus))
+  expect_equal(vals_bolus[["deg.fluc.iv"]], 1120 / 9, tolerance = 1e-12)
+  expect_equal(vals_bolus[["cav.last"]], 37.5, tolerance = 1e-12)
+  expect_equal(vals_bolus[["deg.fluc"]], 560 / 3, tolerance = 1e-12)
 
-  # IV bolus without a t = 0 sample still computes deg.fluc via cav.iv.last
+  # IV bolus without a t = 0 sample still computes deg.fluc.iv via cav.iv.last
   o_conc_no0 <- PKNCAconc(d_conc[d_conc$time > 0, ], conc ~ time | id)
   res_bolus_no0 <- suppressWarnings(
     as.data.frame(
@@ -1345,7 +1359,7 @@ test_that("deg.fluc uses cav.iv.last for IV bolus and cav.last for other routes"
         PKNCAdata(
           o_conc_no0,
           o_dose_bolus,
-          intervals = ivl,
+          intervals = ivl_iv,
           options = list(auc.method = "linear")
         )
       )
@@ -1353,9 +1367,9 @@ test_that("deg.fluc uses cav.iv.last for IV bolus and cav.last for other routes"
   )
   vals_bolus_no0 <- stats::setNames(res_bolus_no0$PPORRES, res_bolus_no0$PPTESTCD)
   expect_equal(vals_bolus_no0[["cav.iv.last"]], 56.25, tolerance = 1e-12)
-  expect_equal(vals_bolus_no0[["deg.fluc"]], 1120 / 9, tolerance = 1e-12)
+  expect_equal(vals_bolus_no0[["deg.fluc.iv"]], 1120 / 9, tolerance = 1e-12)
 
-  # Extravascular: unchanged (uses cav.last)
+  # Extravascular: deg.fluc uses cav.last; deg.fluc.iv is NA
   o_dose_ev <- PKNCAdose(
     data.frame(id = 1, time = 0, dose = 100),
     dose ~ time | id,
@@ -1366,7 +1380,7 @@ test_that("deg.fluc uses cav.iv.last for IV bolus and cav.last for other routes"
       PKNCAdata(
         o_conc,
         o_dose_ev,
-        intervals = ivl,
+        intervals = ivl_plain,
         options = list(auc.method = "linear")
       )
     )
@@ -1376,7 +1390,7 @@ test_that("deg.fluc uses cav.iv.last for IV bolus and cav.last for other routes"
   expect_equal(vals_ev[["deg.fluc"]], 560 / 3, tolerance = 1e-12)
   expect_false("cav.iv.last" %in% names(vals_ev))
 
-  # IV infusion: unchanged (uses cav.last)
+  # IV infusion: deg.fluc.iv equals deg.fluc (both use plain AUC)
   o_dose_inf <- PKNCAdose(
     data.frame(id = 1, time = 0, dose = 100, dur = 0.5),
     dose ~ time | id,
@@ -1388,33 +1402,39 @@ test_that("deg.fluc uses cav.iv.last for IV bolus and cav.last for other routes"
       PKNCAdata(
         o_conc,
         o_dose_inf,
-        intervals = ivl,
+        intervals = ivl_both,
         options = list(auc.method = "linear")
       )
     )
   )
   vals_inf <- stats::setNames(res_inf$PPORRES, res_inf$PPTESTCD)
   expect_equal(vals_inf[["cav.last"]], 37.5, tolerance = 1e-12)
+  expect_equal(vals_inf[["cav.iv.last"]], 37.5, tolerance = 1e-12)
   expect_equal(vals_inf[["deg.fluc"]], 560 / 3, tolerance = 1e-12)
-  expect_false("cav.iv.last" %in% names(vals_inf))
+  expect_equal(vals_inf[["deg.fluc.iv"]], vals_inf[["deg.fluc"]], tolerance = 1e-12)
 
-  # Degenerate all-zero IV bolus profile gives NA deg.fluc with Cav is zero
+  # Degenerate all-zero IV bolus profile gives NA deg.fluc and deg.fluc.iv with Cav is zero
   o_conc_zero <- PKNCAconc(
     data.frame(id = 1, time = c(0, 1, 2, 4), conc = c(0, 0, 0, 0)),
     conc ~ time | id
   )
-  res_zero <- as.data.frame(
-    pk.nca(
-      PKNCAdata(
-        o_conc_zero,
-        o_dose_bolus,
-        intervals = data.frame(start = 0, end = 4, deg.fluc = TRUE)
+  expect_warning(
+    res_zero <- as.data.frame(
+      pk.nca(
+        PKNCAdata(
+          o_conc_zero,
+          o_dose_bolus,
+          intervals = data.frame(start = 0, end = 4, deg.fluc = TRUE, deg.fluc.iv = TRUE)
+        )
       )
-    )
+    ),
+    class = "pknca_warning_halflife_too_few_points"
   )
-  row_df <- res_zero[res_zero$PPTESTCD == "deg.fluc", , drop = FALSE]
-  expect_true(is.na(row_df$PPORRES))
-  expect_identical(row_df$exclude, "Cav is zero")
+  for (p in c("deg.fluc", "deg.fluc.iv")) {
+    row_df <- res_zero[res_zero$PPTESTCD == p, , drop = FALSE]
+    expect_true(is.na(row_df$PPORRES), info = p)
+    expect_identical(row_df$exclude, "Cav is zero", info = p)
+  }
 })
 
 test_that("pk.calc.swing", {
@@ -2604,10 +2624,9 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
   all_cols <- get.interval.cols()
   ns <- asNamespace("PKNCA")
   dose_formals <- c("dose", "dose1", "dose2", "time.dose")
-  # Concentrations at one dose, and the parameters calculated from them on a
-  # multi-dose interval (which resolves to the plain infusion basis)
+  # Concentrations at one dose, and the parameters calculated from them
   one_dose_params <- c(
-    PKNCA:::parameter_deps_for_route("c0", route = "iv_infusion"),
+    get.parameter.deps("c0"),
     get.parameter.deps("ceoi")
   )
 
@@ -2618,6 +2637,7 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
   sparse_params <- character(0)
   f_params <- character(0)
   one_tau_params <- character(0)
+  one_bolus_params <- character(0)
   weighted <- character(0)
 
   for (nm in sort(names(all_cols))) {
@@ -2642,6 +2662,9 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
     } else if (identical(spec$FUN, "pk.calc.mrt.md.iv")) {
       # Over one dosing interval only, which a two-dose interval is not
       one_tau_params <- c(one_tau_params, nm)
+    } else if (identical(spec$FUN, "pk.calc.auciv_pbext")) {
+      # Calculated only for a single IV bolus at the start of the interval
+      one_bolus_params <- c(one_bolus_params, nm)
     } else if (nm %in% one_dose_params) {
       one_dose_dose_params <- c(one_dose_dose_params, nm)
     } else if ("dose1" %in% formal_names) {
@@ -2654,16 +2677,13 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
       ev_params <- c(ev_params, nm)
     }
   }
-  expect_equal(
-    one_dose_dose_params,
-    c("c0", "ceoi", "cl.iv.all", "cl.iv.inf.obs", "cl.iv.inf.pred",
-      "cl.iv.last", "cl.iv.obs", "cl.iv.pred", "mrt.iv.all")
-  )
+  expect_equal(one_dose_dose_params, c("c0", "ceoi"))
   expect_equal(sparse_params, "cl.sparse.last")
   expect_equal(
     one_tau_params,
     c("mrt.ivmd.inf.obs", "mrt.ivmd.inf.pred", "mrt.ivmd.obs", "mrt.ivmd.pred")
   )
+  expect_equal(length(one_bolus_params), 12L)
   expect_equal(urine_params, "fe")
   expect_equal(length(f_params), 12L)
   expect_true(all(c("aucint.last", "half.life", "totdose", "cmax.dn") %in% ev_params))
@@ -2726,6 +2746,23 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
       info = p
     )
     expect_equal(res_tau$PPORRES[res_tau$PPTESTCD == p], NA_real_, info = p)
+  }
+
+  # Percent back-extrapolated over a two-bolus interval is NA with its reason
+  res_pbext <- two_dose_results(
+    co_iv, d_dose_even, one_bolus_params,
+    route = "intravascular", duration = 0
+  )
+  for (p in one_bolus_params) {
+    expect_equal(
+      res_pbext$exclude[res_pbext$PPTESTCD == p],
+      paste0(
+        "The percent back-extrapolated is calculated only for a single ",
+        "IV bolus at the start of the interval"
+      ),
+      info = p
+    )
+    expect_equal(res_pbext$PPORRES[res_pbext$PPTESTCD == p], NA_real_, info = p)
   }
 
   # A concentration at one dose is NA with its reason, as is every parameter
@@ -2937,15 +2974,17 @@ test_that("IV bolus MRT and Vss use the C0-back-extrapolated basis while infusio
     val_inf[["vss.iv.inf.obs"]],
     val_inf[["cl.inf.obs"]] * val_inf[["mrt.iv.inf.obs"]]
   )
-  # Infusions do not expand or report C0-basis dependencies
-  expect_false(any(c("c0", "aucivinf.obs", "aumcivinf.obs", "cl.iv.inf.obs") %in% res_inf$PPTESTCD))
+  # Infusions compute auciv*/aumciv* as plain AUCs without expanding c0
+  expect_false("c0" %in% res_inf$PPTESTCD)
+  expect_equal(val_inf[["aucivinf.obs"]], val_inf[["aucinf.obs"]])
+  expect_equal(val_inf[["aumcivinf.obs"]], val_inf[["aumcinf.obs"]])
 
-  # Infusion interval table does not offer bolus-only mrt.iv.all / vss.iv.all
+  # Infusion interval table offers mrt.iv.all / vss.iv.all under auc_type = "all"
   inf_tab <- pknca_interval_table(
     0, 24, dosing = "single", route = "iv_infusion", auc_type = "all", tier = "all"
   )
-  expect_false(any(inf_tab$mrt.iv.all %in% TRUE))
-  expect_false(any(inf_tab$vss.iv.all %in% TRUE))
+  expect_true(any(inf_tab$mrt.iv.all %in% TRUE))
+  expect_true(any(inf_tab$vss.iv.all %in% TRUE))
 
   # Steady-state IV bolus (k = 0.1, tau = 10, D = 1 -> truth CL = 0.1, MRT = 10, Vss = 1)
   k_ss <- 0.1
@@ -3042,7 +3081,7 @@ test_that("IV bolus MRT and Vss use the C0-back-extrapolated basis while infusio
     PKNCAconc(d_one, conc ~ time | ID),
     o_dose_bolus,
     intervals = data.frame(
-      start = 0, end = Inf, mrt.iv.last = TRUE, vss.iv.last = TRUE
+      start = 0, end = Inf, c0 = TRUE, mrt.iv.last = TRUE, vss.iv.last = TRUE
     )
   ))))
   val_one <- stats::setNames(res_one$PPORRES, res_one$PPTESTCD)
@@ -3110,4 +3149,59 @@ test_that("pk.calc.ceoi() lets an exact match win over a nearby sample", {
       exclude = "No non-missing concentration at the end of the infusion"
     )
   )
+})
+
+test_that("every .iv parameter in the registry depends only on .iv or auciv*/aumciv* parameters", {
+  ic <- get.interval.cols()
+  iv_params <- grep("\\.iv($|\\.)|\\.ivint\\.|\\.ivmd\\.", names(ic), value = TRUE)
+  expect_gte(length(iv_params), 80L)
+  expect_true(all(c(
+    "deg.fluc.iv", "mrt.iv.last", "mrt.iv.all", "mrt.iv.inf.obs",
+    "vss.iv.last", "vss.iv.all", "vss.iv.inf.obs",
+    "mrt.ivint.last", "vss.ivint.last",
+    "mrt.ivmd.inf.obs", "vss.ivmd.inf.obs",
+    "cl.iv.last", "vz.iv.inf.obs", "kel.iv.last", "thalf.eff.iv.last",
+    "cav.iv.last"
+  ) %in% iv_params))
+  allowed_re <- paste0(
+    "^au(m)?civ|",
+    "\\.iv($|\\.)|\\.ivint\\.|\\.ivmd\\.|",
+    "^(lambda\\.z|cmax|cmin|totdose)$"
+  )
+  for (p in iv_params) {
+    deps <- ic[[p]]$depends
+    expect_true(length(deps) > 0L, info = p)
+    expect_true(
+      all(grepl(allowed_re, deps)),
+      info = sprintf("%s depends on: %s", p, paste(deps, collapse = ", "))
+    )
+  }
+
+  # pknca_interval_table(), presets, and automatic intervals choose deg.fluc.iv
+  # for iv_bolus and deg.fluc for other routes
+  for (dosing in c("multiple", "steady_state")) {
+    tbl_bolus <- pknca_interval_table(
+      0, 24, dosing = dosing, route = "iv_bolus", tier = "all"
+    )
+    expect_true(any(tbl_bolus$deg.fluc.iv %in% TRUE), info = dosing)
+    expect_false(any(tbl_bolus$deg.fluc %in% TRUE), info = dosing)
+
+    for (r in c("extravascular", "iv_infusion", "iv_continuous_infusion")) {
+      tbl_other <- pknca_interval_table(
+        0, 24, dosing = dosing, route = r, tier = "all"
+      )
+      expect_true(any(tbl_other$deg.fluc %in% TRUE), info = paste(dosing, r))
+      expect_false(any(tbl_other$deg.fluc.iv %in% TRUE), info = paste(dosing, r))
+    }
+  }
+  tbl_preset_bolus <- pknca_interval_table(
+    0, 24, preset = "steady_state", route = "iv_bolus", include = "fluctuation"
+  )
+  expect_true(any(tbl_preset_bolus$deg.fluc.iv %in% TRUE))
+  expect_false(any(tbl_preset_bolus$deg.fluc %in% TRUE))
+  tbl_preset_inf <- pknca_interval_table(
+    0, 24, preset = "steady_state", route = "iv_infusion", include = "fluctuation"
+  )
+  expect_true(any(tbl_preset_inf$deg.fluc %in% TRUE))
+  expect_false(any(tbl_preset_inf$deg.fluc.iv %in% TRUE))
 })

@@ -313,12 +313,7 @@ warn_interval_parameters <- function(intervals, data) {
   warn_deprecated_sparse_parameters(requested)
   warn_deprecated_renamed_parameters(requested)
   # Parameters that no single context gives together
-  warn_inconsistent_interval_parameters(
-    intervals,
-    route = intervals_route_classes(
-      intervals, as_PKNCAdose(data), as_PKNCAconc(data)
-    )
-  )
+  warn_inconsistent_interval_parameters(intervals)
   invisible(intervals)
 }
 
@@ -392,18 +387,9 @@ interval_auc_base_param <- function(param, all_intervals, finite_only, int_param
 # every parameter calculated from one (see parameter_basis_aucs()), mapping each
 # name to its base parameter for an infinite end (or NA when none exists).
 # Cached until the registry changes.
-interval_auc_params <- function(route = NULL) {
-  if (!is.null(route)) {
-    route <- match.arg(route, choices = pknca_routes())
-  }
+interval_auc_params <- function() {
   all_intervals <- get.interval.cols()
-  route_key <- route %||% ".all"
-  cached <-
-    interval_cols_cache_get(
-      "interval_auc_params",
-      all_intervals,
-      key = route_key
-    )
+  cached <- interval_cols_cache_get("interval_auc_params", all_intervals)
   if (!is.null(cached)) {
     return(cached)
   }
@@ -411,20 +397,20 @@ interval_auc_params <- function(route = NULL) {
   # auc_basis_families() already holds the named roots; only the others (the
   # historical aliases and parameters registered with the same function) are
   # searched here
-  families <- auc_basis_families(route = route)
+  families <- auc_basis_families()
   families <- families[intersect(roots, names(families))]
   other_roots <- setdiff(roots, names(families))
   families <-
     c(
       families,
       stats::setNames(
-        lapply(X = other_roots, FUN = parameter_deps_for_route, route = route),
+        lapply(X = other_roots, FUN = get.parameter.deps),
         other_roots
       )
     )
-  basis <- parameter_basis_aucs(families, route = route)
+  basis <- parameter_basis_aucs(families)
   found <- sort(names(basis))
-  finite_only <- finite_interval_params(interval_aucs = FALSE, route = route)
+  finite_only <- finite_interval_params(interval_aucs = FALSE)
   value <-
     vapply(
       X = stats::setNames(nm = found),
@@ -434,12 +420,7 @@ interval_auc_params <- function(route = NULL) {
       int_params = found,
       FUN.VALUE = NA_character_
     )
-  interval_cols_cache_set(
-    "interval_auc_params",
-    value,
-    all_intervals,
-    key = route_key
-  )
+  interval_cols_cache_set("interval_auc_params", value, all_intervals)
   value
 }
 

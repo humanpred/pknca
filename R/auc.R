@@ -512,6 +512,7 @@ unify_sparse_result <- function(x, name, method) {
       class = "pknca_error_internal_sparse_result_shape"
     )
   }
+  excl <- attr(x[[1]], "exclude", exact = TRUE)
   ret <-
     stats::setNames(
       # as.numeric() drops the per-column method attributes
@@ -519,6 +520,9 @@ unify_sparse_result <- function(x, name, method) {
       nm = paste0(name, c("", "_se", "_df"))
     )
   attr(ret, "method") <- method
+  if (!is.null(excl)) {
+    attr(ret, "exclude") <- excl
+  }
   ret
 }
 
@@ -643,57 +647,90 @@ pk.calc.aumcinf.obs_sparse <- function(conc, time, subject, lambda.z,
 sparse_auxc_result <- function(conc, time, subject, lambda.z = NA,
                                lambda.z.time.first = NA, lambda.z.time.last = NA,
                                lambda.z.n.points = NA, moment, extrapolate,
-                               auc.type = "AUClast", iv_bolus = FALSE, name,
-                               ..., options) {
-  # The errors name the argument of the exported estimator that called this
-  call <- rlang::caller_env()
+                               auc.type = "AUClast", bolus_times = numeric(0),
+                               dose_times = bolus_times,
+                               start_conc = NA_real_, start_exclude = NULL,
+                               time_offset = 0, name, ..., options,
+                               exclude = NULL, call = rlang::caller_env()) {
   dots <- sparse_check_dots(..., call = call)
-  abort_invalid(
-    length(lambda.z) != 1 || !(is.numeric(lambda.z) || is.logical(lambda.z) || is.na(lambda.z)),
-    "lambda.z", "Must be one number (or NA)",
-    class = "pknca_error_lambdaz_invalid", call = call
-  )
-  for (current_name in c("lambda.z.time.first", "lambda.z.time.last")) {
-    current <- get(current_name)
+  if (!is.null(exclude)) {
+    used_hl <- FALSE
+    ret <- unify_sparse_result(
+      data.frame(NA_real_, NA_real_, NA_real_),
+      name = name,
+      method = c("AUC: linear", "Sparse: arithmetic mean, <=50% BLQ")
+    )
+    attr(ret, "exclude") <- exclude
+  } else {
     abort_invalid(
-      (is.character(current) && !(length(current) == 1 && is.na(current))) || is.list(current),
-      current_name, "Must be a number (or NA)",
+      length(lambda.z) != 1 ||
+        !(is.numeric(lambda.z) || is.logical(lambda.z) || is.na(lambda.z)),
+      "lambda.z", "Must be one number (or NA)",
       class = "pknca_error_lambdaz_invalid", call = call
     )
-  }
-  abort_invalid(
-    length(lambda.z.n.points) != 1 || is.character(lambda.z.n.points) || is.list(lambda.z.n.points) ||
-      (is.numeric(lambda.z.n.points) && !is.na(lambda.z.n.points) &&
-         (!is.finite(lambda.z.n.points) || lambda.z.n.points != round(lambda.z.n.points))),
-    "lambda.z.n.points", "Must be one whole number (or NA)",
-    class = "pknca_error_lambdaz_invalid", call = call
-  )
-  lambda_z_se <- PKNCA.choose.option(name="sparse_lambda_z_se", options=options)
-  result <-
-    sparse_auxc_obs(
-      conc=conc, time=time, subject=subject, lambda.z=lambda.z,
-      lambda.z.time.first=lambda.z.time.first, lambda.z.time.last=lambda.z.time.last,
-      lambda.z.n.points=lambda.z.n.points, moment=moment, extrapolate=extrapolate,
-      auc.type=auc.type, iv_bolus=iv_bolus, lambda_z_se=lambda_z_se,
-      hl_method=PKNCA.choose.option(name="hl_method", options=options),
-      conc.blq=dots$conc.blq, options=options, .call = call
-    )
-  unify_sparse_result(
-    data.frame(result$estimate, result$se, result$df),
-    name=name,
-    method=
-      c(
-        "AUC: linear", "Sparse: arithmetic mean, <=50% BLQ",
-        if (!is.na(result$c0_method)) {
-          paste0("Sparse C0: ", result$c0_method, " on the mean profile")
-        },
-        if (extrapolate && lambda_z_se == "delta") {
-          "Sparse SE: delta method for lambda.z"
-        } else if (extrapolate) {
-          "Sparse SE: lambda.z treated as known (Yuan 1993)"
-        }
+    for (current_name in c("lambda.z.time.first", "lambda.z.time.last")) {
+      current <- get(current_name)
+      abort_invalid(
+        (is.character(current) && !(length(current) == 1 && is.na(current))) ||
+          is.list(current),
+        current_name, "Must be a number (or NA)",
+        class = "pknca_error_lambdaz_invalid", call = call
       )
-  )
+    }
+    abort_invalid(
+      length(lambda.z.n.points) != 1 || is.character(lambda.z.n.points) ||
+        is.list(lambda.z.n.points) ||
+        (is.numeric(lambda.z.n.points) && !is.na(lambda.z.n.points) &&
+           (!is.finite(lambda.z.n.points) ||
+              lambda.z.n.points != round(lambda.z.n.points))),
+      "lambda.z.n.points", "Must be one whole number (or NA)",
+      class = "pknca_error_lambdaz_invalid", call = call
+    )
+    lambda_z_se <- PKNCA.choose.option(
+      name = "sparse_lambda_z_se", options = options
+    )
+    result <-
+      sparse_auxc_obs(
+        conc = conc, time = time, subject = subject, lambda.z = lambda.z,
+        lambda.z.time.first = lambda.z.time.first,
+        lambda.z.time.last = lambda.z.time.last,
+        lambda.z.n.points = lambda.z.n.points, moment = moment,
+        extrapolate = extrapolate, auc.type = auc.type,
+        bolus_times = bolus_times, dose_times = dose_times,
+        start_conc = start_conc,
+        start_exclude = start_exclude, time_offset = time_offset,
+        lambda_z_se = lambda_z_se,
+        hl_method = PKNCA.choose.option(name = "hl_method", options = options),
+        conc.blq = dots$conc.blq, options = options, .call = call
+      )
+    used_hl <- isTRUE(result$used_hl)
+    ret <- unify_sparse_result(
+      data.frame(result$estimate, result$se, result$df),
+      name = name,
+      method =
+        c(
+          "AUC: linear", "Sparse: arithmetic mean, <=50% BLQ",
+          if (!is.na(result$c0_method)) {
+            paste0("Sparse C0: ", result$c0_method, " on the mean profile")
+          },
+          if (!extrapolate && used_hl) {
+            paste0(pknca_extrap_method_prefix, pknca_extrap_method_halflife)
+          },
+          if (used_hl && lambda_z_se == "delta") {
+            "Sparse SE: delta method for lambda.z"
+          } else if (used_hl) {
+            "Sparse SE: lambda.z treated as known (Yuan 1993)"
+          }
+        )
+    )
+  }
+  if ((!extrapolate || !is.null(exclude)) && !used_hl) {
+    attr(ret, "exclude_unused_args") <- c(
+      "lambda.z", "lambda.z.time.first", "lambda.z.time.last",
+      "lambda.z.n.points"
+    )
+  }
+  ret
 }
 
 # Add the columns to the interval specification

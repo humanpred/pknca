@@ -614,7 +614,14 @@ vector_dose_check_value_oracle <- function(
       auc_val2 <- vector_dose_param_val(res2$df, spec$formalsmap$auc)
       expect_true(is.na(excl2), info = param)
       expect_equal(val2, 100 / auc_val2, tolerance = 1e-10, info = param)
-      expect_equal(val2, val1, tolerance = 1e-10, info = param)
+      # Two IV boluses back-extrapolate both doses, so auciv* is larger than
+      # with a single bolus on the same curve and clearance is smaller.
+      if (identical(res2$fixture, "iv_bolus") &&
+          grepl("^auciv", spec$formalsmap$auc)) {
+        expect_true(val2 < val1, info = param)
+      } else {
+        expect_equal(val2, val1, tolerance = 1e-10, info = param)
+      }
     }
   } else if (identical(spec$FUN, "pk.calc.f")) {
     auc_ref_name <- spec$formalsmap$auc1$param
@@ -742,7 +749,7 @@ test_that("registry gate: every parameter with a dose formal returns one valid r
     intersect(gap_names, as.character(names(VECTOR_DOSE_SCALAR_EXCEPTIONS))),
     character(0)
   )
-  c0_dependents <- PKNCA:::parameter_deps_for_route("c0", route = "iv_infusion")
+  c0_dependents <- get.parameter.deps("c0")
 
   active_params <- setdiff(params, as.character(names(VECTOR_DOSE_SCALAR_EXCEPTIONS)))
   triggered_gaps <- character(0)
@@ -925,8 +932,8 @@ test_that("sibling ae-based, sparse dose, and IV bolus multi-dose parameters ret
     }
   }
 
-  # IV bolus two-dose interval: cl.ivint.* matches single-dose total, while
-  # mrt.iv.last uses the plain basis with MIT = (50 * 0 + 50 * 12) / 100 = 6.
+  # IV bolus two-dose interval: both boluses are back-extrapolated for
+  # aucivint.last and aucivlast/aumcivlast, with MIT = (50 * 0 + 50 * 12) / 100 = 6.
   res_ivint2 <- vector_dose_run_single_param(
     param = "cl.ivint.last",
     spec = all_cols[["cl.ivint.last"]],
@@ -943,7 +950,7 @@ test_that("sibling ae-based, sparse dose, and IV bolus multi-dose parameters ret
   )
   expect_true(isTRUE(res_ivint2$ok))
   expect_equal(nrow(res_ivint2$row), 1L)
-  expect_equal(res_ivint2$row$PPORRES[1], res_ivint1$row$PPORRES[1], tolerance = 1e-10)
+  expect_true(res_ivint2$row$PPORRES[1] < res_ivint1$row$PPORRES[1])
   expect_equal(
     res_ivint2$row$PPORRES[1],
     100 / vector_dose_param_val(res_ivint2$df, "aucivint.last"),
@@ -961,8 +968,8 @@ test_that("sibling ae-based, sparse dose, and IV bolus multi-dose parameters ret
   expect_equal(nrow(res_mrt_bolus2$row), 1L)
   expect_equal(
     res_mrt_bolus2$row$PPORRES[1],
-    vector_dose_param_val(res_mrt_bolus2$df, "aumclast") /
-      vector_dose_param_val(res_mrt_bolus2$df, "auclast") - 6,
+    vector_dose_param_val(res_mrt_bolus2$df, "aumcivlast") /
+      vector_dose_param_val(res_mrt_bolus2$df, "aucivlast") - 6,
     tolerance = 1e-10
   )
 })
@@ -1090,7 +1097,7 @@ test_that("vector-dose gate catches a newly registered scalar-dose parameter and
       res2 = res_unoracled2,
       val1 = res_unoracled1$row$PPORRES[1],
       fixtures = fixtures,
-      c0_dependents = PKNCA:::parameter_deps_for_route("c0", route = "iv_infusion")
+      c0_dependents = get.parameter.deps("c0")
     ),
     message = "no value oracle for FUN vector_dose_unoracled_fn"
   )

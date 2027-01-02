@@ -1569,7 +1569,6 @@ test_that("a chain of imputation methods excludes what any of its methods exclud
   expect_equal(impute_exclusions("end_conc_drop"), c("ctrough", c0_only_set))
   expect_equal(impute_exclusions(NA_character_), character(0))
   expect_equal(impute_exclusions(""), character(0))
-  expect_equal(impute_exclusions(NA_character_, route = "iv_bolus"), character(0))
   # A chain is the union, in either order and with either separator or the
   # function name prefix
   expect_setequal(impute_exclusions("start_predose,start_cmin"), start_cmin_set)
@@ -1938,77 +1937,10 @@ test_that("context_auc_basis() switches roots by route, dosing, auc_type, and cl
   }
 })
 
-test_that("pknca_interval_table() selects by_route parameters using the table's route", {
-  local_interval_cols()
-  base_bolus_last <- params_of_all(
-    pknca_interval_table(0, 24, "single", route = "iv_bolus", tier = "all", auc_type = "last")
-  )
-  base_bolus_all <- params_of_all(
-    pknca_interval_table(0, 24, "single", route = "iv_bolus", tier = "all", auc_type = "all")
-  )
-  base_inf_last <- params_of_all(
-    pknca_interval_table(0, 24, "single", route = "iv_infusion", tier = "all", auc_type = "last")
-  )
-  base_inf_all <- params_of_all(
-    pknca_interval_table(0, 24, "single", route = "iv_infusion", tier = "all", auc_type = "all")
-  )
-
-  # Uses auclast on non-bolus routes and aucivlast on iv_bolus
-  local_by_route_param(
-    "pknca_test_tbl_br_auc",
-    plain = "auclast",
-    iv_bolus = "aucivlast",
-    pretty_name = "Test table route AUC",
-    desc = "Test table route AUC",
-    selection = list(concept = "auc")
-  )
-  # Uses cmax (no AUC) on non-bolus routes and aucivlast on iv_bolus
-  local_by_route_param(
-    "pknca_test_tbl_br_cmax",
-    plain = "cmax",
-    iv_bolus = "aucivlast",
-    pretty_name = "Test table route Cmax",
-    desc = "Test table route Cmax",
-    selection = list(concept = "peak_conc")
-  )
-
-  # Offered on both iv_bolus and iv_infusion when auc_type = "last", not "all";
-  # pknca_test_tbl_br_cmax is not AUC-basis-dependent on non-bolus routes so it
-  # stays offered on iv_infusion even with auc_type = "all".
-  bolus_last <- params_of_all(
-    pknca_interval_table(0, 24, "single", route = "iv_bolus", tier = "all", auc_type = "last")
-  )
-  bolus_all <- params_of_all(
-    pknca_interval_table(0, 24, "single", route = "iv_bolus", tier = "all", auc_type = "all")
-  )
-  inf_last <- params_of_all(
-    pknca_interval_table(0, 24, "single", route = "iv_infusion", tier = "all", auc_type = "last")
-  )
-  inf_all <- params_of_all(
-    pknca_interval_table(0, 24, "single", route = "iv_infusion", tier = "all", auc_type = "all")
-  )
-  expect_equal(
-    sort(bolus_last),
-    sort(c(base_bolus_last, "pknca_test_tbl_br_auc", "pknca_test_tbl_br_cmax"))
-  )
-  expect_equal(sort(bolus_all), sort(base_bolus_all))
-  expect_equal(
-    sort(inf_last),
-    sort(c(base_inf_last, "pknca_test_tbl_br_auc", "pknca_test_tbl_br_cmax"))
-  )
-  expect_equal(
-    sort(inf_all),
-    sort(c(base_inf_all, "pknca_test_tbl_br_cmax"))
-  )
-})
-
-test_that("bolus interval tables place CL, Vz, MRT, and Vss on the auciv dependency chain", {
-  families_bolus <- PKNCA:::auc_basis_families(route = "iv_bolus")
-  iv_roots <- grep("^au(m)?civ", names(families_bolus), value = TRUE)
-  on_auciv_bolus <- unique(unlist(families_bolus[iv_roots], use.names = FALSE))
-
-  families_inf <- PKNCA:::auc_basis_families(route = "iv_infusion")
-  on_auciv_inf <- unique(unlist(families_inf[iv_roots], use.names = FALSE))
+test_that("bolus interval tables place CL, Vz, MRT, Vss, and deg.fluc.iv on the auciv dependency chain", {
+  families <- PKNCA:::auc_basis_families()
+  iv_roots <- grep("^au(m)?civ", names(families), value = TRUE)
+  on_auciv <- unique(unlist(families[iv_roots], use.names = FALSE))
 
   single_bolus <- params_of_all(
     pknca_interval_table(0, Inf, dosing = "single", route = "iv_bolus", tier = "all")
@@ -2021,7 +1953,7 @@ test_that("bolus interval tables place CL, Vz, MRT, and Vss on the auciv depende
   )
   for (p in single_check) {
     expect_true(p %in% single_bolus, info = p)
-    expect_true(p %in% on_auciv_bolus, info = p)
+    expect_true(p %in% on_auciv, info = p)
   }
 
   ss_bolus <- params_of_all(
@@ -2031,19 +1963,29 @@ test_that("bolus interval tables place CL, Vz, MRT, and Vss on the auciv depende
     "cl.ivint.last", "cl.ivint.inf.obs",
     "vz.ivint.last", "vz.ivint.inf.obs",
     "mrt.ivint.last", "mrt.ivint.inf.obs", "mrt.ivmd.inf.obs",
-    "vss.ivint.last", "vss.ivint.inf.obs", "vss.ivmd.inf.obs"
+    "vss.ivint.last", "vss.ivint.inf.obs", "vss.ivmd.inf.obs",
+    "deg.fluc.iv"
   )
   for (p in ss_check) {
     expect_true(p %in% ss_bolus, info = p)
-    expect_true(p %in% on_auciv_bolus, info = p)
+    expect_true(p %in% on_auciv, info = p)
   }
+  expect_false("deg.fluc" %in% ss_bolus)
 
-  # On an infusion, route-switching MRT and Vss are NOT on the auciv chain
+  # On an infusion, deg.fluc (not deg.fluc.iv) is chosen, while IV MRT and Vss
+  # remain on the auciv dependency chain (which computes the plain AUC for an
+  # infusion)
+  ss_inf <- params_of_all(
+    pknca_interval_table(0, 24, dosing = "steady_state", route = "iv_infusion", tier = "all")
+  )
+  expect_true("deg.fluc" %in% ss_inf)
+  expect_false("deg.fluc.iv" %in% ss_inf)
   for (p in c(
-    "mrt.iv.last", "mrt.iv.inf.obs", "vss.iv.last", "vss.iv.inf.obs",
+    "mrt.iv.last", "mrt.iv.all", "mrt.iv.inf.obs",
+    "vss.iv.last", "vss.iv.all", "vss.iv.inf.obs",
     "mrt.ivmd.inf.obs", "vss.ivmd.inf.obs"
   )) {
-    expect_false(p %in% on_auciv_inf, info = p)
+    expect_true(p %in% on_auciv, info = p)
   }
 })
 
@@ -2094,10 +2036,13 @@ test_that("pknca_interval_table() places every c0-only parameter on the impute =
       include = c("ratio.c0", "mr.c0")
     )
     expect_equal(nrow(ret_d), 2L, info = dosing)
-    expect_true(is.na(ret_d$impute[1]), info = dosing)
-    expect_equal(params_of(ret_d, 1), c("c0", "mr.c0", "ratio.c0"), info = dosing)
+    unimp_row <- which(is.na(ret_d$impute))
+    imp_row <- which(!is.na(ret_d$impute))
+    expect_length(unimp_row, 1L)
+    expect_length(imp_row, 1L)
+    expect_equal(params_of(ret_d, unimp_row), c("c0", "mr.c0", "ratio.c0"), info = dosing)
     expect_equal(
-      intersect(params_of(ret_d, 2), c("c0", "mr.c0", "ratio.c0")),
+      intersect(params_of(ret_d, imp_row), c("c0", "mr.c0", "ratio.c0")),
       character(0),
       info = dosing
     )
@@ -2132,17 +2077,8 @@ test_that("pknca_interval_table() places every c0-only parameter on the impute =
   expect_equal(params_of(tbl_only_c0, 1), c("c0", "mr.c0", "ratio.c0"))
 
   # A newly registered parameter that depends only on c0 is picked up via
-  # c0_only_params() without maintaining a separate list, and a route-specific
-  # c0-only dependency is excluded only on that route
-  local_by_route_param(
-    "pknca_test_c0_route_tbl",
-    plain = "auclast",
-    iv_bolus = "c0",
-    unit_type = "conc",
-    pretty_name = "Test route C0 only",
-    desc = "Test route-specific c0-only parameter",
-    selection = list(concept = "auc")
-  )
+  # c0_only_params() without maintaining a separate list
+  local_interval_cols()
   add.interval.col(
     "pknca_test_c0_only_tbl",
     FUN = "pk.calc.dn",
@@ -2159,24 +2095,14 @@ test_that("pknca_interval_table() places every c0-only parameter on the impute =
     0, 24,
     dosing = "single",
     route = "iv_bolus",
-    include = c("pknca_test_c0_only_tbl", "pknca_test_c0_route_tbl")
+    include = "pknca_test_c0_only_tbl"
   )
   expect_equal(nrow(tbl_custom_bolus), 2L)
   expect_equal(tbl_custom_bolus$impute, c(NA_character_, "start_predose_conc0"))
   expect_equal(
     params_of(tbl_custom_bolus, 1),
-    sort(c("c0", "pknca_test_c0_only_tbl", "pknca_test_c0_route_tbl"))
+    sort(c("c0", "pknca_test_c0_only_tbl"))
   )
-
-  tbl_custom_inf <- pknca_interval_table(
-    0, 24,
-    dosing = "single",
-    route = "iv_infusion",
-    include = "pknca_test_c0_route_tbl"
-  )
-  expect_equal(nrow(tbl_custom_inf), 1L)
-  expect_equal(tbl_custom_inf$impute, "start_predose_conc0")
-  expect_true("pknca_test_c0_route_tbl" %in% params_of(tbl_custom_inf, 1))
 })
 
 test_that("pknca_interval_context() and pknca_interval_rows() handle mixed ends, extras, and degenerate inputs", {

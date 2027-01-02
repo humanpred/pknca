@@ -884,18 +884,6 @@ test_that("an interval ending just after a sample is not NaN (#942)", {
 })
 
 auc_test_check_iv_int_method <- function(fn, fn_name, method) {
-  is_aumc <- identical(fn_name, "pk.calc.aumciv.int")
-  base_fn <- if (is_aumc) pk.calc.aumcint.last else pk.calc.aucint.last
-  auxc_arg <- if (is_aumc) "aumc" else "auc"
-  base_val <- base_fn(
-    conc = c(1, 3, 2, 1),
-    time = c(-1, 0.5, 1, 2),
-    start = 0,
-    end = 2,
-    time.dose = 0,
-    route = "intravascular",
-    method = method
-  )
   call_args <- list(
     conc = c(1, 3, 2, 1),
     time = c(-1, 0.5, 1, 2),
@@ -905,7 +893,6 @@ auc_test_check_iv_int_method <- function(fn, fn_name, method) {
     route = "intravascular",
     options = list(auc.method = method)
   )
-  call_args[[auxc_arg]] <- base_val
   v_last <- do.call(fn, call_args)
   expect_equal(
     attr(v_last, "method"),
@@ -922,7 +909,6 @@ auc_test_check_iv_int_method <- function(fn, fn_name, method) {
   call_args_inf$auc.type <- "AUCinf"
   call_args_inf$lambda.z <- 1
   call_args_inf$clast <- 1
-  call_args_inf[[auxc_arg]] <- 2
   v_inf <- do.call(fn, call_args_inf)
   expect_equal(
     attr(v_inf, "method"),
@@ -940,6 +926,11 @@ auc_test_check_direct_method <- function(fn, fn_name, auc_args, method) {
   if (fn_name %in% c("pk.calc.aucint", "pk.calc.aumcint")) {
     # Generic interval wrappers forward interval bounds through `...`.
     args_fun$interval <- auc_args$interval
+  }
+  if (fn_name %in% c("pk.calc.auciv", "pk.calc.aumciv")) {
+    # Direct calls without `time.dose` do not accept interval bounds.
+    args_fun$start <- NULL
+    args_fun$end <- NULL
   }
   args_fun$method <- method
   v <- do.call(fn, args_fun)
@@ -1142,11 +1133,6 @@ test_that("an argument that the calculation does not use is not checked, whateve
     as.numeric(pk.calc.aucint(conc, time, interval = c(0, 8), lambda.z = a_date, clast = a_date)),
     as.numeric(pk.calc.aucint(conc, time, interval = c(0, 8)))
   )
-  # An interval that does not start at an IV bolus is NA before the AUC is used
-  for (bad in list("0.1", list(0.1))) {
-    expect_true(is.na(pk.calc.auciv.int(conc, time, start = 0, end = 8, time.dose = 0, auc = bad)))
-    expect_true(is.na(pk.calc.aumciv.int(conc, time, start = 0, end = 8, time.dose = 0, aumc = bad)))
-  }
 })
 
 test_that("AUCinf and AUMCinf extrapolate from a BLQ value after Tlast that conc.blq replaces with a number", {

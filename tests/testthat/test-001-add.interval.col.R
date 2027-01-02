@@ -15,7 +15,7 @@ test_that("sparse-derived parameters are each registered exactly once", {
   expect_equal(anyDuplicated(names(cols)), 0L)
   # Pin the registry size so that a lost or accumulating registration is
   # caught; update the value when a parameter is added or removed.
-  expect_length(cols, 405)
+  expect_length(cols, 406)
 })
 
 test_that("add.interval.col", {
@@ -196,8 +196,7 @@ test_that("add.interval.col", {
       formula=NULL,
       formula_note=NULL,
       tier="uncommon",
-      selection=list(),
-      by_route=list()
+      selection=list()
     )
   )
   expect_equal(
@@ -221,8 +220,7 @@ test_that("add.interval.col", {
       formula=NULL,
       formula_note=NULL,
       tier="uncommon",
-      selection=list(),
-      by_route=list()
+      selection=list()
     )
   )
   expect_equal(
@@ -246,8 +244,7 @@ test_that("add.interval.col", {
       formula=NULL,
       formula_note=NULL,
       tier="uncommon",
-      selection=list(),
-      by_route=list()
+      selection=list()
     )
   )
 })
@@ -694,192 +691,17 @@ test_that("add.interval.col drops the values cached from the registry", {
   expect_false(exists("interval.cols_derived", envir = PKNCA:::.PKNCAEnv, inherits = FALSE))
 })
 
-test_that("add.interval.col validates by_route with classed errors", {
+test_that("add.interval.col does not accept by_route", {
   local_interval_cols()
-  # Wrong type or unnamed/duplicate route names
   expect_error(
     add.interval.col(
-      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
-      pretty_name = "test", by_route = 1
-    ),
-    class = "pknca_error_by_route_not_list"
-  )
-  expect_error(
-    add.interval.col(
-      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
-      pretty_name = "test", by_route = list(list(depends = "auclast"))
-    ),
-    class = "pknca_error_by_route_not_list"
-  )
-  expect_error(
-    add.interval.col(
-      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
+      name = "pknca_test_br",
+      FUN = "pk.calc.cl",
+      unit_type = "clearance",
       pretty_name = "test",
-      by_route = list(iv_bolus = list(), iv_bolus = list())
+      by_route = list()
     ),
-    class = "pknca_error_by_route_not_list"
-  )
-  # Sparse-only parameter and FUN = NA parameter
-  expect_error(
-    add.interval.col(
-      name = "pknca_test_br", FUN = NA, FUN_sparse = "mean",
-      unit_type = "conc", pretty_name = "test",
-      by_route = list(iv_bolus = list(depends = "cmax"))
-    ),
-    class = "pknca_error_by_route_sparse_only"
-  )
-  expect_error(
-    add.interval.col(
-      name = "pknca_test_br", FUN = NA, unit_type = "conc",
-      pretty_name = "test",
-      by_route = list(iv_bolus = list(depends = "cmax"))
-    ),
-    class = "pknca_error_by_route_with_na_fun"
-  )
-  # Empty by_route is allowed when FUN is NA or sparse-only
-  expect_no_error(
-    add.interval.col(
-      name = "pknca_test_br_empty", FUN = NA, FUN_sparse = "mean",
-      unit_type = "conc", pretty_name = "test", by_route = list()
-    )
-  )
-  # Unknown route name
-  expect_error(
-    add.interval.col(
-      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
-      pretty_name = "test",
-      by_route = list(oral = list(depends = "auclast"))
-    ),
-    class = "pknca_error_by_route_unknown_route"
-  )
-  expect_error(
-    add.interval.col(
-      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
-      pretty_name = "test",
-      by_route = list(iv = list(depends = "aucivlast"))
-    ),
-    class = "pknca_error_by_route_unknown_route"
-  )
-  # Route entry wrong type or unnamed
-  expect_error(
-    add.interval.col(
-      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
-      pretty_name = "test",
-      by_route = list(iv_bolus = "aucivlast")
-    ),
-    class = "pknca_error_by_route_entry_not_list"
-  )
-  expect_error(
-    add.interval.col(
-      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
-      pretty_name = "test",
-      by_route = list(iv_bolus = list("aucivlast"))
-    ),
-    class = "pknca_error_by_route_entry_not_list"
-  )
-  # Unknown element in route entry
-  expect_error(
-    add.interval.col(
-      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
-      pretty_name = "test",
-      by_route = list(iv_bolus = list(FUN = "mean"))
-    ),
-    class = "pknca_error_by_route_unknown_element"
-  )
-  # Invalid formalsmap inside by_route
-  expect_error(
-    add.interval.col(
-      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
-      pretty_name = "test",
-      by_route = list(iv_bolus = list(formalsmap = "aucivlast"))
-    ),
-    class = "pknca_error_by_route_formalsmap_invalid"
-  )
-  expect_error(
-    add.interval.col(
-      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
-      pretty_name = "test",
-      by_route = list(iv_bolus = list(formalsmap = list("aucivlast")))
-    ),
-    class = "pknca_error_by_route_formalsmap_invalid"
-  )
-  expect_error(
-    add.interval.col(
-      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
-      pretty_name = "test",
-      by_route = list(iv_bolus = list(formalsmap = list(not_a_formal = "aucivlast")))
-    ),
-    class = "pknca_error_formalsmap_invalid_names"
-  )
-  # pknca_ref() is refused inside by_route formalsmap
-  expect_error(
-    add.interval.col(
-      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
-      pretty_name = "test",
-      by_route = list(
-        iv_bolus = list(formalsmap = list(auc = pknca_ref("aucivlast")))
-      )
-    ),
-    class = "pknca_error_by_route_pknca_ref"
-  )
-  # Invalid depends inside by_route
-  expect_error(
-    add.interval.col(
-      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
-      pretty_name = "test",
-      by_route = list(iv_bolus = list(depends = 1))
-    ),
-    class = "pknca_error_by_route_depends_invalid"
-  )
-  expect_error(
-    add.interval.col(
-      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
-      pretty_name = "test",
-      by_route = list(iv_bolus = list(depends = NA_character_))
-    ),
-    class = "pknca_error_by_route_depends_invalid"
-  )
-  expect_error(
-    add.interval.col(
-      name = "pknca_test_br", FUN = "pk.calc.cl", unit_type = "clearance",
-      pretty_name = "test",
-      by_route = list(iv_bolus = list(depends = ""))
-    ),
-    class = "pknca_error_by_route_depends_invalid"
-  )
-  # Valid registration stores by_route and keeps unspecified fields from default
-  add.interval.col(
-    name = "pknca_test_br_ok",
-    FUN = "pk.calc.cl",
-    unit_type = "clearance",
-    pretty_name = "test",
-    formalsmap = list(auc = "auclast"),
-    depends = "auclast",
-    by_route = list(
-      iv_bolus = list(formalsmap = list(auc = "aucivlast"), depends = "aucivlast"),
-      iv_infusion = list(formalsmap = list(auc = "aucall")),
-      extravascular = list(depends = NULL)
-    )
-  )
-  stored <- get.interval.cols()[["pknca_test_br_ok"]]
-  expect_equal(
-    stored$by_route$iv_bolus,
-    list(formalsmap = list(auc = "aucivlast"), depends = "aucivlast")
-  )
-  expect_equal(PKNCA:::spec_depends_for_route(stored, "iv_bolus"), "aucivlast")
-  expect_equal(PKNCA:::spec_depends_for_route(stored, "iv_infusion"), "auclast")
-  expect_null(PKNCA:::spec_depends_for_route(stored, "extravascular"))
-  expect_equal(
-    PKNCA:::spec_formalsmap_for_route(stored, "iv_infusion"),
-    list(auc = "aucall")
-  )
-  expect_equal(
-    PKNCA:::spec_formalsmap_for_route(stored, "extravascular"),
-    list(auc = "auclast")
-  )
-  expect_equal(
-    sort(PKNCA:::spec_all_depends(stored)),
-    c("aucivlast", "auclast")
+    regexp = "unused argument.*by_route"
   )
 })
 
@@ -926,8 +748,6 @@ snapshot_registry_caches <- function(param) {
   list(
     parameter_classification = PKNCA:::parameter_classification(),
     auc_basis_families = PKNCA:::auc_basis_families(),
-    auc_basis_families_iv_bolus =
-      PKNCA:::auc_basis_families(route = "iv_bolus"),
     interval_consistent_sets = PKNCA:::interval_consistent_sets(),
     interval_auc_params = PKNCA:::interval_auc_params(),
     parameter_deps_index = PKNCA:::parameter_deps_index(),
@@ -1117,11 +937,6 @@ sort_interval_cols_counting <- function() {
   sort_interval_cols_orig()
 }
 
-# Helper returning no cycle so sort_interval_cols() exercises its unplaced guard
-find_dependency_cycle_empty <- function(specs, roots = names(specs)) {
-  character(0)
-}
-
 test_that("add.interval.col() rejects circular dependencies with a classed error", {
   local_interval_cols()
   cols_before <- get.interval.cols()
@@ -1223,96 +1038,6 @@ test_that("add.interval.col() rejects circular dependencies with a classed error
     "pknca_cycle3_c" %in% names(get("interval.cols", envir = PKNCA:::.PKNCAEnv))
   )
 
-  # Cycles through by_route dependencies are rejected too (2-node and 4-node)
-  expect_no_error(
-    add.interval.col(
-      name = "pknca_cycle_br1",
-      FUN = "pk.calc.cmax",
-      values = c(FALSE, TRUE),
-      unit_type = "conc",
-      pretty_name = "Cycle BR1",
-      desc = "Cycle BR1",
-      by_route = list(iv_bolus = list(depends = "pknca_cycle_br2"))
-    )
-  )
-  err_br2 <- expect_error(
-    add.interval.col(
-      name = "pknca_cycle_br2",
-      FUN = "pk.calc.cmax",
-      values = c(FALSE, TRUE),
-      unit_type = "conc",
-      pretty_name = "Cycle BR2",
-      desc = "Cycle BR2",
-      depends = "pknca_cycle_br1"
-    ),
-    class = "pknca_error_interval_cols_dependency_cycle"
-  )
-  expect_identical(
-    conditionMessage(err_br2),
-    "Circular dependency detected in interval columns: pknca_cycle_br2 -> pknca_cycle_br1 -> pknca_cycle_br2"
-  )
-  expect_false(
-    "pknca_cycle_br2" %in% names(get("interval.cols", envir = PKNCA:::.PKNCAEnv))
-  )
-
-  # 4-node cycle passing through a by_route dependency
-  expect_no_error(
-    add.interval.col(
-      name = "pknca_cycle4_a",
-      FUN = "pk.calc.cmax",
-      values = c(FALSE, TRUE),
-      unit_type = "conc",
-      pretty_name = "Cycle 4A",
-      desc = "Cycle 4A",
-      depends = "pknca_cycle4_b"
-    )
-  )
-  expect_no_error(
-    add.interval.col(
-      name = "pknca_cycle4_b",
-      FUN = "pk.calc.cmax",
-      values = c(FALSE, TRUE),
-      unit_type = "conc",
-      pretty_name = "Cycle 4B",
-      desc = "Cycle 4B",
-      by_route = list(iv_bolus = list(depends = "pknca_cycle4_c"))
-    )
-  )
-  expect_no_error(
-    add.interval.col(
-      name = "pknca_cycle4_c",
-      FUN = "pk.calc.cmax",
-      values = c(FALSE, TRUE),
-      unit_type = "conc",
-      pretty_name = "Cycle 4C",
-      desc = "Cycle 4C",
-      depends = "pknca_cycle4_d"
-    )
-  )
-  err_4 <- expect_error(
-    add.interval.col(
-      name = "pknca_cycle4_d",
-      FUN = "pk.calc.cmax",
-      values = c(FALSE, TRUE),
-      unit_type = "conc",
-      pretty_name = "Cycle 4D",
-      desc = "Cycle 4D",
-      depends = "pknca_cycle4_a"
-    ),
-    class = "pknca_error_interval_cols_dependency_cycle"
-  )
-  expect_identical(
-    conditionMessage(err_4),
-    paste0(
-      "Circular dependency detected in interval columns: ",
-      "pknca_cycle4_d -> pknca_cycle4_a -> pknca_cycle4_b -> ",
-      "pknca_cycle4_c -> pknca_cycle4_d"
-    )
-  )
-  expect_false(
-    "pknca_cycle4_d" %in% names(get("interval.cols", envir = PKNCA:::.PKNCAEnv))
-  )
-
   # Re-registering an existing parameter to form a cycle leaves it unchanged
   cmax_spec <- cols_before[["cmax"]]
   err_cmax <- expect_error(
@@ -1357,6 +1082,47 @@ test_that("add.interval.col() rejects circular dependencies with a classed error
   expect_equal(
     get("interval.cols", envir = PKNCA:::.PKNCAEnv)[["cl.obs"]]$historical_of,
     "cl.inf.obs"
+  )
+
+  # A cycle through an earlier name (alias) is found when searching from the
+  # parameter name, because the alias copies the parameter's dependencies
+  expect_no_error(
+    add.interval.col(
+      name = "pknca_cycle_alias_dep",
+      FUN = "pk.calc.cmax",
+      values = c(FALSE, TRUE),
+      unit_type = "conc",
+      pretty_name = "Cycle alias dep",
+      desc = "Cycle alias dep",
+      depends = "pknca_cycle_alias_old"
+    )
+  )
+  err_hist <- expect_error(
+    add.interval.col(
+      name = "pknca_cycle_alias",
+      FUN = "pk.calc.cmax",
+      values = c(FALSE, TRUE),
+      unit_type = "conc",
+      pretty_name = "Cycle alias",
+      desc = "Cycle alias",
+      depends = "pknca_cycle_alias_dep",
+      historical_names = "pknca_cycle_alias_old"
+    ),
+    class = "pknca_error_interval_cols_dependency_cycle"
+  )
+  expect_identical(
+    conditionMessage(err_hist),
+    paste0(
+      "Circular dependency detected in interval columns: ",
+      "pknca_cycle_alias_dep -> pknca_cycle_alias_old -> ",
+      "pknca_cycle_alias_dep"
+    )
+  )
+  expect_false(
+    any(
+      c("pknca_cycle_alias", "pknca_cycle_alias_old") %in%
+        names(get("interval.cols", envir = PKNCA:::.PKNCAEnv))
+    )
   )
 })
 
@@ -1425,83 +1191,24 @@ test_that("sort_interval_cols() aborts on a dependency cycle and names cycle mem
       "pknca_direct_c1"
     )
   )
-
-  # 4-node cycle through a by_route dependency injected directly into .PKNCAEnv
-  cols_4 <- base_cols
-  spec_r1 <- template
-  spec_r1$depends <- "pknca_direct_r2"
-  spec_r2 <- template
-  spec_r2$by_route <- list(iv_bolus = list(depends = "pknca_direct_r3"))
-  spec_r3 <- template
-  spec_r3$depends <- "pknca_direct_r4"
-  spec_r4 <- template
-  spec_r4$depends <- "pknca_direct_r1"
-  cols_4[["pknca_direct_r1"]] <- spec_r1
-  cols_4[["pknca_direct_r2"]] <- spec_r2
-  cols_4[["pknca_direct_r3"]] <- spec_r3
-  cols_4[["pknca_direct_r4"]] <- spec_r4
-  assign("interval.cols", cols_4, envir = PKNCA:::.PKNCAEnv)
-  err_4 <- expect_error(
-    get.interval.cols(),
-    class = "pknca_error_interval_cols_dependency_cycle"
-  )
-  expect_identical(
-    conditionMessage(err_4),
-    paste0(
-      "Circular dependency detected in interval columns: ",
-      "pknca_direct_r1 -> pknca_direct_r2 -> pknca_direct_r3 -> ",
-      "pknca_direct_r4 -> pknca_direct_r1"
-    )
-  )
-
-  # When parameters remain unplaced and no cycle is found, abort names the
-  # unplaced parameters under the same error class instead of an empty cycle
-  testthat::local_mocked_bindings(
-    find_dependency_cycle = find_dependency_cycle_empty
-  )
-  assign("interval.cols", cols_cycle, envir = PKNCA:::.PKNCAEnv)
-  err_unplaced <- expect_error(
-    get.interval.cols(),
-    class = "pknca_error_interval_cols_dependency_cycle"
-  )
-  expect_identical(
-    conditionMessage(err_unplaced),
-    paste0(
-      "Circular dependency detected in interval columns; ",
-      "unplaced parameters: pknca_direct_bystander, pknca_direct_p1, ",
-      "pknca_direct_p2"
-    )
-  )
 })
 
 test_that("find_dependency_cycle() and sort_interval_cols() handle degenerate graphs", {
   local_interval_cols()
-  expect_identical(PKNCA:::find_dependency_cycle(list()), character(0))
   expect_identical(
-    PKNCA:::find_dependency_cycle(list(a = list(depends = NULL))),
+    PKNCA:::find_dependency_cycle(list(a = list(depends = NULL)), "a"),
     character(0)
   )
   expect_identical(
-    PKNCA:::find_dependency_cycle(list(a = list(depends = NA_character_))),
+    PKNCA:::find_dependency_cycle(
+      list(a = list(depends = NA_character_)),
+      "a"
+    ),
     character(0)
   )
   expect_identical(
-    PKNCA:::find_dependency_cycle(list(a = list(depends = "a"))),
+    PKNCA:::find_dependency_cycle(list(a = list(depends = "a")), "a"),
     c("a", "a")
-  )
-  expect_identical(
-    PKNCA:::find_dependency_cycle(
-      list(a = list(depends = "a")),
-      roots = character(0)
-    ),
-    character(0)
-  )
-  expect_identical(
-    PKNCA:::find_dependency_cycle(
-      list(a = list(depends = "a")),
-      roots = "missing"
-    ),
-    character(0)
   )
   # Diamond DAG has shared dependencies but no cycle
   diamond <- list(
@@ -1510,7 +1217,22 @@ test_that("find_dependency_cycle() and sort_interval_cols() handle degenerate gr
     c = list(depends = "a"),
     a = list(depends = NULL)
   )
-  expect_identical(PKNCA:::find_dependency_cycle(diamond), character(0))
+  expect_identical(
+    PKNCA:::find_dependency_cycle(diamond, "d"),
+    character(0)
+  )
+  # A cycle reached through the first dependency returns immediately rather
+  # than continuing to an acyclic sibling
+  branch_cycle <- list(
+    z = list(depends = c("a", "q")),
+    a = list(depends = "b"),
+    b = list(depends = "a"),
+    q = list(depends = NULL)
+  )
+  expect_identical(
+    PKNCA:::find_dependency_cycle(branch_cycle, "z"),
+    c("a", "b", "a")
+  )
 
   # Direct sort_interval_cols() on an already-sorted registry returns early
   cols_ready <- get.interval.cols()
@@ -1520,6 +1242,54 @@ test_that("find_dependency_cycle() and sort_interval_cols() handle degenerate gr
   assign("interval.cols", list(), envir = PKNCA:::.PKNCAEnv)
   PKNCA:::interval_cols_clear_caches()
   expect_identical(get.interval.cols(), list())
+})
+
+# Counter and spy helper for find_dependency_cycle() call counts
+find_dependency_cycle_calls <- new.env(parent = emptyenv())
+find_dependency_cycle_orig <- find_dependency_cycle
+find_dependency_cycle_counting <- function(...) {
+  find_dependency_cycle_calls$n <- find_dependency_cycle_calls$n + 1L
+  find_dependency_cycle_orig(...)
+}
+
+test_that("find_dependency_cycle() searches each parameter once", {
+  # Chain of 15 diamonds: n0; a_i and b_i depend on n_(i-1); n_i depends on
+  # a_i and b_i (46 parameters total)
+  diamond_chain <- list(n0 = list(depends = NULL))
+  for (i in seq_len(15L)) {
+    prev <- paste0("n", i - 1L)
+    a_i <- paste0("a_", i)
+    b_i <- paste0("b_", i)
+    n_i <- paste0("n", i)
+    diamond_chain[[a_i]] <- list(depends = prev)
+    diamond_chain[[b_i]] <- list(depends = prev)
+    diamond_chain[[n_i]] <- list(depends = c(a_i, b_i))
+  }
+  expect_length(diamond_chain, 46L)
+
+  find_dependency_cycle_calls$n <- 0L
+  testthat::local_mocked_bindings(
+    find_dependency_cycle = find_dependency_cycle_counting
+  )
+  expect_identical(
+    find_dependency_cycle_counting(diamond_chain, "n15"),
+    character(0)
+  )
+  # One call for the start and one for each of the 60 dependencies
+  expect_identical(find_dependency_cycle_calls$n, 61L)
+
+  # A cycle reached behind an already-searched parameter is found
+  cycle_behind_done <- list(
+    u = list(depends = c("d", "v")),
+    v = list(depends = c("d", "u")),
+    d = list(depends = NULL)
+  )
+  find_dependency_cycle_calls$n <- 0L
+  expect_identical(
+    find_dependency_cycle_counting(cycle_behind_done, "u"),
+    c("u", "v", "u")
+  )
+  expect_identical(find_dependency_cycle_calls$n, 5L)
 })
 
 test_that("get.interval.cols() skips re-sorting without a mutation and preserves order on version bump", {
@@ -1583,7 +1353,7 @@ test_that("re-registering a parameter in place with a new dependency re-sorts th
   }
   # Every parameter in the re-sorted registry appears after all its dependencies
   for (nm in ord_after) {
-    deps <- PKNCA:::spec_all_depends(cols_after[[nm]])
+    deps <- cols_after[[nm]]$depends
     if (length(deps) > 0L) {
       expect_true(all(match(deps, ord_after) < match(nm, ord_after)), info = nm)
     }

@@ -8,6 +8,36 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
+* IV infusions are no longer back-extrapolated to `C0`: `auciv*`, `aumciv*`,
+  `aucivint.*`, and `aumcivint.*` return the plain AUC or AUMC, and
+  `aucivpbext*` is `0` for them.  For a 2 h IV infusion of 100 (`k = 0.15`,
+  `V = 10`, sampled 0 to 24 h), `aucivlast` and `aucivint.last` now return
+  `64.478` instead of `65.080`, `aucivinf.obs` returns `66.602` instead of
+  `67.204`, and `mrt.iv.last` is unchanged (`5.929`).
+
+* The IV AUCs (`auciv*`, `aumciv*`, `aucivint.*`, and `aumcivint.*`) require an
+  IV dose as the first dose in the interval.  It may come after the start of
+  the interval: for an IV bolus of 100 (`V = 10`, half-life 4.62 h) at 2 h in
+  the interval 0 to 24 h, 0.12.1 gave `aucivlast` `83.48` and `mrt.iv.last`
+  `7.33`, whereas now they are `64.21` and `5.82`.  With another first dose, or
+  no dose in the interval, the result is `NA` with an exclusion reason.
+
+* An interval may now hold several IV doses (0.12.1 stopped with an error):
+  `C0` is back-extrapolated after each IV bolus while infusions add nothing.
+
+* When there is no sample directly before a later IV bolus in the interval,
+  concentrations are extrapolated to it with the half-life; without a half-life
+  (or without any concentration after the preceding dose), the result is `NA`
+  with an exclusion reason.  A BLQ value before the bolus counts as `0`.
+
+* Requesting `aucivlast` or `aucivall` (or `aumcivlast`, `aumcivall`,
+  `aucivint.last`, `aucivint.all`, `aumcivint.last`, `aumcivint.all`) therefore
+  also calculates the half-life, with its warnings.
+
+* `aucivpbext*` is calculated only for a single IV bolus at the start of the
+  interval (returning `0` for intervals with infusions only, and `NA` with an
+  exclusion reason for several doses with a bolus or a bolus after the start).
+
 * Descriptions (`desc`), LaTeX formulas (`formula`), and the CDISC test names
   (`PPTEST`) of PKNCA's own codes for the combinatorial parameter families
   (`thalf.eff.*`, `kel.*`, `cl.*`, `f.*`, `mrt.*`, `vz.*`, `vss.*`, and
@@ -42,21 +72,22 @@ the dosing including dose amount and route.
 
 * `pk.calc.auciv()`, `pk.calc.aumciv()`, `pk.calc.auxciv()`,
   `pk.calc.auciv.int()`, `pk.calc.aumciv.int()`, and `pk.calc.auxciv.int()`
-  now adjust the given `auc`/`aumc` by the difference between the full profile
-  with `c0` at the dose time and the full profile without `c0`, rather than
-  replacing only the first segment.  Under `auc.method = "lin-log"`, every
-  segment's integration method (including Tmax) reflects the profile with `c0`
-  in place: for concentrations `c(5, 3, 10, 4, 2)` at times `c(0, 1, 2, 4, 6)`
-  with `c0 = 15`, `aucivlast` and `aucivint.last` now return `32.13716` (using
-  the log trapezoid on every segment of `15, 3, 10, 4, 2`) instead of
-  `32.90785`; when `c0` is not the profile maximum, the measured Tmax still
-  governs.  Results under `"linear"` and `"lin up/log down"` are unchanged
-  except when `conc.blq = "keep"` keeps a BLQ (zero) concentration right after
-  `time = 0` before a later positive sample (previously the two-point segment
-  difference treated that zero as after Tlast and returned `auc` unchanged):
-  for concentrations `c(5, 0, 8, 4, 2)` at times `c(0, 0.25, 1, 2, 4)` with
-  `c0 = 15` and `conc.blq = "keep"`, linear `aucivlast` now returns `16.875`
-  instead of `15.625`.
+  integrate the full profile with `C0` in place (directly when `time.dose` is
+  supplied, or by full-profile difference from `auc`/`aumc` in direct `c0`
+  calls without `time.dose`), rather than replacing only the first segment.
+  Under `auc.method = "lin-log"`, every segment's integration method (including
+  Tmax) reflects the profile with `c0` in place: for concentrations
+  `c(5, 3, 10, 4, 2)` at times `c(0, 1, 2, 4, 6)` with `c0 = 15`, `aucivlast`
+  and `aucivint.last` now return `32.13716` (using the log trapezoid on every
+  segment of `15, 3, 10, 4, 2`) instead of `32.90785`; when `c0` is not the
+  profile maximum, the measured Tmax still governs.  Results under `"linear"`
+  and `"lin up/log down"` are unchanged except when `conc.blq = "keep"` keeps a
+  BLQ (zero) concentration right after `time = 0` before a later positive
+  sample (previously the two-point segment difference treated that zero as
+  after Tlast and returned `auc` unchanged): for concentrations
+  `c(5, 0, 8, 4, 2)` at times `c(0, 0.25, 1, 2, 4)` with `c0 = 15` and
+  `conc.blq = "keep"`, linear `aucivlast` now returns `16.875` instead of
+  `15.625`.
 
 * `pk.calc.auc()`, `pk.calc.aumc()`, `pk.calc.auc.all()`, `pk.calc.aumc.all()`,
   `pk.calc.auciv()`, `pk.calc.aumciv()`, and `pk.calc.aucabove()` with
@@ -282,10 +313,9 @@ the dosing including dose amount and route.
   `mrt.ivmd.inf.obs`, `mrt.ivmd.inf.pred`, `vss.md.inf.obs`,
   `vss.md.inf.pred`, `vss.ivmd.inf.obs`, `vss.ivmd.inf.pred`, and their
   historical aliases) now use the interval AUC, AUMC, and clearance over the
-  dosing interval (`aucint.inf.*`, `aumcint.inf.*`, and `cl.int.inf.*`, or the
-  C0-back-extrapolated `aucivint.inf.*`, `aumcivint.inf.*`, `aucivinf.*`, and
-  `cl.ivint.inf.*` for an interval holding a single IV bolus in `mrt.ivmd.*`
-  and `vss.ivmd.*`)
+  dosing interval (`aucint.inf.*`, `aumcint.inf.*`, and `cl.int.inf.*` for
+  `mrt.md.*` and `vss.md.*`, and `aucivint.inf.*`, `aumcivint.inf.*`,
+  `aucivinf.*`, and `cl.ivint.inf.*` for `mrt.ivmd.*` and `vss.ivmd.*`)
   instead of `auclast`, `aumclast`, and `cl.last`.  When the last measurable
   sample precedes the end of the interval (`tlast < tau`), values change
   because `auctau` and `aumctau` are extrapolated to the end of the interval,
@@ -753,17 +783,18 @@ the dosing including dose amount and route.
 * The half-life exclusion rules (`exclude_nca_span.ratio()`,
   `exclude_nca_min.hl.r.squared()`, `exclude_nca_min.hl.adj.r.squared()`, and
   the new Tobit residual rules) no longer exclude the interval AUCs and AUMCs
-  to infinity (`aucint.inf.*`, `aumcint.inf.*`, `aucivint.inf.*`,
-  `aumcivint.inf.*`, and their dose-normalized forms) or the parameters that
-  depend on the half-life only through them (such as `cl.int.inf.*`,
-  `cav.int.inf.*`, `mrt.int.inf.*`, `vss.int.inf.*`, `kel.int.inf.*`,
-  `thalf.eff.int.inf.*`, and `f.int.*`).  A half-life that fits poorly can
-  still extrapolate well over the short span after the last measurable
-  concentration within an interval; the method (`PPANMETH`) column still says
-  when the half-life was used.  Parameters that also depend on the half-life
-  another way, such as `aucinf.obs` and `vz.int.inf.*`, are still excluded.
-  The set is computed from the parameter registry, so a parameter added later
-  follows the same rule (@billdenney, #806).
+  (`aucint.*`, `aumcint.*`, `aucivint.*`, `aumcivint.*`, and their
+  dose-normalized forms), the IV AUCs and AUMCs to last or all (`aucivlast`,
+  `aucivall`, `aumcivlast`, `aumcivall`), or the parameters that depend on the
+  half-life only through them (such as `cl.int.inf.*`, `cav.int.inf.*`,
+  `mrt.int.inf.*`, `vss.int.inf.*`, `kel.int.inf.*`, `thalf.eff.int.inf.*`,
+  `f.int.*`, `cl.iv.last`, `mrt.iv.last`, and `vss.iv.last`).  A half-life that
+  fits poorly can still extrapolate well over a short span within an interval;
+  the method (`PPANMETH`) column still says when the half-life was used.
+  Parameters that also depend on the half-life another way, such as
+  `aucinf.obs`, `aucivinf.obs`, `vz.int.inf.*`, and `vz.iv.last`, are still
+  excluded.  The set is computed from the parameter registry, so a parameter
+  added later follows the same rule (@billdenney, #806).
 
 * On R 4.1 and 4.2, an argument that must be one value now gives its classed
   error (see "Bug fixes") when it is given a longer value, as it does on R 4.3
@@ -1128,6 +1159,11 @@ analysis that relied on the generated intervals:
 
 ## New features
 
+* New parameter `deg.fluc.iv` (CDISC code `DEGFLCIV`) computes the degree of
+  fluctuation from `cav.iv.last`, while `deg.fluc` always uses `cav.last`;
+  `pknca_interval_table()`, its presets, and automatic intervals select
+  `deg.fluc.iv` for `"iv_bolus"` and `deg.fluc` for all other routes.
+
 * `exclude()` on a `PKNCAresults` object now signals a single warning of class
   `pknca_warning_exclude_parameter_missing` (with `missing_parameters`,
   `unchecked_parameters`, `n_missing_intervals`, and `n_total_intervals`
@@ -1196,18 +1232,6 @@ analysis that relied on the generated intervals:
   the joint model while the test-arm quantities are named vectors.  For
   two-arm studies, every existing element is unchanged in shape and value
   under either setting.
-
-* `add.interval.col()` gained a `by_route` argument to supply route-specific
-  `formalsmap` and `depends` overrides keyed by route class from
-  `pknca_routes()`.  `pk.nca()`, `pknca_interval_table()`, route
-  classification, and interval consistency checks resolve each parameter's
-  inputs for the interval's route, so only the dependencies needed for that
-  route are calculated and reported.  `mrt.iv.{last,inf.obs,inf.pred}`,
-  `vss.iv.{last,inf.obs,inf.pred}`, `mrt.ivmd.*`, and `vss.ivmd.*` use
-  `by_route$iv_bolus` so an interval holding a single IV bolus computes MRT
-  and Vss on the C0-back-extrapolated basis (needing no `t = 0` sample and not
-  integrating a predose zero row), while infusions and intervals holding more
-  than one dose keep the plain basis with the mean input time.
 
 * New parameters `aucivpext.inf.obs` (common tier) and `aucivpext.inf.pred`
   give the percent of the AUC extrapolated after Tlast for an IV bolus, on
@@ -2196,11 +2220,12 @@ analysis that relied on the generated intervals:
   for a calculation interval.  `pknca_parameter_table()` shows the
   classification:  the `concept` a parameter computes, its reporting `tier`,
   and the route, dosing, and sample-collection contexts it applies to.  Most of
-  it is derived from the existing registry (for routes, parameters descending
-  from `c0` or another bolus-only seed apply only to `"iv_bolus"`, even when
-  they also use a dose duration, while other parameters needing a dose duration
-  apply to every intravenous route); `add.interval.col()` gains a `tier`
-  argument and a `selection` argument for the few cases that cannot be derived.
+  it is derived from the existing registry (for routes, `c0` and parameters
+  descending from `c0` apply only to `"iv_bolus"`, other parameters needing a
+  dose duration apply to every intravenous route, and remaining parameters
+  descending from a bolus-only seed apply only to `"iv_bolus"`);
+  `add.interval.col()` gains a `tier` argument and a `selection` argument for
+  the few cases that cannot be derived.
   A parameter's concept is declared on its calculation function with
   `pknca_concept()` (and `pknca_concept<-`), so a parameter added by another
   package can carry one too; `pknca_tiers()` and `pknca_sample_types()` list
@@ -2407,7 +2432,7 @@ analysis that relied on the generated intervals:
   were calculated on the arithmetic-mean profile with the `auc.method` option
   and had no standard error.
 
-* With sparse PK after an IV bolus, `aucivlast`, `aucivall`, `aucivinf.obs`,
+* With sparse PK for IV dosing, `aucivlast`, `aucivall`, `aucivinf.obs`,
   `aumcivlast`, `aumcivall`, and `aumcivinf.obs` are now sparse estimators with
   standard errors and degrees of freedom (the new `_se` and `_df` parameters,
   such as `aucivlast_se` and `aucivlast_df`; `pk.calc.aucivlast_sparse()` and
@@ -3211,11 +3236,6 @@ analysis that relied on the generated intervals:
   reference rather than each animal's own sample (which collapsed all relative
   times to 0 and made `auclast` `NA`).
 
-* `deg.fluc` now uses `cav.iv.last` (the back-extrapolated C0 basis) for
-  intervals holding a single IV bolus dose via `by_route$iv_bolus`, matching
-  the rest of the IV bolus parameter family; extravascular, infusion, and
-  multi-dose intervals continue to use `cav.last`.
-
 * `pk.tss.stepwise.linear()` and `pk.tss()` now require `min.points` to be a
   finite whole number of at least 3 (signaling
   `pknca_error_tss_min_points_invalid`, inheriting from
@@ -3410,7 +3430,7 @@ analysis that relied on the generated intervals:
   stopped with a misleading non-uniform-units error.
 
 * With more than one dose in an interval, `c0` and the parameters calculated
-  from it (such as `aucivlast`, `cl.iv.last` and `mrt.iv.all`) are `NA` with
+  from it (such as `ratio.c0` and `mr.c0`) are `NA` with
   the reason "More than one dose in the interval (use one interval per dose)",
   as `ceoi` is, instead of stopping `pk.nca()` for every subject with
   "time.dose must be a scalar".  `pk.calc.c0()` with an invalid `time.dose`
@@ -3919,8 +3939,9 @@ analysis that relied on the generated intervals:
   interval that starts at an IV infusion has nothing to back-extrapolate and
   gives the AUCint (before, an infusion starting at time 0 was
   back-extrapolated as if it were a bolus, so its IV interval AUC and the MRT,
-  Vss, and Kel from it change), and an interval that does not start at an IV
-  dose gives `NA` with the reason (@billdenney).
+  Vss, and Kel from it change), and an interval with no dose in `[start, end)`
+  or whose first dose in `[start, end)` is not an IV dose gives `NA` with the
+  reason (@billdenney).
 
 * Running an NCA no longer changes what `get.interval.cols()` returns
   (@billdenney).

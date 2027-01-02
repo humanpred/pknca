@@ -22,7 +22,7 @@ Mean residence time (MRT) is the average time a drug molecule remains in the bod
 
 For intravenous (IV) infusions, this input time must be accounted for to obtain the corrected MRT. PKNCA provides the following parameters for IV dosing:
 
--   **`mrt.iv.*`** calculates MRT for IV administration: `mrt.iv.inf.obs`, `mrt.iv.inf.pred`, and `mrt.iv.last` for any IV route, and `mrt.iv.all` and the `mrt.ivint.*` parameters (for intervals within the concentration-time profile) for an IV bolus only, because they use the AUC and AUMC back-extrapolated to C0.  The same holds for the `vss`, `kel`, and `thalf.eff` parameters built on them.
+-   **`mrt.iv.*`** calculates MRT for IV administration (`mrt.iv.inf.obs`, `mrt.iv.inf.pred`, `mrt.iv.last`, `mrt.iv.all`, and the `mrt.ivint.*` parameters for intervals within the concentration-time profile) for any IV route, using the matching `auciv*` and `aumciv*` parameters (which back-extrapolate to C0 after an IV bolus and equal the plain AUC and AUMC for an infusion).  The same holds for the `vss`, `kel`, and `thalf.eff` parameters built on them.
 -   **`vss.iv.*`** calculates the steady-state volume of distribution (Vss) as           clearance multiplied by the corresponding `mrt.iv.*` parameter.
 -   **`kel.iv.*`** and **`thalf.eff.iv.*`** calculate the elimination rate and           effective half-life, respectively, using `mrt.iv.*`.
 -   **`mrt.ivmd.*`** and **`vss.ivmd.*`** calculate MRT and Vss for multiple-dose IV     infusions (see `?pk.calc.mrt.md.iv`).
@@ -96,7 +96,7 @@ The calculation must return a single result for each interval. If the available 
 
 ## Requesting the parameters
 
-The IV parameters can be requested in the `intervals` data frame, just like other PKNCA parameters. Their dependencies, including `aucinf.obs` and `aumcinf.obs`, are added automatically.
+The IV parameters can be requested in the `intervals` data frame, just like other PKNCA parameters. Their dependencies, including `aucivinf.obs` and `aumcivinf.obs` (which equal `aucinf.obs` and `aumcinf.obs` for an infusion), are added automatically.
 
 The dose data must include the infusion duration. For bolus administration, the duration should be zero.
 
@@ -378,7 +378,7 @@ The IV parameters support common reporting requirements. The following points sh
 1.  **Dose records:** Enter each constant-rate infusion segment and each bolus as a      separate row in the `PKNCAdose()` data. Use `route = "intravascular"` and specify     the infusion `duration` (zero for a bolus).
 2.  **Assumptions:** The correction applies to IV bolus and constant-rate infusion       inputs under linear pharmacokinetic assumptions. Extravascular input is not          corrected because the absorption time is part of the extravascular MRT (`mrt.inf.obs` and related parameters).
 3.  **Quality of the result:** MRT and Vss depend on the accuracy of AUMC, which is      influenced by the concentration-time sampling schedule and extrapolation to          infinity.
-4.  **Missing results:** An `NA` for `mrt.iv.*` when multiple dose events are present     indicates that a required dose amount, administration time, or infusion duration     is missing, or that the total dose is zero.
+4.  **Missing results:** An `NA` for `mrt.iv.*` indicates that a required dose amount, administration time, or infusion duration is missing; that the total dose is zero; that there is no IV dose in the interval or the first dose in the interval is not an IV dose; or that an interior IV bolus has a pre-bolus gap with no half-life available to extrapolate across it (or no concentration measured after the preceding dose).
 
 ## References
 

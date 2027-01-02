@@ -37,33 +37,15 @@ context_auc_basis <- function(dosing, clast_type, auc_type = "last",
 
 # What each AUC root is the basis for, cached because walking the dependency
 # graph for every root is too slow to redo per interval.
-auc_basis_families <- function(route = NULL) {
-  if (!is.null(route)) {
-    route <- match.arg(route, choices = pknca_routes())
-  }
+auc_basis_families <- function() {
   all_intervals <- get.interval.cols()
-  route_key <- route %||% ".all"
-  cached <-
-    interval_cols_cache_get(
-      "auc_basis_families",
-      all_intervals,
-      key = route_key
-    )
+  cached <- interval_cols_cache_get("auc_basis_families", all_intervals)
   if (!is.null(cached)) {
     return(cached)
   }
   roots <- pknca_auc_roots()
-  ret <-
-    stats::setNames(
-      lapply(X = roots, FUN = parameter_deps_for_route, route = route),
-      roots
-    )
-  interval_cols_cache_set(
-    "auc_basis_families",
-    ret,
-    all_intervals,
-    key = route_key
-  )
+  ret <- stats::setNames(lapply(X = roots, FUN = get.parameter.deps), roots)
+  interval_cols_cache_set("auc_basis_families", ret, all_intervals)
   ret
 }
 
@@ -90,13 +72,12 @@ pknca_interval_auc_roots <- function() {
 }
 
 # The repeated-dose parameters not built on an interval AUC (such as
-# `deg.fluc`, which is built on `cav.last` or `cav.iv.last` for an IV bolus,
-# and parameters calculated from no AUC such as `ctrough` and `swing`):  the
-# AUC basis of an interval does not decide between them.  A repeated-dose
-# parameter built on an interval AUC (the interval clearances, the
-# multiple-dose MRT and Vss, and what is calculated from them) is not one of
-# them.
-repeated_dose_on_single_dose_aucs <- function(params, route = NULL) {
+# `deg.fluc`, built on `cav.last`, `deg.fluc.iv`, built on `cav.iv.last`, and
+# parameters calculated from no AUC such as `ctrough` and `swing`):  the AUC
+# basis of an interval does not decide between them.  A repeated-dose parameter
+# built on an interval AUC (the interval clearances, the multiple-dose MRT and
+# Vss, and what is calculated from them) is not one of them.
+repeated_dose_on_single_dose_aucs <- function(params) {
   classification <- parameter_classification()
   unknown <- setdiff(params, names(classification$dosing))
   if (length(unknown) > 0) {
@@ -105,7 +86,7 @@ repeated_dose_on_single_dose_aucs <- function(params, route = NULL) {
       class = "pknca_error_invalid_parameter"
     )
   }
-  families <- auc_basis_families(route = route)
+  families <- auc_basis_families()
   on_interval_auc <- unique(unlist(families[intersect(pknca_interval_auc_roots(), names(families))]))
   repeated_only <-
     vapply(
@@ -141,15 +122,14 @@ interval_auc_calc_params <- function() {
 # `interval_aucs = TRUE` adds the interval AUCs and AUMCs and everything
 # calculated from them (see interval_auc_params()), which are refused at an
 # infinite end because there they equal the non-interval parameters.
-finite_interval_params <- function(interval_aucs = TRUE, route = NULL) {
+finite_interval_params <- function(interval_aucs = TRUE) {
   classification <- parameter_classification()
   params <- names(classification$concept)
   average <- params[classification$concept %in% "average_conc"]
-  from_average <-
-    unlist(lapply(X = average, FUN = parameter_deps_for_route, route = route))
-  repeated_only <- repeated_dose_on_single_dose_aucs(params, route = route)
+  from_average <- unlist(lapply(X = average, FUN = get.parameter.deps))
+  repeated_only <- repeated_dose_on_single_dose_aucs(params)
   interval_auc <-
-    if (interval_aucs) names(interval_auc_params(route)) else character()
+    if (interval_aucs) names(interval_auc_params()) else character()
   sort(unique(c(average, from_average, repeated_only, interval_auc)))
 }
 
@@ -185,10 +165,7 @@ context_impute <- function(dosing, sample_type) {
 # methods excludes.  A method name that is not known excludes only the
 # `c0`-only parameters here; it is refused where every method is checked
 # (assert_impute_method()).
-impute_exclusions <- function(impute, route = NULL) {
-  if (!is.null(route)) {
-    route <- match.arg(route, choices = pknca_routes())
-  }
+impute_exclusions <- function(impute) {
   methods <- impute_method_split(impute)[[1]]
   if (all(is.na(methods))) {
     return(character(0))
@@ -200,8 +177,7 @@ impute_exclusions <- function(impute, route = NULL) {
     unique(unlist(lapply(
       X = methods,
       FUN = impute_exclusions_method,
-      all_intervals = all_intervals,
-      route = route
+      all_intervals = all_intervals
     )))
   intersect(ret, names(all_intervals))
 }
@@ -212,8 +188,7 @@ impute_exclusions <- function(impute, route = NULL) {
 # `c0` and every parameter that depends on `c0` alone (`c0_only_params()`) are
 # excluded from every imputation method and every dosing pattern.
 impute_exclusions_method <- function(impute,
-                                     all_intervals = get.interval.cols(),
-                                     route = NULL) {
+                                     all_intervals = get.interval.cols()) {
   ret <-
     switch(
       impute,
@@ -233,8 +208,7 @@ impute_exclusions_method <- function(impute,
   c0_only <-
     c0_only_params(
       setdiff(names(all_intervals), c("start", "end")),
-      all_intervals = all_intervals,
-      route = route
+      all_intervals = all_intervals
     )
   unique(c(ret, c0_only))
 }
@@ -276,10 +250,25 @@ context_parameters <- function(dosing, route, sample_type, tier, auc_basis) {
   #
   # The repeated-dose parameters built on the single-dose AUCs are exempt (see
   # repeated_dose_on_single_dose_aucs()).
-  families <- auc_basis_families(route = route)
+  families <- auc_basis_families()
   basis_dependent <- sort(unique(unlist(families)))
   chosen <- sort(unique(unlist(families[intersect(auc_basis, names(families))])))
-  exempt <- repeated_dose_on_single_dose_aucs(params, route = route)
+  exempt <- repeated_dose_on_single_dose_aucs(params)
+  if (!is.null(route)) {
+    # Repeated-dose parameters built on a single-dose AUC follow the route's
+    # single-dose AUC basis (selecting `deg.fluc.iv` for `"iv_bolus"` and
+    # `deg.fluc` otherwise).
+    single_roots <- unique(c(
+      context_auc_basis("single", "obs", "last", route = route),
+      context_auc_basis("single", "pred", "all", route = route)
+    ))
+    on_single_basis <- unique(
+      unlist(families[intersect(single_roots, names(families))])
+    )
+    exempt <- exempt[
+      !(exempt %in% basis_dependent) | exempt %in% on_single_basis
+    ]
+  }
   params[!(params %in% basis_dependent) | params %in% chosen | params %in% exempt]
 }
 
@@ -299,8 +288,8 @@ basis_name_parts <- function(auc_type, clast_type) {
 # The name of each parameter on the chosen basis.  Only a parameter calculated
 # from an AUC root of the other alternative is renamed, so a name that merely
 # contains "last" (`tlast`, `clast.obs`) is left alone.
-basis_twin_names <- function(params, auc_type, clast_type, route = NULL) {
-  families <- auc_basis_families(route = route)
+basis_twin_names <- function(params, auc_type, clast_type) {
+  families <- auc_basis_families()
   ret <- stats::setNames(params, params)
   for (part in basis_name_parts(auc_type = auc_type, clast_type = clast_type)) {
     roots <- names(families)[endsWith(names(families), part[["from"]])]
@@ -314,11 +303,9 @@ basis_twin_names <- function(params, auc_type, clast_type, route = NULL) {
 # The parameters built on the other alternative of a basis whose twin on the
 # chosen basis is a parameter too, such as `aucpext.inf.obs` (built on AUClast
 # and AUCinf,obs) when the extrapolation uses the predicted last concentration
-basis_twin_duplicates <- function(params, auc_type, clast_type, route = NULL) {
+basis_twin_duplicates <- function(params, auc_type, clast_type) {
   twins <-
-    basis_twin_names(
-      params, auc_type = auc_type, clast_type = clast_type, route = route
-    )
+    basis_twin_names(params, auc_type = auc_type, clast_type = clast_type)
   params[twins != params & twins %in% names(get.interval.cols())]
 }
 
@@ -344,8 +331,7 @@ common_basis_counterparts <- function(dosing, route, sample_type, auc_type,
     basis_twin_names(
       params_default,
       auc_type = auc_type,
-      clast_type = clast_type,
-      route = route
+      clast_type = clast_type
     )
   intersect(unname(twins[twins != params_default]), available)
 }
@@ -586,7 +572,7 @@ pknca_interval_context <- function(dosing = "single",
     setdiff(
       params,
       basis_twin_duplicates(
-        params, auc_type = auc_type, clast_type = clast_type, route = route
+        params, auc_type = auc_type, clast_type = clast_type
       )
     )
   if (identical(tier, "common") &&
@@ -616,9 +602,8 @@ pknca_interval_context <- function(dosing = "single",
     )
   }
 
-  excluded_from_impute <-
-    intersect(params, impute_exclusions(impute, route = route))
-  finite_only <- finite_interval_params(route = route)
+  excluded_from_impute <- intersect(params, impute_exclusions(impute))
+  finite_only <- finite_interval_params()
   params_inf <- setdiff(params, finite_only)
   template_finite <-
     pknca_interval_template(

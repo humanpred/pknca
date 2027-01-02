@@ -44,7 +44,6 @@ registry_test_dump_interval_cols <- function() {
     formula_note = character(n),
     tier = character(n),
     selection = character(n),
-    by_route = character(n),
     historical_names = character(n),
     historical_of = character(n),
     sparse_only = logical(n),
@@ -73,7 +72,6 @@ registry_test_dump_interval_cols <- function() {
       if (is.null(spec$formula_note)) NA_character_ else spec$formula_note
     out$tier[[i]] <- spec$tier
     out$selection[[i]] <- registry_test_deparse_field(spec$selection)
-    out$by_route[[i]] <- registry_test_deparse_field(spec$by_route)
     out$historical_names[[i]] <-
       registry_test_deparse_field(spec$historical_names)
     out$historical_of[[i]] <-
@@ -142,7 +140,7 @@ registry_test_first_diff <- function(actual, expected, key_col = "parameter") {
 #   order), `FUN`, `FUN_sparse`, `values`, `unit_type`, `pretty_name`, `desc`,
 #   `formalsmap`, `formalsmap_sparse`, `depends`, `datatype`,
 #   `pptestcd_cdisc`, `pptest_cdisc`, `formula`, `formula_note`, `tier`,
-#   `selection`, `by_route`, `historical_names`, `historical_of`, and
+#   `selection`, `historical_names`, `historical_of`, and
 #   `sparse_only` (`spec_is_sparse_only()`). `add.interval.col()` does not
 #   store a `sparse` field (that argument is retired); sparse-only status is
 #   captured by `FUN` (`NA`), `FUN_sparse`, `formalsmap_sparse`, `sparse_only`,

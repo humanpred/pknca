@@ -7,11 +7,45 @@
 \alias{pk.calc.aumcivlast_sparse}
 \alias{pk.calc.aumcivall_sparse}
 \alias{pk.calc.aumcivinf.obs_sparse}
-\title{Sparse AUC and AUMC for IV bolus dosing with C0 back-extrapolation}
+\title{Sparse AUC and AUMC for IV dosing with C0 back-extrapolation}
 \usage{
-pk.calc.aucivlast_sparse(conc, time, subject, ..., options = list())
+pk.calc.aucivlast_sparse(
+  conc,
+  time,
+  subject,
+  lambda.z = NA,
+  lambda.z.time.first = NA,
+  lambda.z.time.last = NA,
+  lambda.z.n.points = NA,
+  start = NULL,
+  end = NULL,
+  time.dose = NULL,
+  route = NULL,
+  duration.dose = NULL,
+  conc.measured = NULL,
+  time.measured = NULL,
+  ...,
+  options = list()
+)
 
-pk.calc.aucivall_sparse(conc, time, subject, ..., options = list())
+pk.calc.aucivall_sparse(
+  conc,
+  time,
+  subject,
+  lambda.z = NA,
+  lambda.z.time.first = NA,
+  lambda.z.time.last = NA,
+  lambda.z.n.points = NA,
+  start = NULL,
+  end = NULL,
+  time.dose = NULL,
+  route = NULL,
+  duration.dose = NULL,
+  conc.measured = NULL,
+  time.measured = NULL,
+  ...,
+  options = list()
+)
 
 pk.calc.aucivinf.obs_sparse(
   conc,
@@ -21,13 +55,54 @@ pk.calc.aucivinf.obs_sparse(
   lambda.z.time.first,
   lambda.z.time.last,
   lambda.z.n.points,
+  start = NULL,
+  end = NULL,
+  time.dose = NULL,
+  route = NULL,
+  duration.dose = NULL,
+  conc.measured = NULL,
+  time.measured = NULL,
   ...,
   options = list()
 )
 
-pk.calc.aumcivlast_sparse(conc, time, subject, ..., options = list())
+pk.calc.aumcivlast_sparse(
+  conc,
+  time,
+  subject,
+  lambda.z = NA,
+  lambda.z.time.first = NA,
+  lambda.z.time.last = NA,
+  lambda.z.n.points = NA,
+  start = NULL,
+  end = NULL,
+  time.dose = NULL,
+  route = NULL,
+  duration.dose = NULL,
+  conc.measured = NULL,
+  time.measured = NULL,
+  ...,
+  options = list()
+)
 
-pk.calc.aumcivall_sparse(conc, time, subject, ..., options = list())
+pk.calc.aumcivall_sparse(
+  conc,
+  time,
+  subject,
+  lambda.z = NA,
+  lambda.z.time.first = NA,
+  lambda.z.time.last = NA,
+  lambda.z.n.points = NA,
+  start = NULL,
+  end = NULL,
+  time.dose = NULL,
+  route = NULL,
+  duration.dose = NULL,
+  conc.measured = NULL,
+  time.measured = NULL,
+  ...,
+  options = list()
+)
 
 pk.calc.aumcivinf.obs_sparse(
   conc,
@@ -37,6 +112,13 @@ pk.calc.aumcivinf.obs_sparse(
   lambda.z.time.first,
   lambda.z.time.last,
   lambda.z.n.points,
+  start = NULL,
+  end = NULL,
+  time.dose = NULL,
+  route = NULL,
+  duration.dose = NULL,
+  conc.measured = NULL,
+  time.measured = NULL,
   ...,
   options = list()
 )
@@ -52,18 +134,24 @@ missing subject marks an imputed concentration (such as the zero that the
 every subject is missing has a known concentration, which enters sparse
 estimates but not their variance.}
 
+\item{lambda.z}{The elimination rate of the mean profile}
+
+\item{lambda.z.time.first, lambda.z.time.last, lambda.z.n.points}{The first
+and last time and the number of points of the half-life fit to the mean
+profile}
+
+\item{start, end, time.dose, route, duration.dose, conc.measured, time.measured}{Optional dosing and interval inputs; when \code{time.dose} is supplied, follow
+the same IV bolus / infusion / multi-dose rule as \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}}
+(supplying \code{start}, \code{end}, \code{route}, or \code{duration.dose} without \code{time.dose}
+is an error).  When \code{time.dose} is omitted (\code{NULL}), a single IV bolus at
+time 0 is assumed.}
+
 \item{...}{Additional arguments.  Only \code{conc.blq} (see \code{\link[=clean.conc.blq]{clean.conc.blq()}})
 is accepted; any other argument raises
 \code{pknca_error_sparse_unused_argument}.}
 
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}
-
-\item{lambda.z}{The elimination rate of the mean profile}
-
-\item{lambda.z.time.first, lambda.z.time.last, lambda.z.n.points}{The first
-and last time and the number of points of the half-life fit to the mean
-profile}
 }
 \value{
 A data.frame with the point estimate, its standard error, and the
@@ -72,8 +160,8 @@ degrees of freedom, named for the parameter (for example, \code{aucivlast},
 }
 \description{
 These are the \code{FUN_sparse} of \code{aucivlast}, \code{aucivall}, \code{aucivinf.obs},
-\code{aumcivlast}, \code{aumcivall}, and \code{aumcivinf.obs}:  with sparse PK and no
-concentration at time 0, \eqn{C_0} is
+\code{aumcivlast}, \code{aumcivall}, and \code{aumcivinf.obs}:  with sparse PK after an IV
+bolus and no concentration at time 0, \eqn{C_0} is
 back-extrapolated from the mean profile with the methods of \code{\link[=pk.calc.c0]{pk.calc.c0()}}
 (log-linear from the first two means when the profile declines), and the
 area from time 0 to the first sample is added to the sparse AUC (see
@@ -85,6 +173,23 @@ with the delta method.  With the linear trapezoidal rule, the AUMC from time
 a nonzero mean concentration at time 0 is used as \eqn{C_0} when it is
 above the next mean; a zero there, measured or imputed (as by the
 \code{start_conc0} imputation), or a trough at or below the next mean, is not.
+When \code{time.dose} is supplied (as in \code{\link[=pk.nca]{pk.nca()}}), the estimators calculate
+when the first dose inside \verb{[start, end)} is an IV dose (whether or not it
+is at \code{start}), returning \code{NA} otherwise (\code{"No IV dose in the interval"} or
+\code{"The first dose in the interval is not an IV dose"}).  An IV infusion
+returns the plain sparse AUC/AUMC without back-extrapolation (using \code{0} at
+the interval start only when there is no dose before the interval start, and
+the dense interpolation rule otherwise), and intervals with multiple doses
+back-extrapolate after each IV bolus while infusions add nothing.  Any part
+of the interval before the first dose is integrated as the plain AUC does;
+without an earlier dose, the concentration before the first bolus is \code{0}
+when nothing was measured (no gap and no half-life needed).  With an earlier
+dose, and without a concentration directly before a later IV bolus (not a
+post-bolus sample, unless the preceding piece ends in BLQ), all six
+estimators extrapolate to the bolus with \code{lambda.z} (including that term in
+the standard error), and return \code{NA} without a half-life.  When there is no
+concentration between an earlier dose and a later IV bolus (not even a BLQ
+sample), \code{NA} is returned with \code{"No concentration between the dose at <time> and the IV bolus dose at <bolus>"}.
 }
 \details{
 The sparse variance theory is defined for the linear trapezoidal
@@ -94,15 +199,15 @@ the option is set to anything else.
 }
 \section{Functions}{
 \itemize{
-\item \code{pk.calc.aucivall_sparse()}: Sparse AUCall for IV bolus dosing
+\item \code{pk.calc.aucivall_sparse()}: Sparse AUCall for IV dosing
 
-\item \code{pk.calc.aucivinf.obs_sparse()}: Sparse AUCinf,obs for IV bolus dosing
+\item \code{pk.calc.aucivinf.obs_sparse()}: Sparse AUCinf,obs for IV dosing
 
-\item \code{pk.calc.aumcivlast_sparse()}: Sparse AUMClast for IV bolus dosing
+\item \code{pk.calc.aumcivlast_sparse()}: Sparse AUMClast for IV dosing
 
-\item \code{pk.calc.aumcivall_sparse()}: Sparse AUMCall for IV bolus dosing
+\item \code{pk.calc.aumcivall_sparse()}: Sparse AUMCall for IV dosing
 
-\item \code{pk.calc.aumcivinf.obs_sparse()}: Sparse AUMCinf,obs for IV bolus dosing
+\item \code{pk.calc.aumcivinf.obs_sparse()}: Sparse AUMCinf,obs for IV dosing
 
 }}
 \seealso{

@@ -64,47 +64,6 @@ local_global_fun <- function(name, fun, env = parent.frame()) {
   invisible(name)
 }
 
-pknca_test_double_auc <- function(auc) {
-  auc * 2
-}
-
-# Register a temporary route-switching interval column whose default formalsmap
-# and depends point to `plain` and whose `iv_bolus` entry points to `iv_bolus`,
-# deferring both registry and global-function cleanup to the calling frame.
-local_by_route_param <- function(
-  name,
-  plain,
-  iv_bolus,
-  fun = pknca_test_double_auc,
-  fun_name = "pknca_test_double_auc",
-  unit_type = "auc",
-  pretty_name = name,
-  desc = name,
-  selection = list(),
-  route = "iv_bolus",
-  env = parent.frame()
-) {
-  local_interval_cols(env = env)
-  local_global_fun(name = fun_name, fun = fun, env = env)
-  by_route_entry <- stats::setNames(
-    list(list(formalsmap = list(auc = iv_bolus), depends = iv_bolus)),
-    route
-  )
-  add.interval.col(
-    name,
-    FUN = fun_name,
-    values = c(FALSE, TRUE),
-    unit_type = unit_type,
-    pretty_name = pretty_name,
-    desc = desc,
-    formalsmap = list(auc = plain),
-    depends = plain,
-    selection = selection,
-    by_route = by_route_entry
-  )
-  invisible(name)
-}
-
 # Report global PKNCA state so testthat's state inspector catches any test
 # that modifies options, registered interval columns (names or definitions),
 # or summary settings without restoring them.  testthat::set_state_inspector()

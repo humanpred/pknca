@@ -134,10 +134,10 @@ test_that("NA data are removed from concentrations for calculation of AUCiv (#35
   d_iv_353alt <- data.frame(conc = c(NA, 4, 2, 1, 0.45), time = c(0, 5, 15, 30, 60))
   d_intervals <- data.frame(start = 0, end = Inf, aucivinf.obs = TRUE)
   o_conc_353alt <- PKNCAconc(data = d_iv_353alt, conc~time)
-  o_dose <- PKNCAdose(data = data.frame(time = 0), ~time)
+  o_dose <- PKNCAdose(data = data.frame(time = 0), ~time, route = "intravascular")
   o_data_353alt <- PKNCAdata(o_conc_353alt, o_dose, intervals = d_intervals)
   # aucinf.obs cannot start before the first measurement and warns once.  The NA
-  # concentration at time 0 is dropped, so aucivinf.obs is calculated from c0
+  # concentration at time 0 is dropped, so aucivinf.obs is calculated from C0
   # rather than from aucinf.obs.
   expect_warning(
     o_nca <- pk.nca(o_data_353alt),
@@ -153,17 +153,22 @@ test_that("NA data are removed from concentrations for calculation of AUCiv (#35
   expect_true(is.na(result$PPORRES[result$PPTESTCD == "aucinf.obs"]))
 })
 
-test_that("missing dose information does not cause NA time (#353)", {
+test_that("missing dose information reports missing dose and returns NA (#353)", {
   d_iv_nodose <- data.frame(conc = c(4, 2, 1, 0.45), time = c(5, 15, 30, 60))
   d_intervals <- data.frame(start = 0, end = Inf, aucivinf.obs = TRUE)
   o_conc_nodose <- PKNCAconc(data = d_iv_nodose, conc ~ time)
-  o_data_nodose <- PKNCAdata(o_conc_nodose, intervals = d_intervals, impute = "start_conc0")
-  
-  expect_warning(
+  o_data_nodose <- PKNCAdata(
+    o_conc_nodose, intervals = d_intervals, impute = "start_conc0"
+  )
+  expect_message(
     o_nca <- pk.nca(o_data_nodose),
-    regexp = "time.dose is NA"
+    class = "pknca_message_missing_dose"
   )
   expect_s3_class(o_nca, "PKNCAresults")
+  res <- as.data.frame(o_nca)
+  row_iv <- res[res$PPTESTCD == "aucivinf.obs", , drop = FALSE]
+  expect_identical(row_iv$PPORRES, NA_real_)
+  expect_identical(row_iv$exclude, "dose time is missing")
 })
 
 # ============================================================================
@@ -362,12 +367,13 @@ test_that("pk.calc.auciv_pbext returns 0 when both auc and auciv are 0", {
     data.frame(subject = "1", time = c(0, 1, 2, 4, 8), conc = rep(0, 5)),
     conc ~ time | subject
   )
-  o_dose <- PKNCAdose(
+  o_dose_iv <- PKNCAdose(
     data.frame(subject = "1", time = 0, dose = 100),
-    dose ~ time | subject
+    dose ~ time | subject,
+    route = "intravascular"
   )
   o_data <- PKNCAdata(
-    o_conc, o_dose,
+    o_conc, o_dose_iv,
     intervals = data.frame(
       start = 0, end = Inf,
       aucivpbext.last = TRUE,
@@ -385,19 +391,14 @@ test_that("pk.calc.auciv_pbext returns 0 when both auc and auciv are 0", {
   }
 
   # Interval forms on an all-zero IV bolus profile also give 0
-  o_dose_iv <- PKNCAdose(
-    data.frame(subject = "1", time = 0, dose = 100),
-    dose ~ time | subject,
-    route = "intravascular"
-  )
-  res_int <- as.data.frame(pk.nca(PKNCAdata(
+  res_int <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
     o_conc, o_dose_iv,
     intervals = data.frame(
       start = 0, end = 8,
       aucivpbext.int.last = TRUE,
       aucivpbext.int.all = TRUE
     )
-  )))
+  ))))
   for (param in c("aucivpbext.int.last", "aucivpbext.int.all")) {
     row <- res_int[res_int$PPTESTCD == param, , drop = FALSE]
     expect_equal(nrow(row), 1L, info = param)
@@ -546,6 +547,7 @@ d_iv_352_t0 <- data.frame(conc = c(0, 4, 2, 1, 0.45), time = c(0, 5, 15, 30, 60)
 d_dose_352 <- data.frame(dose = 100, time = 0)
 params_352_inf <-
   c(
+    "c0",
     "aucivlast", "aucivall",
     "aucivinf.obs", "aucivinf.pred",
     "aumcivlast", "aumcivall",
@@ -1046,42 +1048,71 @@ test_that("pk.calc.auciv.int needs an IV bolus at the start of the interval", {
   args <-
     list(
       conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
-      time.dose = c(0, 12), duration.dose = c(0, 0), auc = 47
+      time.dose = c(0, 12), duration.dose = c(0, 0)
     )
   expect_equal(
     do.call(pk.calc.auciv.int, c(args, list(route = c("intravascular", "extravascular")))),
-    structure(NA_real_, exclude = "The interval does not start at an IV bolus dose")
+    structure(
+      NA_real_,
+      exclude = "The first dose in the interval is not an IV dose",
+      exclude_unused_args = "lambda.z"
+    )
   )
-  # An infusion starts from the concentration before it, so the AUCint is
-  # returned unchanged
+  # An infusion starts from the concentration before it, integrating directly
+  # without C0 back-extrapolation
   args_infusion <- args
   args_infusion$duration.dose <- c(0, 1)
-  expect_equal(do.call(pk.calc.auciv.int, c(args_infusion, list(route = "intravascular"))), 47)
+  expect_equal(
+    as.numeric(do.call(
+      pk.calc.auciv.int, c(args_infusion, list(route = "intravascular"))
+    )),
+    as.numeric(pk.calc.aucint.last(
+      conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
+      time.dose = c(0, 12), route = "intravascular", duration.dose = c(0, 1)
+    )),
+    tolerance = 1e-12
+  )
   # An IV dose without a duration is neither a known bolus nor a known infusion
   args_no_duration <- args
   args_no_duration$duration.dose <- c(0, NA)
   expect_equal(
     do.call(pk.calc.auciv.int, c(args_no_duration, list(route = "intravascular"))),
-    structure(NA_real_, exclude = "dose duration is missing")
+    structure(
+      NA_real_,
+      exclude = "dose duration is missing",
+      exclude_unused_args = "lambda.z"
+    )
   )
   # Without dose times, the bolus cannot be found
   expect_equal(
     do.call(pk.calc.auciv.int, c(modifyList(args, list(time.dose = NA_real_, duration.dose = 0)), list(route = "intravascular"))),
-    structure(NA_real_, exclude = "dose time is missing")
+    structure(
+      NA_real_,
+      exclude = "dose time is missing",
+      exclude_unused_args = "lambda.z"
+    )
   )
   # No concentration after the dose within the interval
   expect_equal(
     pk.calc.auciv.int(
       conc = iv_md_conc[iv_md_time <= 12], time = iv_md_time[iv_md_time <= 12],
       start = 12, end = 24, time.dose = c(0, 12), route = "intravascular",
-      duration.dose = 0, auc = 47
+      duration.dose = 0
     ),
-    structure(NA_real_, exclude = "No concentration after the IV bolus dose in the interval")
+    structure(
+      NA_real_,
+      exclude = "No concentration after the IV bolus dose in the interval",
+      exclude_unused_args = "lambda.z"
+    )
   )
-  # The AUCint is not calculated
+  res_bolus <- pk.calc.auciv.int(
+    conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
+    time.dose = c(0, 12), route = "intravascular", duration.dose = c(0, 0)
+  )
   expect_equal(
-    do.call(pk.calc.auciv.int, c(modifyList(args, list(auc = NA_real_)), list(route = "intravascular"))),
-    structure(NA_real_, exclude = "AUCint is not calculated")
+    as.numeric(res_bolus),
+    integrate(iv_md_true_conc, 12, 24)$value,
+    tolerance = 1e-6
   )
 })
 
@@ -1103,8 +1134,11 @@ test_that("aucivint replaces the segment the AUCint integrates when the first sa
     auc -
     do.call(pk.calc.aucint.last, modifyList(args, list(end = 13))) +
     pk.calc.auc.last(conc = c(c0, conc_13), time = c(0, 1))
-  expect_equal(do.call(pk.calc.auciv.int, c(args, list(auc = auc))), expected)
-  expect_gt(expected, auc)
+  expect_equal(
+    as.numeric(do.call(pk.calc.auciv.int, args)),
+    as.numeric(expected)
+  )
+  expect_gt(as.numeric(expected), as.numeric(auc))
 })
 
 test_that("aucivint for an interval starting at an IV infusion is the AUCint", {
@@ -1160,14 +1194,6 @@ test_that("the IV AUC corrections refuse a c0 or AUXC that they cannot use, nami
     pk.calc.aumciv(conc = conc, time = time, c0 = 12, aumc = list(20)),
     class = "pknca_error_auxc_invalid",
     regexp = "Assertion on 'aumc' failed",
-    fixed = TRUE
-  )
-  expect_error(
-    pk.calc.auciv.int(
-      conc = conc, time = time, start = 0, end = 8, time.dose = 0, route = "intravascular", auc = c(1, 2)
-    ),
-    class = "pknca_error_auxc_invalid",
-    regexp = "Assertion on 'auc' failed: Must be one number (or NA).",
     fixed = TRUE
   )
   # What gave a value still gives it:  no data is NA whatever c0 is, and a
@@ -1252,12 +1278,16 @@ test_that("aucivint.inf.* give each reason for exclusion once, and none for the 
   expect_match(reason_halflife, "^Too few points for half-life calculation")
   for (param in c("aucivint.inf.obs", "aucivint.inf.pred")) {
     expect_true(is.na(res_ev$value[[param]]), info = param)
-    expect_equal(res_ev$exclude[[param]], "The interval does not start at an IV bolus dose", info = param)
+    expect_equal(
+      res_ev$exclude[[param]],
+      "The first dose in the interval is not an IV dose",
+      info = param
+    )
   }
   for (param in c("vz.ivint.inf.obs", "vz.ivint.inf.pred")) {
     expect_equal(
       res_ev$exclude[[param]],
-      paste("The interval does not start at an IV bolus dose", reason_halflife, sep = "; "),
+      paste("The first dose in the interval is not an IV dose", reason_halflife, sep = "; "),
       info = param
     )
   }
@@ -1443,22 +1473,34 @@ test_that("aucivint.inf.* extrapolate the tail as aucint.inf.* do, and without a
   expect_true(is.na(res_two$exclude[["aucivint.inf.obs"]]))
 })
 
-test_that("pk.calc.auciv.int() called as before gives the value it gave, and AUCinf needs fun_auxcint", {
+test_that("pk.calc.auciv.int() defaults to AUClast and pk.calc.auxciv.int() requires fun_auxcint", {
   t <- c(0, 1, 2, 4, 8, 12, 23.95, 25, 26, 28, 32, 36, 47.9, 48)
   conc <- 10 * (exp(-0.1 * t) - exp(-t)) + 0.5
-  auc <- as.numeric(pk.calc.aucint.last(conc, t, start = 24, end = 48, time.dose = c(0, 24), route = "intravascular"))
-  old_call <- pk.calc.auciv.int(conc, t, start = 24, end = 48, time.dose = c(0, 24), route = "intravascular", auc = auc)
+  default_call <- pk.calc.auciv.int(conc, t, start = 24, end = 48, time.dose = c(0, 24), route = "intravascular")
   expect_equal(
-    old_call,
-    pk.calc.auciv.int(conc, t, start = 24, end = 48, time.dose = c(0, 24), route = "intravascular", auc = auc, auc.type = "AUClast")
+    default_call,
+    pk.calc.auciv.int(conc, t, start = 24, end = 48, time.dose = c(0, 24), route = "intravascular", auc.type = "AUClast")
   )
-  expect_equal(as.numeric(old_call), 20.4397556508, tolerance = 1e-9)
+  expect_equal(as.numeric(default_call), 20.4397556508, tolerance = 1e-9)
   expect_error(
     pk.calc.auxciv.int(
       conc, t, start = 24, end = 48, time.dose = c(0, 24), route = "intravascular",
-      auxc = auc, fun_auxcint_last = pk.calc.aucint.last, auc.type = "AUCinf", lambda.z = 0.1, clast = 0.5
+      auc.type = "AUCinf", lambda.z = 0.1, clast = 0.5
     ),
-    class = "pknca_error_auxciv_int_fun_missing"
+    class = "pknca_error_auxciv_fun_invalid"
+  )
+  expect_error(
+    pk.calc.auxciv.int(
+      conc, t, start = 24, end = 48, time.dose = c(0, 24), route = "intravascular",
+      fun_auxcint = NULL
+    ),
+    class = "pknca_error_auxciv_fun_invalid"
+  )
+  expect_error(
+    pk.calc.auxciv(
+      conc, t, start = 24, end = 48, time.dose = c(0, 24), route = "intravascular"
+    ),
+    class = "pknca_error_auxciv_fun_invalid"
   )
 })
 
@@ -1468,19 +1510,15 @@ test_that("the IV interval AUC to infinity validates lambda.z and ignores NA wit
   # Within the data (end <= tlast), lambda.z = NA gives the same value as
   # AUClast with C0 in place; invalid lambda.z types/lengths are rejected
   # whether or not extrapolation runs.
-  auc_8 <- as.numeric(pk.calc.aucint.last(
-    conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular"
-  ))
   expected_8 <- as.numeric(pk.calc.auciv.int(
-    conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular",
-    auc = auc_8
+    conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular"
   ))
   for (lambda_z in list(0.2, NA_real_)) {
     expect_equal(
       as.numeric(
         pk.calc.auciv.int(
           conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular",
-          auc = auc_8, auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
+          auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
         )
       ),
       expected_8
@@ -1490,14 +1528,14 @@ test_that("the IV interval AUC to infinity validates lambda.z and ignores NA wit
     expect_error(
       pk.calc.auciv.int(
         conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular",
-        auc = auc_8, auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
+        auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
       ),
       class = "pknca_error_lambdaz_invalid"
     )
     expect_error(
       pk.calc.auciv.int(
         conc, time, start = 0, end = 24, time.dose = 0, route = "intravascular",
-        auc = 10, auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
+        auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
       ),
       class = "pknca_error_lambdaz_invalid"
     )
@@ -1535,9 +1573,9 @@ test_that("pk.calc.auxciv() forwards options to the [0, t1] segment", {
   # [1, 2] = 7.5, [2, 4] = 7.5 => auclast = 20, aucivlast = 30.
   # [0, 1] linear AUMC = (0 * c0 + 1 * 10) / 2 = 5 (unchanged by c0),
   # [1, 2] = 10, [2, 4] = 20 => aumclast = 35, aumcivlast = 35.
-  res_lin <- as.data.frame(pk.nca(PKNCAdata(
+  res_lin <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
     co, do, intervals = intervals, options = list(auc.method = "linear")
-  )))
+  ))))
   val_lin <- stats::setNames(res_lin$PPORRES, res_lin$PPTESTCD)
   meth_lin <- stats::setNames(res_lin$PPANMETH, res_lin$PPTESTCD)
   expect_equal(val_lin[["aucivlast"]], 30, tolerance = 1e-10)
@@ -1552,10 +1590,10 @@ test_that("pk.calc.auxciv() forwards options to the [0, t1] segment", {
   # [2, 4] (log): AUC = 5 / log(2), AUMC = 10 / log(2)^2.
   expected_auciv_lupld <- 20 / log(2)
   expected_aumciv_lupld <- 25 / log(2)^2 - 10 / log(2)
-  res_def <- as.data.frame(pk.nca(PKNCAdata(
+  res_def <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
     co, do, intervals = intervals,
     options = list(auc.method = "lin up/log down")
-  )))
+  ))))
   val_def <- stats::setNames(res_def$PPORRES, res_def$PPTESTCD)
   meth_def <- stats::setNames(res_def$PPANMETH, res_def$PPTESTCD)
   expect_equal(val_def[["aucivlast"]], expected_auciv_lupld, tolerance = 1e-10)
@@ -1653,12 +1691,10 @@ test_that("pk.calc.auciv.int() takes C0 only from a concentration measured at th
   time_start <- c(0, time)
   # A predose trough carried to the start of the first dose is not C0
   conc_trough <- c(2, conc)
-  auc_trough <-
-    pk.calc.aucint.last(conc = conc_trough, time = time_start, start = 0, end = 8)
   expect_equal(
     as.numeric(pk.calc.auciv.int(
       conc = conc_trough, time = time_start, start = 0, end = 8, time.dose = 0,
-      route = "intravascular", duration.dose = 0, auc = auc_trough,
+      route = "intravascular", duration.dose = 0,
       conc.measured = conc_trough, time.measured = c(-0.1, time)
     )),
     expected
@@ -1672,26 +1708,24 @@ test_that("pk.calc.auciv.int() takes C0 only from a concentration measured at th
   expect_equal(
     as.numeric(pk.calc.auciv.int(
       conc = conc_high, time = time_start, start = 0, end = 8, time.dose = 0,
-      route = "intravascular", duration.dose = 0, auc = auc_high,
+      route = "intravascular", duration.dose = 0,
       conc.measured = conc_high, time.measured = c(-0.1, time)
     )),
     expected
   )
   expect_equal(
-    pk.calc.auciv.int(
+    as.numeric(pk.calc.auciv.int(
       conc = conc_high, time = time_start, start = 0, end = 8, time.dose = 0,
-      route = "intravascular", duration.dose = 0, auc = auc_high
-    ),
-    auc_high
+      route = "intravascular", duration.dose = 0
+    )),
+    as.numeric(auc_high)
   )
   # A measured C0 that imputation set to 0 is still C0
   conc_zero <- c(0, conc)
-  auc_zero <-
-    pk.calc.aucint.last(conc = conc_zero, time = time_start, start = 0, end = 8)
   expect_equal(
     as.numeric(pk.calc.auciv.int(
       conc = conc_zero, time = time_start, start = 0, end = 8, time.dose = 0,
-      route = "intravascular", duration.dose = 0, auc = auc_zero,
+      route = "intravascular", duration.dose = 0,
       conc.measured = c(100, conc), time.measured = time_start
     )),
     expected
@@ -1736,7 +1770,7 @@ test_that("c0 and the IV AUCs compare the concentration at the dose time with th
   d_conc <- data.frame(id = 1, time = c(0, 0.5, 1, 2), conc = c(10, 0, 30, 20))
   d_dose <- data.frame(id = 1, time = 0, dose = 1)
   res <-
-    as.data.frame(pk.nca(PKNCAdata(
+    as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
       PKNCAconc(d_conc, conc ~ time | id),
       PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 0),
       intervals =
@@ -1744,7 +1778,7 @@ test_that("c0 and the IV AUCs compare the concentration at the dose time with th
           start = 0, end = 2, c0 = TRUE, aucivlast = TRUE, aucivint.last = TRUE,
           aumcivlast = TRUE, aumcivint.last = TRUE
         )
-    )))
+    ))))
   value <- stats::setNames(res$PPORRES, res$PPTESTCD)
   expect_equal(value[["c0"]], 45)
   expect_equal(value[["aucivint.last"]], value[["aucivlast"]])
@@ -1753,85 +1787,67 @@ test_that("c0 and the IV AUCs compare the concentration at the dose time with th
 
 test_that("pk.calc.auciv.int() and pk.calc.aumciv.int() treat NULL route and duration.dose as defaults", {
   # Based on the two-dose IV bolus profile iv_md_conc / iv_md_time on [12, 24]
-  auc_md <- as.numeric(pk.calc.aucint.last(
-    conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
-    time.dose = c(0, 12), route = "intravascular", duration.dose = 0
-  ))
-  aumc_md <- as.numeric(pk.calc.aumcint.last(
-    conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
-    time.dose = c(0, 12), route = "intravascular", duration.dose = 0
-  ))
-
   # duration.dose = NULL gives the default 0 (IV bolus)
   auciv_dur0 <- pk.calc.auciv.int(
     conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
-    time.dose = c(0, 12), route = "intravascular", duration.dose = 0,
-    auc = auc_md
+    time.dose = c(0, 12), route = "intravascular", duration.dose = 0
   )
   auciv_dur_null <- pk.calc.auciv.int(
     conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
-    time.dose = c(0, 12), route = "intravascular", duration.dose = NULL,
-    auc = auc_md
+    time.dose = c(0, 12), route = "intravascular", duration.dose = NULL
   )
   expect_equal(auciv_dur_null, auciv_dur0)
   expect_equal(as.numeric(auciv_dur_null), 49.5885126475, tolerance = 1e-9)
 
   aumciv_dur0 <- pk.calc.aumciv.int(
     conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
-    time.dose = c(0, 12), route = "intravascular", duration.dose = 0,
-    aumc = aumc_md
+    time.dose = c(0, 12), route = "intravascular", duration.dose = 0
   )
   aumciv_dur_null <- pk.calc.aumciv.int(
     conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
-    time.dose = c(0, 12), route = "intravascular", duration.dose = NULL,
-    aumc = aumc_md
+    time.dose = c(0, 12), route = "intravascular", duration.dose = NULL
   )
   expect_equal(aumciv_dur_null, aumciv_dur0)
   expect_equal(as.numeric(aumciv_dur_null), 188.573943035, tolerance = 1e-9)
 
-  # route = NULL gives the default "extravascular" (not an IV bolus)
+  # route = NULL gives the default "extravascular" (not an IV dose)
   expected_ev <- structure(
     NA_real_,
-    exclude = "The interval does not start at an IV bolus dose"
+    exclude = "The first dose in the interval is not an IV dose",
+    exclude_unused_args = "lambda.z"
   )
   auciv_route_ev <- pk.calc.auciv.int(
     conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
-    time.dose = c(0, 12), route = "extravascular", duration.dose = 0,
-    auc = auc_md
+    time.dose = c(0, 12), route = "extravascular", duration.dose = 0
   )
   auciv_route_null <- pk.calc.auciv.int(
     conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
-    time.dose = c(0, 12), route = NULL, duration.dose = 0,
-    auc = auc_md
+    time.dose = c(0, 12), route = NULL, duration.dose = 0
   )
   expect_equal(auciv_route_null, auciv_route_ev)
   expect_equal(auciv_route_null, expected_ev)
   expect_equal(
     pk.calc.auciv.int(
       conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
-      time.dose = c(0, 12), route = NULL, duration.dose = NULL,
-      auc = auc_md
+      time.dose = c(0, 12), route = NULL, duration.dose = NULL
     ),
     expected_ev
   )
 
   aumciv_route_ev <- pk.calc.aumciv.int(
     conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
-    time.dose = c(0, 12), route = "extravascular", duration.dose = 0,
-    aumc = aumc_md
+    time.dose = c(0, 12), route = "extravascular", duration.dose = 0
   )
   aumciv_route_null <- pk.calc.aumciv.int(
     conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
-    time.dose = c(0, 12), route = NULL, duration.dose = 0,
-    aumc = aumc_md
+    time.dose = c(0, 12), route = NULL, duration.dose = 0
   )
   expect_equal(aumciv_route_null, aumciv_route_ev)
   expect_equal(aumciv_route_null, expected_ev)
   expect_equal(
     pk.calc.aumciv.int(
       conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
-      time.dose = c(0, 12), route = NULL, duration.dose = NULL,
-      aumc = aumc_md
+      time.dose = c(0, 12), route = NULL, duration.dose = NULL
     ),
     expected_ev
   )
@@ -1840,91 +1856,53 @@ test_that("pk.calc.auciv.int() and pk.calc.aumciv.int() treat NULL route and dur
   expect_equal(
     pk.calc.auciv.int(
       conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
-      time.dose = numeric(0), route = NULL, duration.dose = NULL,
-      auc = auc_md
+      time.dose = numeric(0), route = NULL, duration.dose = NULL
     ),
-    structure(NA_real_, exclude = "dose time is missing")
+    structure(
+      NA_real_,
+      exclude = "dose time is missing",
+      exclude_unused_args = "lambda.z"
+    )
   )
   expect_equal(
     pk.calc.aumciv.int(
       conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
-      time.dose = NA_real_, route = NULL, duration.dose = NULL,
-      aumc = aumc_md
+      time.dose = NA_real_, route = NULL, duration.dose = NULL
     ),
-    structure(NA_real_, exclude = "dose time is missing")
+    structure(
+      NA_real_,
+      exclude = "dose time is missing",
+      exclude_unused_args = "lambda.z"
+    )
   )
   expect_equal(
     pk.calc.auciv.int(
       conc = 10, time = 1, start = 0, end = 1, time.dose = 0,
-      route = "intravascular", duration.dose = NULL, auc = 5
+      route = "intravascular", duration.dose = NULL
     ),
-    10
+    structure(
+      10,
+      method = c(
+        "AUC: lin up/log down",
+        "Interpolation: dose-aware",
+        "Extrapolation: none"
+      ),
+      exclude_unused_args = "lambda.z"
+    )
   )
   expect_equal(
     pk.calc.aumciv.int(
       conc = 10, time = 1, start = 0, end = 1, time.dose = 0,
-      route = "intravascular", duration.dose = NULL, aumc = 5
+      route = "intravascular", duration.dose = NULL
     ),
-    5
-  )
-})
-
-call_without_warnings_noisy <- function(x) {
-  rlang::warn("noisy warning", class = "pknca_test_warning")
-  rlang::inform("noisy message", class = "pknca_test_message")
-  structure(x, method = "test-method")
-}
-
-call_without_warnings_failing <- function() {
-  rlang::abort("failing call", class = "pknca_test_error")
-}
-
-test_that("call_without_warnings muffles conditions and respects as_numeric", {
-  expect_no_warning(
-    expect_no_message(
-      val_num <- call_without_warnings(call_without_warnings_noisy, list(x = 3))
-    )
-  )
-  expect_identical(val_num, 3)
-  expect_null(attr(val_num, "method"))
-
-  expect_no_warning(
-    expect_no_message(
-      val_raw <- call_without_warnings(
-        call_without_warnings_noisy,
-        list(x = 3),
-        as_numeric = FALSE
-      )
-    )
-  )
-  expect_identical(val_raw, structure(3, method = "test-method"))
-
-  # Degenerate inputs (empty, NA, error)
-  expect_identical(
-    call_without_warnings(call_without_warnings_noisy, list(x = numeric(0))),
-    numeric(0)
-  )
-  expect_identical(
-    call_without_warnings(call_without_warnings_noisy, list(x = NA_real_)),
-    NA_real_
-  )
-  expect_identical(
-    call_without_warnings(
-      call_without_warnings_noisy,
-      list(x = NA_real_),
-      as_numeric = FALSE
-    ),
-    structure(NA_real_, method = "test-method")
-  )
-  expect_identical(
-    call_without_warnings(call_without_warnings_failing, list()),
-    NA_real_
-  )
-  expect_null(
-    call_without_warnings(
-      call_without_warnings_failing,
-      list(),
-      as_numeric = FALSE
+    structure(
+      5,
+      method = c(
+        "AUC: lin up/log down",
+        "Interpolation: dose-aware",
+        "Extrapolation: none"
+      ),
+      exclude_unused_args = "lambda.z"
     )
   )
 })
@@ -1947,10 +1925,13 @@ test_that("pk.calc.auciv.int() returns NA when measured concentrations give NA c
       end = 2,
       time.dose = 0,
       route = "intravascular",
-      duration.dose = 0,
-      auc = 6
+      duration.dose = 0
     ),
-    structure(NA_real_, exclude = "c0 is not calculated")
+    structure(
+      NA_real_,
+      exclude = "c0 is not calculated",
+      exclude_unused_args = "lambda.z"
+    )
   )
 })
 
@@ -2200,7 +2181,7 @@ test_that("pk.calc.auciv.int cleans BLQ per dose profile for washout and post-bo
   auciv_wo <- pk.calc.auciv.int(
     conc = conc_wo, time = time_wo, start = 12, end = 16,
     time.dose = doses_iv, route = "intravascular", duration.dose = 0,
-    auc = as.numeric(auc_wo), options = opts_lin
+    options = opts_lin
   )
   expect_equal(as.numeric(auciv_wo), 29)
 
@@ -2247,7 +2228,7 @@ test_that("pk.calc.auciv.int cleans BLQ per dose profile for washout and post-bo
     as.numeric(pk.calc.auciv.int(
       conc = conc_pb, time = time_pb, start = 12, end = 14,
       time.dose = doses_iv, route = "intravascular", duration.dose = 0,
-      auc = as.numeric(auc_pb2), options = opts_lin
+      options = opts_lin
     )),
     24
   )
@@ -2263,26 +2244,11 @@ test_that("pk.calc.auciv.int excludes a post-bolus sample at the next IV bolus f
 
   # Example 1 (0 at 20 h): aucivint.last = 225, aucivint.all = 425,
   # aucivint.inf.obs = 225 + 25 / lz * (1 - exp(-20 * lz)) (direct), 425 (pk.nca)
-  auc1_last <- pk.calc.aucint.last(
-    conc = conc_zero, time = time, start = 0, end = 24,
-    time.dose = doses, route = "intravascular", duration.dose = 0,
-    options = opts_lin
-  )
-  auc1_all <- pk.calc.aucint.all(
-    conc = conc_zero, time = time, start = 0, end = 24,
-    time.dose = doses, route = "intravascular", duration.dose = 0,
-    options = opts_lin
-  )
-  auc1_inf <- pk.calc.aucint.inf.obs(
-    conc = conc_zero, time = time, start = 0, end = 24,
-    time.dose = doses, route = "intravascular", duration.dose = 0,
-    lambda.z = lz, clast.obs = 25, options = opts_lin
-  )
   expect_equal(
     as.numeric(pk.calc.auciv.int(
       conc = conc_zero, time = time, start = 0, end = 24,
       time.dose = doses, route = "intravascular", duration.dose = 0,
-      auc = as.numeric(auc1_last), options = opts_lin
+      options = opts_lin
     )),
     225
   )
@@ -2290,7 +2256,7 @@ test_that("pk.calc.auciv.int excludes a post-bolus sample at the next IV bolus f
     as.numeric(pk.calc.auciv.int(
       conc = conc_zero, time = time, start = 0, end = 24,
       time.dose = doses, route = "intravascular", duration.dose = 0,
-      auc = as.numeric(auc1_all), auc.type = "AUCall", options = opts_lin
+      auc.type = "AUCall", options = opts_lin
     )),
     425
   )
@@ -2298,7 +2264,7 @@ test_that("pk.calc.auciv.int excludes a post-bolus sample at the next IV bolus f
     as.numeric(pk.calc.auciv.int(
       conc = conc_zero, time = time, start = 0, end = 24,
       time.dose = doses, route = "intravascular", duration.dose = 0,
-      auc = as.numeric(auc1_inf), auc.type = "AUCinf",
+      auc.type = "AUCinf",
       lambda.z = lz, clast = 25, options = opts_lin
     )),
     225 + 25 / lz * (1 - exp(-20 * lz)),
@@ -2329,21 +2295,11 @@ test_that("pk.calc.auciv.int excludes a post-bolus sample at the next IV bolus f
 
   # Example 2 (4 at 20 h): aucivint.last = 457, aucivint.all = 457,
   # aucivint.inf.obs = 457 + 4 / lz * (1 - exp(-4 * lz))
-  auc2_last <- pk.calc.aucint.last(
-    conc = conc_pos, time = time, start = 0, end = 24,
-    time.dose = doses, route = "intravascular", duration.dose = 0,
-    options = opts_lin
-  )
-  auc2_inf <- pk.calc.aucint.inf.obs(
-    conc = conc_pos, time = time, start = 0, end = 24,
-    time.dose = doses, route = "intravascular", duration.dose = 0,
-    lambda.z = lz, clast.obs = 4, options = opts_lin
-  )
   expect_equal(
     as.numeric(pk.calc.auciv.int(
       conc = conc_pos, time = time, start = 0, end = 24,
       time.dose = doses, route = "intravascular", duration.dose = 0,
-      auc = as.numeric(auc2_last), options = opts_lin
+      options = opts_lin
     )),
     457
   )
@@ -2351,7 +2307,7 @@ test_that("pk.calc.auciv.int excludes a post-bolus sample at the next IV bolus f
     as.numeric(pk.calc.auciv.int(
       conc = conc_pos, time = time, start = 0, end = 24,
       time.dose = doses, route = "intravascular", duration.dose = 0,
-      auc = as.numeric(auc2_inf), auc.type = "AUCinf",
+      auc.type = "AUCinf",
       lambda.z = lz, clast = 4, options = opts_lin
     )),
     457 + 4 / lz * (1 - exp(-4 * lz)),
@@ -2373,7 +2329,7 @@ test_that("pk.calc.auciv.int excludes a post-bolus sample at the next IV bolus f
     as.numeric(pk.calc.auciv.int(
       conc = conc_one, time = time_one, start = 0, end = 24,
       time.dose = doses, route = "intravascular", duration.dose = 0,
-      auc = as.numeric(auc_one), options = opts_lin
+      options = opts_lin
     )),
     100
   )
@@ -2393,7 +2349,7 @@ test_that("pk.calc.auciv.int excludes a post-bolus sample at the next IV bolus f
     as.numeric(pk.calc.auciv.int(
       conc = conc_hi, time = time_one, start = 0, end = 24,
       time.dose = doses, route = "intravascular", duration.dose = 0,
-      auc = as.numeric(auc_hi), options = opts_lin
+      options = opts_lin
     )),
     2190 + c0_hi,
     tolerance = 1e-10
@@ -2405,11 +2361,12 @@ test_that("pk.calc.auciv.int excludes a post-bolus sample at the next IV bolus f
     pk.calc.auciv.int(
       conc = c(50, 90, 45), time = c(0, 24, 26), start = 0, end = 24,
       time.dose = doses, route = "intravascular", duration.dose = 0,
-      auc = 0, options = opts_lin
+      options = opts_lin
     ),
     structure(
       NA_real_,
-      exclude = "No concentration after the IV bolus dose in the interval"
+      exclude = "No concentration after the IV bolus dose in the interval",
+      exclude_unused_args = "lambda.z"
     )
   )
 
@@ -2424,7 +2381,7 @@ test_that("pk.calc.auciv.int excludes a post-bolus sample at the next IV bolus f
     as.numeric(pk.calc.auciv.int(
       conc = conc_pos, time = time, start = 0, end = 24,
       time.dose = doses, route = "intravascular", duration.dose = 1,
-      auc = as.numeric(auc2_infusion), options = opts_lin
+      options = opts_lin
     )),
     645
   )
@@ -2452,16 +2409,14 @@ test_that("pk.calc.auciv.int excludes a post-bolus sample at the next IV bolus f
   expect_error(
     pk.calc.auciv.int(
       conc = conc_pos, time = time, start = 0, end = 24,
-      time.dose = doses, route = rep("intravascular", 3L), duration.dose = 0,
-      auc = 457
+      time.dose = doses, route = rep("intravascular", 3L), duration.dose = 0
     ),
     class = "pknca_error_route_dose_length"
   )
   expect_error(
     pk.calc.auciv.int(
       conc = conc_pos, time = time, start = 0, end = 24,
-      time.dose = doses, route = "intravascular", duration.dose = c(0, 0, 0),
-      auc = 457
+      time.dose = doses, route = "intravascular", duration.dose = c(0, 0, 0)
     ),
     class = "pknca_error_duration_dose_length"
   )
@@ -2478,15 +2433,6 @@ test_that("pk.calc.auciv.int excludes a post-bolus sample at rounded interval en
       for (iv_end in vals) {
         tag <- sprintf("ts=%a td=%a end=%a", ts, td, iv_end)
         time_vec <- c(0, 0.05, 0.1, 0.2, ts, 0.4, 0.5)
-        auc_plain <- pk.calc.aucint.last(
-          conc = conc_base,
-          time = time_vec,
-          start = 0,
-          end = iv_end,
-          time.dose = c(0, td),
-          route = "intravascular",
-          duration.dose = 0
-        )
         res_iv <- pk.calc.auciv.int(
           conc = conc_base,
           time = time_vec,
@@ -2494,8 +2440,7 @@ test_that("pk.calc.auciv.int excludes a post-bolus sample at rounded interval en
           end = iv_end,
           time.dose = c(0, td),
           route = "intravascular",
-          duration.dose = 0,
-          auc = as.numeric(auc_plain)
+          duration.dose = 0
         )
         expect_equal(as.numeric(res_iv), expected_auc, tolerance = 1e-12, info = tag)
       }
@@ -2527,14 +2472,9 @@ test_that("pk.calc.auciv.int snaps sample and dose times consistently for infusi
             en <- if (win == "after") 0.5 else tb
             time_vec <- c(0, 0.1, 0.15, 0.2, 0.25, ts, 0.4, 0.5)
             doses <- c(0, 0.1, td)
-            auc_plain <- pk.calc.aucint.last(
-              conc = conc_base, time = time_vec, start = st, end = en,
-              time.dose = doses, route = "intravascular", duration.dose = dur
-            )
             res_iv <- pk.calc.auciv.int(
               conc = conc_base, time = time_vec, start = st, end = en,
-              time.dose = doses, route = "intravascular", duration.dose = dur,
-              auc = as.numeric(auc_plain)
+              time.dose = doses, route = "intravascular", duration.dose = dur
             )
             expect_equal(as.numeric(res_iv), expected_val, tolerance = 1e-12)
           }
@@ -2546,15 +2486,10 @@ test_that("pk.calc.auciv.int snaps sample and dose times consistently for infusi
   # Direct call decides post-bolus on measured values even with conc.blq = "drop"
   t_blq <- c(0, 1, 11, 12, 13, 14)
   c_blq <- c(100, 50, 0, 30, 10, 5)
-  auc_drop <- pk.calc.aucint.last(
-    conc = c_blq, time = t_blq, start = 0, end = 12,
-    time.dose = c(0, 12), route = "intravascular", duration.dose = 0,
-    conc.blq = "drop"
-  )
   res_iv_drop <- pk.calc.auciv.int(
     conc = c_blq, time = t_blq, start = 0, end = 12,
     time.dose = c(0, 12), route = "intravascular", duration.dose = 0,
-    auc = as.numeric(auc_drop), options = list(conc.blq = "drop")
+    options = list(conc.blq = "drop")
   )
   expect_equal(as.numeric(res_iv_drop), 50 / log(2), tolerance = 1e-12)
 })
@@ -2567,8 +2502,7 @@ test_that("pk.calc.auciv.int returns NA when all samples occur after the dose en
     end = 12,
     time.dose = c(0, 12),
     route = "intravascular",
-    duration.dose = 0,
-    auc = 100
+    duration.dose = 0
   )
   expect_true(is.na(as.numeric(res)))
   expect_identical(
@@ -2630,20 +2564,12 @@ test_that("lin-log IV bolus AUC and AUMC use Tmax of the profile with C0 in plac
     tolerance = 1e-12
   )
   # Same value with conc.measured supplying C0 = 15 through auciv.int / aumciv.int
-  aucint_plain <- pk.calc.aucint.last(
-    conc = conc_ex, time = time_ex, start = 0, end = 6,
-    time.dose = 0, route = "intravascular", options = opts_ll
-  )
-  aumcint_plain <- pk.calc.aumcint.last(
-    conc = conc_ex, time = time_ex, start = 0, end = 6,
-    time.dose = 0, route = "intravascular", options = opts_ll
-  )
   expect_equal(
     as.numeric(pk.calc.auciv.int(
       conc = conc_ex, time = time_ex, start = 0, end = 6,
       time.dose = 0, route = "intravascular",
       conc.measured = c(c0_ex, conc_ex[-1]), time.measured = time_ex,
-      auc = aucint_plain, options = opts_ll
+      options = opts_ll
     )),
     expected_auc,
     tolerance = 1e-12
@@ -2653,7 +2579,7 @@ test_that("lin-log IV bolus AUC and AUMC use Tmax of the profile with C0 in plac
       conc = conc_ex, time = time_ex, start = 0, end = 6,
       time.dose = 0, route = "intravascular",
       conc.measured = c(c0_ex, conc_ex[-1]), time.measured = time_ex,
-      aumc = aumcint_plain, options = opts_ll
+      options = opts_ll
     )),
     expected_aumc,
     tolerance = 1e-12
@@ -2803,50 +2729,35 @@ test_that("lin-log IV bolus AUC and AUMC use Tmax of the profile with C0 in plac
     ),
     structure(0, exclude = "DO NOT EXCLUDE")
   )
-  auc_c0_max_orig <- as.numeric(pk.calc.aucint.last(
-    conc = conc_c0_max, time = time_dip, start = 0, end = 8,
-    time.dose = 0, route = "intravascular", duration.dose = 0,
-    options = opts_ll
-  ))
   expect_equal(
     as.numeric(pk.calc.auxciv.int(
       conc = conc_c0_max, time = time_dip, start = 0, end = 8,
       time.dose = 0, route = "intravascular", duration.dose = 0,
-      auxc = auc_c0_max_orig, fun_auxcint_last = pk.calc.aucint.last,
+      fun_auxcint = pk.calc.aucint,
       options = opts_ll
     )),
     expected_c0_max,
     tolerance = 1e-12
   )
-  expect_equal(
-    as.numeric(pk.calc.auxciv.int(
-      conc = conc_c0_max, time = time_dip, start = 0, end = 8,
-      time.dose = 0, route = "intravascular", duration.dose = 0,
-      auxc = 1, fun_auxcint_last = pk.calc.aucint.last,
-      options = opts_ll
-    )),
-    1 + expected_c0_max - auc_c0_max_orig,
-    tolerance = 1e-12
-  )
 })
 
-test_that("pk.calc.auxciv() and pk.calc.auxciv.int() adjust the given AUXC", {
+test_that("pk.calc.auxciv() adjusts the given AUXC and pk.calc.auxciv.int() integrates the C0 profile directly", {
   opts_lin <- list(auc.method = "linear")
   opts_ll <- list(auc.method = "lin-log")
 
-  # 1. pk.calc.auciv.int() and pk.calc.aumciv.int() without auc.type preserve
-  # the supplied AUClast / AUCall / AUCinf value and tail.
+  # 1. pk.calc.auciv.int() and pk.calc.aumciv.int() integrate the C0-adjusted
+  # profile directly according to `auc.type`.
   # conc = 8, 4, 2, 1, 0 at 1, 2, 4, 6, 8 h -> c0 = 8 * (8 / 4) = 16.
-  # Linear AUC without c0: [0,1]=4, [1,2]=6, [2,4]=6, [4,6]=3 -> AUClast = 19;
-  #   AUCall adds [6,8]=1 -> 20; AUCinf (lz=0.3) adds (1/0.3)*(1-exp(-5.4)) -> 22.318277.
-  # With c0 = 16: [0,1] = (16 + 8)/2 = 12 (change +8) -> 27, 28, 30.318.
+  # With c0 = 16: [0,1]=12, [1,2]=6, [2,4]=6, [4,6]=3 -> AUClast = 27;
+  #   AUCall adds [6,8]=1 -> 28;
+  #   AUCinf (lz=0.3) adds (1/0.3)*(1-exp(-5.4)) -> 30.318277.
   conc1 <- c(8, 4, 2, 1, 0)
   time1 <- c(1, 2, 4, 6, 8)
   expect_equal(
     as.numeric(pk.calc.auciv.int(
       conc = conc1, time = time1, start = 0, end = 24,
       time.dose = 0, route = "intravascular", duration.dose = 0,
-      auc = 19, options = opts_lin
+      options = opts_lin
     )),
     27,
     tolerance = 1e-12
@@ -2855,7 +2766,7 @@ test_that("pk.calc.auxciv() and pk.calc.auxciv.int() adjust the given AUXC", {
     as.numeric(pk.calc.auciv.int(
       conc = conc1, time = time1, start = 0, end = 24,
       time.dose = 0, route = "intravascular", duration.dose = 0,
-      auc = 20, options = opts_lin
+      auc.type = "AUCall", options = opts_lin
     )),
     28,
     tolerance = 1e-12
@@ -2864,36 +2775,32 @@ test_that("pk.calc.auxciv() and pk.calc.auxciv.int() adjust the given AUXC", {
     as.numeric(pk.calc.auciv.int(
       conc = conc1, time = time1, start = 0, end = 24,
       time.dose = 0, route = "intravascular", duration.dose = 0,
-      auc = 22.318, options = opts_lin
-    )),
-    30.318,
-    tolerance = 1e-12
-  )
-  # With auc.type = "AUCinf", a custom tail in `auc` stays untouched because
-  # the extrapolated tail cancels between the C0 and non-C0 calls.
-  expect_equal(
-    as.numeric(pk.calc.auciv.int(
-      conc = conc1, time = time1, start = 0, end = 24,
-      time.dose = 0, route = "intravascular", duration.dose = 0,
-      auc = 25, auc.type = "AUCinf", lambda.z = 0.3, clast = 1,
+      auc.type = "AUCinf", lambda.z = 0.3, clast = 1,
       options = opts_lin
     )),
-    33,
+    27 + (1 / 0.3) * (1 - exp(-0.3 * 18)),
     tolerance = 1e-12
   )
   # Linear AUMC: [0,1] = 1*(0*C(0) + 1*8)/2 = 4 (unchanged by C0),
   # [1,2] = 8, [2,4] = 16, [4,6] = 14 -> AUMClast = 42, AUMCall = 48.
-  for (aumc_in in c(42, 48, 60)) {
-    expect_equal(
-      as.numeric(pk.calc.aumciv.int(
-        conc = conc1, time = time1, start = 0, end = 24,
-        time.dose = 0, route = "intravascular", duration.dose = 0,
-        aumc = aumc_in, options = opts_lin
-      )),
-      aumc_in,
-      tolerance = 1e-12
-    )
-  }
+  expect_equal(
+    as.numeric(pk.calc.aumciv.int(
+      conc = conc1, time = time1, start = 0, end = 24,
+      time.dose = 0, route = "intravascular", duration.dose = 0,
+      options = opts_lin
+    )),
+    42,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    as.numeric(pk.calc.aumciv.int(
+      conc = conc1, time = time1, start = 0, end = 24,
+      time.dose = 0, route = "intravascular", duration.dose = 0,
+      auc.type = "AUCall", options = opts_lin
+    )),
+    48,
+    tolerance = 1e-12
+  )
 
   # Hand-worked AUMC under lin-log where C0 moves Tmax from 2 to 0:
   # conc = 5, 3, 10, 4, 2 at 0, 1, 2, 4, 6 h, C0 = 15.
@@ -2922,26 +2829,16 @@ test_that("pk.calc.auxciv() and pk.calc.auxciv.int() adjust the given AUXC", {
       conc = conc2, time = time2, start = 0, end = 6,
       time.dose = 0, route = "intravascular", duration.dose = 0,
       conc.measured = c(15, conc2[-1]), time.measured = time2,
-      aumc = aumc_orig_ll, options = opts_ll
+      options = opts_ll
     )),
     aumc_c0_ll,
     tolerance = 1e-12
   )
-  # Adding an arbitrary offset (+10) to `aumc` shifts both results by +10
+  # Direct call without time.dose shifts with `aumc`
   expect_equal(
     as.numeric(pk.calc.aumciv(
       conc = conc2, time = time2, c0 = 15, aumc = aumc_orig_ll + 10,
       auc.type = "AUClast", options = opts_ll
-    )),
-    aumc_c0_ll + 10,
-    tolerance = 1e-12
-  )
-  expect_equal(
-    as.numeric(pk.calc.aumciv.int(
-      conc = conc2, time = time2, start = 0, end = 6,
-      time.dose = 0, route = "intravascular", duration.dose = 0,
-      conc.measured = c(15, conc2[-1]), time.measured = time2,
-      aumc = aumc_orig_ll + 10, options = opts_ll
     )),
     aumc_c0_ll + 10,
     tolerance = 1e-12
@@ -3071,7 +2968,7 @@ test_that("pk.calc.auciv() and pk.calc.auciv.int() keep fallback exclude and met
     pk.calc.auciv.int(
       conc = c(8, 4), time = c(1, 2), start = 0, end = Inf,
       time.dose = 0, route = "intravascular", duration.dose = 0,
-      auc = 10, auc.type = "AUCinf", lambda.z = NA_real_, clast = 4
+      auc.type = "AUCinf", lambda.z = NA_real_, clast = 4
     ),
     structure(
       NA_real_,
@@ -3219,108 +3116,61 @@ test_that("pk.calc.auciv() and pk.calc.aumciv() with measured time 0 and NA auc/
   }
 })
 
-test_that("pk.calc.auxciv.int() returns res_orig via auxciv_int_result() when only the non-C0 profile is NA", {
+test_that("pk.calc.auxciv.int() integrates the C0 profile directly without needing a predose trough", {
   # Positive predose sample (1, 10) with all-zero post-dose samples (13, 0) and
-  # (14, 0) after an IV bolus at 12: c0 = 0 so the C0 profile is all zero
-  # (res_c0 = 0), while the non-C0 profile sees conc = 10 and returns NA with
-  # exclude = "the half-life is NA" and exclude_fallback = TRUE for AUCinf to
-  # Inf when lambda.z = NA, without marking lambda.z/clast unused or carrying
-  # auxc attributes.
-  expected_hl_na <- structure(
-    NA_real_,
-    exclude = "the half-life is NA",
-    exclude_fallback = TRUE
+  # (14, 0) after an IV bolus at 12: c0 = 0 so the C0 profile is all zero.
+  expected_zero <- structure(
+    0,
+    exclude = "DO NOT EXCLUDE",
+    exclude_unused_args = c("lambda.z", "clast")
   )
   expect_identical(
     pk.calc.auciv.int(
-      conc = c(10, 0, 0),
-      time = c(1, 13, 14),
-      start = 12,
-      end = Inf,
-      time.dose = c(0, 12),
-      route = "intravascular",
-      duration.dose = 0,
-      auc = structure(100, method = "AUC: linear", exclude = "from auc"),
-      auc.type = "AUCinf",
-      lambda.z = NA
+      conc = c(10, 0, 0), time = c(1, 13, 14),
+      start = 12, end = Inf, time.dose = c(0, 12),
+      route = "intravascular", duration.dose = 0,
+      auc.type = "AUCinf", lambda.z = NA
     ),
-    expected_hl_na
+    expected_zero
   )
   expect_identical(
     pk.calc.aumciv.int(
-      conc = c(10, 0, 0),
-      time = c(1, 13, 14),
-      start = 12,
-      end = Inf,
-      time.dose = c(0, 12),
-      route = "intravascular",
-      duration.dose = 0,
-      aumc = 100,
-      auc.type = "AUCinf",
-      lambda.z = NA
+      conc = c(10, 0, 0), time = c(1, 13, 14),
+      start = 12, end = Inf, time.dose = c(0, 12),
+      route = "intravascular", duration.dose = 0,
+      auc.type = "AUCinf", lambda.z = NA
     ),
-    expected_hl_na
+    expected_zero
   )
 
   # Two IV bolus doses with no concentration between them and none at start = 12:
-  # the C0 profile starts from c0 = 12.5 at 12 and succeeds, while the non-C0
-  # profile cannot interpolate start = 12 and returns NA with its own exclude
-  # reason and without carrying auxc or res_c0 attributes.
-  auc_with_attrs <- structure(100, method = "AUC: linear", exclude = "from auc")
-  expect_warning(
-    res_last <- pk.calc.auciv.int(
-      conc = c(10, 8, 4, 2),
-      time = c(13, 14, 18, 24),
-      start = 12,
-      end = 24,
-      time.dose = c(0, 12),
-      route = "intravascular",
-      duration.dose = 0,
-      auc = auc_with_attrs
-    ),
-    class = "pknca_warning_missing_interpolated_concentrations"
+  # the C0 profile starts from c0 = 12.5 at 12 and integrates cleanly without
+  # needing to interpolate a predose trough at 12.
+  res_last <- expect_no_warning(pk.calc.auciv.int(
+    conc = c(10, 8, 4, 2), time = c(13, 14, 18, 24),
+    start = 12, end = 24, time.dose = c(0, 12),
+    route = "intravascular", duration.dose = 0
+  ))
+  expect_equal(
+    as.numeric(res_last),
+    as.numeric(pk.calc.auc.last(c(12.5, 10, 8, 4, 2), c(0, 1, 2, 6, 12))),
+    tolerance = 1e-12
   )
-  expect_identical(
-    res_last,
-    structure(
-      NA_real_,
-      exclude = paste(
-        "Some interpolated/extrapolated concentration values are missing",
-        "(may be due to interpolating or extrapolating over a dose with lambda.z=NA).",
-        "Time points with missing data are: ",
-        12
-      )
-    )
-  )
+  expect_identical(attr(res_last, "exclude_unused_args", exact = TRUE), "lambda.z")
 
-  expect_warning(
-    res_inf <- pk.calc.auciv.int(
-      conc = c(10, 8, 4, 2),
-      time = c(13, 14, 18, 24),
-      start = 12,
-      end = 36,
-      time.dose = c(0, 12),
-      route = "intravascular",
-      duration.dose = 0,
-      auc = auc_with_attrs,
-      auc.type = "AUCinf",
-      lambda.z = 0.2,
-      clast = 2
-    ),
-    class = "pknca_warning_missing_interpolated_concentrations"
+  res_inf <- expect_no_warning(pk.calc.auciv.int(
+    conc = c(10, 8, 4, 2), time = c(13, 14, 18, 24),
+    start = 12, end = 36, time.dose = c(0, 12),
+    route = "intravascular", duration.dose = 0,
+    auc.type = "AUCinf", lambda.z = 0.2, clast = 2
+  ))
+  expect_equal(
+    as.numeric(res_inf),
+    as.numeric(pk.calc.auc.last(c(12.5, 10, 8, 4, 2), c(0, 1, 2, 6, 12))) +
+      (2 / 0.2) * (1 - exp(-0.2 * 12)),
+    tolerance = 1e-12
   )
-  expect_identical(
-    res_inf,
-    structure(
-      NA_real_,
-      exclude = paste(
-        "Some interpolated/extrapolated concentration values are missing",
-        "Time points with missing data are: ",
-        12
-      ),
-      exclude_unused_args = c("lambda.z", "clast")
-    )
-  )
+  expect_null(attr(res_inf, "exclude_unused_args", exact = TRUE))
 })
 
 test_that("pk.calc.auciv_pbext honors conc.blq and conc.na in ... and rejects unknown args", {
@@ -3373,4 +3223,1356 @@ test_that("pk.calc.auciv_pbext honors conc.blq and conc.na in ... and rejects un
     ),
     class = "pknca_error_unknown_argument"
   )
+})
+
+# ============================================================================
+# One rule for IV AUCs: bolus, infusion, steady state, multi-dose, BLQ, non-IV
+# ============================================================================
+
+auciv_test_analytic_conc <- function(t, dur, k = 0.15, t0 = 0) {
+  s <- t - t0
+  ifelse(
+    s <= 0,
+    0,
+    if (dur == 0) {
+      10 * exp(-k * s)
+    } else {
+      ifelse(
+        s <= dur,
+        10 * (1 - exp(-k * s)) / (k * dur),
+        10 * (1 - exp(-k * dur)) / (k * dur) * exp(-k * (s - dur))
+      )
+    }
+  )
+}
+
+auciv_test_run_profile <- function(times, conc, dose_times, dur, pars,
+                                   start = 0, end = 24, dose = 100,
+                                   route = "intravascular", options = list()) {
+  d <- data.frame(ID = 1, t = times, c = conc)
+  dd <- data.frame(ID = 1, t = dose_times, d = dose, dur = dur)
+  iv <- data.frame(start = start, end = end)
+  iv[pars] <- TRUE
+  o <- suppressWarnings(PKNCAdata(
+    PKNCAconc(d, c ~ t | ID),
+    PKNCAdose(dd, d ~ t | ID, route = route, duration = "dur"),
+    intervals = iv,
+    options = options
+  ))
+  r <- as.data.frame(suppressMessages(suppressWarnings(pk.nca(o))))
+  list(
+    values = stats::setNames(r$PPORRES, r$PPTESTCD),
+    exclude = stats::setNames(r$exclude, r$PPTESTCD)
+  )
+}
+
+test_that("one rule for IV AUCs covers closed-form infusion, bolus, steady state, multi-dose, BLQ, and non-IV", {
+  pars <- c(
+    "auclast", "aucivlast", "aucall", "aucivall",
+    "aucinf.obs", "aucivinf.obs", "aucinf.pred", "aucivinf.pred",
+    "aumclast", "aumcivlast", "aumcall", "aumcivall",
+    "aumcinf.obs", "aumcivinf.obs",
+    "aucint.last", "aucivint.last", "aumcint.last", "aumcivint.last",
+    "aucivpbext.last", "aucivpbext.all", "aucivpbext.inf.obs",
+    "aucivpbext.int.last",
+    "cl.last", "cl.iv.last", "cl.iv.inf.obs", "cl.ivint.last",
+    "mrt.last", "mrt.iv.last", "mrt.iv.all", "mrt.iv.inf.obs",
+    "mrt.ivint.last", "vss.iv.last", "vss.iv.all",
+    "deg.fluc", "deg.fluc.iv"
+  )
+  t0 <- c(0, 0.5, 1, 2, 4, 8, 12, 24)
+  tn <- t0[-1]
+  t2 <- sort(c(t0, 24 + tn))
+
+  # 1. Closed-form 2 h infusion with sample at t = 0
+  r_inf0 <- auciv_test_run_profile(
+    t0, auciv_test_analytic_conc(t0, 2), 0, 2, pars
+  )$values
+  expect_equal(r_inf0[["auclast"]], 64.4779019979, tolerance = 1e-8)
+  expect_equal(r_inf0[["aucivlast"]], 64.4779019979, tolerance = 1e-8)
+  expect_equal(r_inf0[["aucivall"]], 64.4779019979, tolerance = 1e-8)
+  expect_equal(r_inf0[["aucivinf.obs"]], 66.6022230988, tolerance = 1e-8)
+  expect_equal(r_inf0[["aucivint.last"]], 64.4779019979, tolerance = 1e-8)
+  expect_equal(r_inf0[["aumcivlast"]], 446.7428920704, tolerance = 1e-8)
+  expect_equal(r_inf0[["aucivpbext.last"]], 0)
+  expect_equal(r_inf0[["aucivpbext.all"]], 0)
+  expect_equal(r_inf0[["aucivpbext.inf.obs"]], 0)
+  expect_equal(r_inf0[["aucivpbext.int.last"]], 0)
+  expect_equal(r_inf0[["cl.iv.last"]], 1.5509189490, tolerance = 1e-8)
+  expect_equal(r_inf0[["cl.iv.inf.obs"]], 1.5014513833, tolerance = 1e-8)
+  expect_equal(r_inf0[["mrt.iv.last"]], 5.9286201664, tolerance = 1e-8)
+  expect_equal(
+    r_inf0[["mrt.iv.last"]],
+    r_inf0[["aumcivlast"]] / r_inf0[["aucivlast"]] - 1,
+    tolerance = 1e-12
+  )
+  expect_equal(r_inf0[["mrt.iv.last"]], r_inf0[["mrt.ivint.last"]], tolerance = 1e-12)
+  expect_equal(r_inf0[["mrt.iv.all"]], 5.9286201664, tolerance = 1e-8)
+  expect_equal(r_inf0[["mrt.iv.inf.obs"]], 6.6857605549, tolerance = 1e-8)
+  expect_equal(r_inf0[["vss.iv.last"]], 9.1948093575, tolerance = 1e-8)
+  expect_equal(r_inf0[["vss.iv.all"]], 9.1948093575, tolerance = 1e-8)
+  expect_equal(r_inf0[["deg.fluc"]], 321.5759462230, tolerance = 1e-8)
+  expect_equal(r_inf0[["deg.fluc.iv"]], r_inf0[["deg.fluc"]], tolerance = 1e-12)
+
+  # 2. Closed-form 2 h infusion without a sample at t = 0
+  r_inf_no0 <- auciv_test_run_profile(
+    tn, auciv_test_analytic_conc(tn, 2), 0, 2, pars
+  )$values
+  expect_true(is.na(r_inf_no0[["auclast"]]))
+  expect_equal(r_inf_no0[["aucivlast"]], 64.4779019979, tolerance = 1e-8)
+  expect_equal(r_inf_no0[["aucivall"]], 64.4779019979, tolerance = 1e-8)
+  expect_equal(r_inf_no0[["aucivinf.obs"]], 66.6022230988, tolerance = 1e-8)
+  expect_equal(r_inf_no0[["aucivint.last"]], 64.4779019979, tolerance = 1e-8)
+  expect_equal(r_inf_no0[["mrt.iv.last"]], 5.9286201664, tolerance = 1e-8)
+  expect_equal(r_inf_no0[["mrt.iv.last"]], r_inf_no0[["mrt.ivint.last"]], tolerance = 1e-12)
+  expect_equal(r_inf_no0[["mrt.iv.all"]], 5.9286201664, tolerance = 1e-8)
+  expect_equal(r_inf_no0[["vss.iv.last"]], 9.1948093575, tolerance = 1e-8)
+  expect_equal(r_inf_no0[["aucivpbext.last"]], 0)
+
+  # 3. Infusion at steady state with a trough at t = 0
+  r_ss <- auciv_test_run_profile(
+    t0, auciv_test_analytic_conc(t0, 2) + 1.5 * exp(-0.15 * t0), 0, 2, pars
+  )$values
+  expect_equal(r_ss[["auclast"]], 74.2075647340, tolerance = 1e-8)
+  expect_equal(r_ss[["aucivlast"]], 74.2075647340, tolerance = 1e-8)
+  expect_equal(r_ss[["aucivall"]], 74.2075647340, tolerance = 1e-8)
+  expect_equal(r_ss[["aucivinf.obs"]], 76.6051230594, tolerance = 1e-8)
+  expect_equal(r_ss[["aucivpbext.last"]], 0)
+  expect_equal(r_ss[["mrt.iv.last"]], 5.8051726586, tolerance = 1e-8)
+  expect_equal(
+    r_ss[["mrt.iv.last"]],
+    r_ss[["aumcivlast"]] / r_ss[["aucivlast"]] - 1,
+    tolerance = 1e-12
+  )
+  expect_equal(r_ss[["mrt.iv.last"]], r_ss[["mrt.ivint.last"]], tolerance = 1e-12)
+  expect_equal(r_ss[["deg.fluc"]], 303.7206115518, tolerance = 1e-8)
+  expect_equal(r_ss[["deg.fluc.iv"]], r_ss[["deg.fluc"]], tolerance = 1e-12)
+
+  # 4. Single IV bolus (unchanged from previous values; deg.fluc.iv matches
+  # former deg.fluc) and BLQ at t = 0 (with keep and drop)
+  r_bolus <- auciv_test_run_profile(
+    tn, auciv_test_analytic_conc(tn, 0), 0, 0, pars
+  )$values
+  expect_equal(r_bolus[["aucivlast"]], 64.8450851702, tolerance = 1e-8)
+  expect_equal(r_bolus[["aucivall"]], 64.8450851702, tolerance = 1e-8)
+  expect_equal(r_bolus[["aucivinf.obs"]], 200 / 3, tolerance = 1e-8)
+  expect_equal(r_bolus[["aucivint.last"]], 64.8450851702, tolerance = 1e-8)
+  expect_equal(r_bolus[["aumcivlast"]], 388.5826118855, tolerance = 1e-8)
+  expect_equal(r_bolus[["cl.iv.last"]], 1.5421369212, tolerance = 1e-8)
+  expect_equal(r_bolus[["cl.iv.inf.obs"]], 1.5, tolerance = 1e-8)
+  expect_equal(r_bolus[["mrt.iv.last"]], 5.9924759273, tolerance = 1e-8)
+  expect_equal(r_bolus[["mrt.iv.inf.obs"]], 20 / 3, tolerance = 1e-8)
+  expect_equal(r_bolus[["mrt.iv.last"]], r_bolus[["mrt.ivint.last"]], tolerance = 1e-12)
+  expect_equal(r_bolus[["vss.iv.last"]], 9.2412183769, tolerance = 1e-8)
+  expect_equal(r_bolus[["deg.fluc.iv"]], 333.2569349926, tolerance = 1e-8)
+
+  r_bolus_blq0 <- auciv_test_run_profile(
+    t0, c(0, auciv_test_analytic_conc(tn, 0)), 0, 0, pars
+  )$values
+  expect_equal(r_bolus_blq0[["aucivlast"]], 64.8450851702, tolerance = 1e-8)
+  expect_equal(r_bolus_blq0[["aucivpbext.last"]], 3.8518604595, tolerance = 1e-8)
+  expect_equal(r_bolus_blq0[["deg.fluc.iv"]], 343.3697960832, tolerance = 1e-8)
+
+  r_inf_blq_drop <- auciv_test_run_profile(
+    t0, auciv_test_analytic_conc(t0, 2), 0, 2,
+    c("aucivlast", "aucivint.last"),
+    options = list(conc.blq = "drop")
+  )$values
+  expect_equal(r_inf_blq_drop[["aucivlast"]], 64.4779019979, tolerance = 1e-8)
+  expect_equal(r_inf_blq_drop[["aucivint.last"]], 64.4779019979, tolerance = 1e-8)
+
+  r_bolus_blq_drop <- auciv_test_run_profile(
+    t0, c(0, auciv_test_analytic_conc(tn, 0)), 0, 0,
+    c("aucivlast", "aucivint.last"),
+    options = list(conc.blq = "drop")
+  )$values
+  expect_equal(r_bolus_blq_drop[["aucivlast"]], 64.8450851702, tolerance = 1e-8)
+  expect_equal(r_bolus_blq_drop[["aucivint.last"]], 64.8450851702, tolerance = 1e-8)
+
+  # 5. Two boluses (back-extrapolates after each bolus)
+  r_2b <- auciv_test_run_profile(
+    t2,
+    auciv_test_analytic_conc(t2, 0) + auciv_test_analytic_conc(t2, 0, t0 = 24),
+    c(0, 24), 0, pars, end = 48
+  )$values
+  expect_equal(r_2b[["aucivlast"]], 131.4619794496, tolerance = 1e-8)
+  expect_equal(r_2b[["aucivall"]], 131.4619794496, tolerance = 1e-8)
+  expect_equal(r_2b[["aucivint.last"]], 131.4619794496, tolerance = 1e-8)
+  expect_equal(r_2b[["aucivinf.obs"]], 400 / 3, tolerance = 1e-8)
+  expect_equal(r_2b[["cl.iv.inf.obs"]], 1.5, tolerance = 1e-8)
+  expect_equal(r_2b[["mrt.iv.last"]], 6.1542086914, tolerance = 1e-8)
+  expect_equal(r_2b[["mrt.iv.last"]], r_2b[["mrt.ivint.last"]], tolerance = 1e-12)
+  expect_equal(r_2b[["mrt.iv.inf.obs"]], 20 / 3, tolerance = 1e-8)
+  expect_equal(r_2b[["vss.iv.last"]], 9.3627202590, tolerance = 1e-8)
+
+  # 6. Two infusions (plain AUC, zero back-extrapolation)
+  r_2i <- auciv_test_run_profile(
+    t2,
+    auciv_test_analytic_conc(t2, 2) + auciv_test_analytic_conc(t2, 2, t0 = 24),
+    c(0, 24), 2, pars, end = 48
+  )$values
+  expect_equal(r_2i[["aucivlast"]], 131.0226967814, tolerance = 1e-8)
+  expect_equal(r_2i[["aucivlast"]], r_2i[["auclast"]], tolerance = 1e-12)
+  expect_equal(r_2i[["aucivint.last"]], 131.0226967814, tolerance = 1e-8)
+  expect_equal(r_2i[["aucivpbext.last"]], 0)
+  expect_equal(r_2i[["mrt.iv.last"]], 6.1030684024, tolerance = 1e-8)
+  expect_equal(r_2i[["mrt.iv.last"]], r_2i[["mrt.ivint.last"]], tolerance = 1e-12)
+  expect_equal(r_2i[["deg.fluc.iv"]], r_2i[["deg.fluc"]], tolerance = 1e-12)
+
+  # 7. Loading bolus at t = 0 followed by 2 h infusion at t = 24
+  r_li <- auciv_test_run_profile(
+    t2,
+    auciv_test_analytic_conc(t2, 0) + auciv_test_analytic_conc(t2, 2, t0 = 24),
+    c(0, 24), c(0, 2), pars, end = 48
+  )$values
+  expect_equal(r_li[["aucivlast"]], 131.0953245288, tolerance = 1e-8)
+  expect_equal(r_li[["aucivall"]], 131.0953245288, tolerance = 1e-8)
+  expect_equal(r_li[["aucivint.last"]], 131.0953245288, tolerance = 1e-8)
+  expect_equal(r_li[["mrt.iv.last"]], 6.0814589990, tolerance = 1e-8)
+  expect_equal(r_li[["mrt.iv.last"]], r_li[["mrt.ivint.last"]], tolerance = 1e-12)
+  expect_equal(r_li[["vss.iv.last"]], 9.2779190376, tolerance = 1e-8)
+  expect_equal(r_li[["vss.iv.all"]], 9.2779190376, tolerance = 1e-8)
+
+  # 8. Two boluses with middle BLQ at t = 12 and t = 24
+  r_mid_blq <- auciv_test_run_profile(
+    c(0, 1, 4, 12, 24, 25, 28, 36),
+    c(0, 8, 2, 0, 0, 10, 4, 1),
+    c(0, 24), c(0, 0),
+    c("aucivlast", "aucivall", "aucivint.last"),
+    end = 36
+  )$values
+  expect_equal(r_mid_blq[["aucivlast"]], 79.8055693412, tolerance = 1e-8)
+  expect_equal(r_mid_blq[["aucivall"]], 79.8055693412, tolerance = 1e-8)
+  expect_equal(r_mid_blq[["aucivint.last"]], 79.8055693412, tolerance = 1e-8)
+
+  # 9. Extravascular (non-IV) dose returns NA as aucivint.* does
+  r_ev <- auciv_test_run_profile(
+    t0, auciv_test_analytic_conc(t0, 2), 0, 0,
+    c("aucivlast", "aucivall", "aucivinf.obs", "aucivint.last",
+      "aumcivlast", "aumcivall", "aumcivinf.obs"),
+    route = "extravascular"
+  )
+  for (p in c("aucivlast", "aucivall", "aucivinf.obs", "aucivint.last",
+              "aumcivlast", "aumcivall", "aumcivinf.obs")) {
+    expect_identical(unname(r_ev$values[[p]]), NA_real_, info = p)
+    expect_identical(
+      unname(r_ev$exclude[[p]]),
+      "The first dose in the interval is not an IV dose",
+      info = p
+    )
+  }
+
+  # 10. Degenerate inputs in dosing mode: empty, all-NA, single point, missing duration
+  expect_identical(
+    pk.calc.auciv(
+      conc = numeric(0), time = numeric(0), auc = NA_real_,
+      start = 0, end = 24, time.dose = 0, route = "intravascular",
+      duration.dose = 2
+    ),
+    structure(
+      NA_real_,
+      exclude = "no concentration data before the dose after the interval",
+      exclude_unused_args = "lambda.z",
+      method = "AUC: lin up/log down"
+    )
+  )
+  expect_identical(
+    pk.calc.auciv(
+      conc = c(NA_real_, NA_real_), time = c(1, 2), auc = NA_real_,
+      start = 0, end = 24, time.dose = 0, route = "intravascular",
+      duration.dose = 0
+    ),
+    structure(
+      NA_real_,
+      exclude = "No concentration after the IV bolus dose in the interval",
+      exclude_unused_args = "lambda.z"
+    )
+  )
+  expect_identical(
+    pk.calc.auciv(
+      conc = c(0, 8, 4), time = c(0, 1, 2), auc = 10,
+      start = 0, end = 24, time.dose = 0, route = "intravascular",
+      duration.dose = NA_real_
+    ),
+    structure(
+      NA_real_,
+      exclude = "dose duration is missing",
+      exclude_unused_args = "lambda.z"
+    )
+  )
+  expect_identical(
+    pk.calc.aumciv(
+      conc = 10, time = 0, aumc = NA_real_,
+      start = 0, end = 24, time.dose = 0, route = "intravascular",
+      duration.dose = 0
+    ),
+    structure(
+      NA_real_,
+      exclude = "AUC cannot be calculated with only one measured concentration",
+      exclude_unused_args = "lambda.z",
+      method = "AUC: lin up/log down"
+    )
+  )
+})
+
+auciv_test_two_bolus_conc <- function(t) {
+  10 * exp(-0.15 * t) + ifelse(t > 24, 10 * exp(-0.15 * (t - 24)), 0)
+}
+
+test_that("IV AUCs extrapolate a gap before a later IV bolus with lambda.z and return NA without a half-life", {
+  pars_no_inf <- c(
+    "aucivlast", "aucivall", "aucivint.last", "aucivint.all",
+    "aumcivlast", "aumcivall", "aumcivint.last", "aumcivint.all"
+  )
+  pars_auc_fin <- c(
+    "aucivlast", "aucivall", "aucivint.last", "aucivint.all", "aucivint.inf.obs"
+  )
+  pars_aumc_fin <- c(
+    "aumcivlast", "aumcivall", "aumcivint.last", "aumcivint.all",
+    "aumcivint.inf.obs"
+  )
+  pars_inf <- c(
+    "aucivinf.obs", "aucivint.inf.obs", "aumcivinf.obs", "aumcivint.inf.obs"
+  )
+  pars <- c(pars_no_inf, pars_inf)
+  a <- c(1, 2, 4, 8, 12)
+  b <- c(25, 26, 28, 32, 36, 48)
+  expected_auc_0_48 <- 131.4619794496
+  expected_aumc_0_48 <- 2386.5882099127
+  expected_auc_inf <- 400 / 3
+  expected_aumc_inf <- 2488.8888888889
+  reason_24 <- paste0(
+    "No concentration directly before the IV bolus dose at 24, ",
+    "and no half-life to extrapolate to it"
+  )
+
+  # Sample at 24 h (predose trough): all estimators match truth without using
+  # half-life for the gap
+  t24 <- c(a, 24, b)
+  r24 <- auciv_test_run_profile(
+    t24, auciv_test_two_bolus_conc(t24), c(0, 24), 0, pars, end = 48
+  )
+  for (p in pars_auc_fin) {
+    expect_equal(r24$values[[p]], expected_auc_0_48, tolerance = 1e-8, info = p)
+  }
+  for (p in pars_aumc_fin) {
+    expect_equal(r24$values[[p]], expected_aumc_0_48, tolerance = 1e-6, info = p)
+  }
+  expect_equal(r24$values[["aucivinf.obs"]], expected_auc_inf, tolerance = 1e-8)
+  expect_equal(r24$values[["aumcivinf.obs"]], expected_aumc_inf, tolerance = 1e-6)
+
+  # Table of spec item 1: samples ending at 23.9, 23, and 12 h before the bolus
+  # at 24 h, plus a post-bolus sample at 24 h; every estimator extrapolates the
+  # gap with lambda.z and gives the exact same AUC and AUMC as at 24 h
+  gap_cases <- list(
+    at23.9 = list(
+      t = c(a, 23.9, b),
+      c = auciv_test_two_bolus_conc(c(a, 23.9, b))
+    ),
+    at23 = list(
+      t = c(a, 23, b),
+      c = auciv_test_two_bolus_conc(c(a, 23, b))
+    ),
+    at12 = list(
+      t = c(a, b),
+      c = auciv_test_two_bolus_conc(c(a, b))
+    ),
+    post24 = list(
+      t = t24,
+      c = 10 * exp(-0.15 * t24) +
+        ifelse(t24 >= 24, 10 * exp(-0.15 * (t24 - 24)), 0)
+    )
+  )
+  for (nm in names(gap_cases)) {
+    res <- auciv_test_run_profile(
+      gap_cases[[nm]]$t, gap_cases[[nm]]$c, c(0, 24), 0, pars, end = 48
+    )
+    for (p in pars_auc_fin) {
+      expect_equal(
+        res$values[[p]], expected_auc_0_48,
+        tolerance = 1e-8, info = paste(nm, p)
+      )
+      expect_identical(unname(res$exclude[[p]]), NA_character_, info = paste(nm, p))
+    }
+    for (p in pars_aumc_fin) {
+      expect_equal(
+        res$values[[p]], expected_aumc_0_48,
+        tolerance = 1e-6, info = paste(nm, p)
+      )
+      expect_identical(unname(res$exclude[[p]]), NA_character_, info = paste(nm, p))
+    }
+    expect_equal(
+      res$values[["aucivinf.obs"]], expected_auc_inf,
+      tolerance = 1e-8, info = nm
+    )
+    expect_equal(
+      res$values[["aumcivinf.obs"]], expected_aumc_inf,
+      tolerance = 1e-6, info = nm
+    )
+  }
+
+  # Interval starting between two IV boluses (12 to 48 h, doses at 0 and 24 h):
+  # the first dose inside [12, 48) is the IV bolus at 24 h, so all IV
+  # estimators calculate 75.8152387 with predose at 24, post-bolus at 24 (via
+  # half-life), and no sample at 24 (via half-life).
+  expected_auc_12_48 <- 75.8152387109
+  expected_aumc_12_48 <- 1238.0663532577
+  r_from12 <- auciv_test_run_profile(
+    t24, auciv_test_two_bolus_conc(t24), c(0, 24), 0, pars, start = 12, end = 48
+  )
+  r_from12_pb <- auciv_test_run_profile(
+    t24,
+    10 * exp(-0.15 * t24) + ifelse(t24 >= 24, 10 * exp(-0.15 * (t24 - 24)), 0),
+    c(0, 24), 0, pars, start = 12, end = 48
+  )
+  r_from12_gap <- auciv_test_run_profile(
+    c(a, b), auciv_test_two_bolus_conc(c(a, b)), c(0, 24), 0, pars,
+    start = 12, end = 48
+  )
+  for (res_case in list(r_from12, r_from12_pb, r_from12_gap)) {
+    for (p in pars_auc_fin) {
+      expect_equal(res_case$values[[p]], expected_auc_12_48, tolerance = 1e-6, info = p)
+      expect_identical(unname(res_case$exclude[[p]]), NA_character_, info = p)
+    }
+    for (p in pars_aumc_fin) {
+      expect_equal(res_case$values[[p]], expected_aumc_12_48, tolerance = 1e-4, info = p)
+      expect_identical(unname(res_case$exclude[[p]]), NA_character_, info = p)
+    }
+  }
+
+  # Without a dose inside [start, end) (dose at 0, interval 12 to 24): NA with
+  # "No IV dose in the interval"
+  r_no_iv <- auciv_test_run_profile(
+    t24, auciv_test_two_bolus_conc(t24), 0, 0, pars, start = 12, end = 24
+  )
+  for (p in pars) {
+    expect_identical(unname(r_no_iv$values[[p]]), NA_real_, info = p)
+    expect_identical(
+      unname(r_no_iv$exclude[[p]]),
+      "No IV dose in the interval",
+      info = p
+    )
+  }
+
+  # Extravascular dose at 0 followed by IV bolus at 24 in [0, 48): first dose
+  # in the interval is not an IV dose
+  r_ev_first <- auciv_test_run_profile(
+    t24, auciv_test_two_bolus_conc(t24), c(0, 24), c(0, 0), pars,
+    start = 0, end = 48, route = c("extravascular", "intravascular")
+  )
+  for (p in pars) {
+    expect_identical(unname(r_ev_first$values[[p]]), NA_real_, info = p)
+    expect_identical(
+      unname(r_ev_first$exclude[[p]]),
+      "The first dose in the interval is not an IV dose",
+      info = p
+    )
+  }
+
+  # Infusion at 0 (dur 2) followed by bolus at 24 without sample at 24:
+  # all finite-interval AUC/AUMC estimators match *.inf.*
+  t_ib <- c(0, 1, 2, 3, 4, 8, 12, 25, 26, 28, 32, 36, 48)
+  c_ib <- auciv_test_analytic_conc(t_ib, 2) +
+    auciv_test_analytic_conc(t_ib, 0, t0 = 24)
+  r_ib <- auciv_test_run_profile(
+    t_ib, c_ib, c(0, 24), c(2, 0), pars, end = 48
+  )
+  for (p in pars_auc_fin) {
+    expect_equal(r_ib$values[[p]], 131.3458246794, tolerance = 1e-6, info = p)
+    expect_equal(r_ib$values[[p]], r_ib$values[["aucivint.inf.obs"]], tolerance = 1e-12, info = p)
+  }
+  for (p in pars_aumc_fin) {
+    expect_equal(r_ib$values[[p]], 2454.13877087, tolerance = 1e-4, info = p)
+    expect_equal(r_ib$values[[p]], r_ib$values[["aumcivint.inf.obs"]], tolerance = 1e-12, info = p)
+  }
+  expect_equal(r_ib$values[["aucivinf.obs"]], 133.2254203897, tolerance = 1e-6)
+  expect_equal(r_ib$values[["aumcivinf.obs"]], 2556.89205543, tolerance = 1e-4)
+
+  # Bolus at 2 during 0-4 h infusion without sample at 2:
+  # all finite-interval AUC/AUMC estimators extrapolate to 2 with lambda.z
+  t_bd <- c(0, 0.5, 1, 2.25, 3, 4, 5, 6, 8, 12, 24)
+  c_bd <- auciv_test_analytic_conc(t_bd, 4) +
+    auciv_test_analytic_conc(t_bd, 0, t0 = 2)
+  r_bd <- auciv_test_run_profile(
+    t_bd, c_bd, c(0, 2), c(4, 0), pars, end = 24
+  )
+  for (p in pars_auc_fin) {
+    expect_equal(r_bd$values[[p]], 127.1870435281, tolerance = 1e-6, info = p)
+    expect_equal(r_bd$values[[p]], r_bd$values[["aucivint.inf.obs"]], tolerance = 1e-12, info = p)
+  }
+  for (p in pars_aumc_fin) {
+    expect_equal(r_bd$values[[p]], 1001.79753835, tolerance = 1e-4, info = p)
+    expect_equal(r_bd$values[[p]], r_bd$values[["aumcivint.inf.obs"]], tolerance = 1e-12, info = p)
+  }
+  expect_equal(r_bd$values[["aucivinf.obs"]], 132.1417597435, tolerance = 1e-6)
+  expect_equal(r_bd$values[["aumcivinf.obs"]], 1153.74574636, tolerance = 1e-4)
+
+  # Gap before second bolus with no half-life (only 2 points after 24 h):
+  # NA with the missing-prebolus reason (plus the half-life failure reason in
+  # pk.nca(), and the exact standalone reason in direct calls)
+  t_nohl <- c(1, 2, 4, 8, 12, 25, 26)
+  c_nohl <- auciv_test_two_bolus_conc(t_nohl)
+  r_nohl <- auciv_test_run_profile(
+    t_nohl, c_nohl, c(0, 24), 0, pars, end = 48
+  )
+  expected_nohl_exc <- paste0(
+    "Too few points for half-life calculation (min.hl.points=3 with only 1 points); ",
+    reason_24
+  )
+  for (p in pars) {
+    expect_identical(unname(r_nohl$values[[p]]), NA_real_, info = p)
+    expect_identical(unname(r_nohl$exclude[[p]]), expected_nohl_exc, info = p)
+  }
+  # Direct call with lambda.z = NA or non-positive gives the exact standalone reason
+  for (bad_lz in list(NA_real_, 0, -0.1)) {
+    direct_nohl <- pk.calc.auciv(
+      conc = c_nohl, time = t_nohl, auc = NA_real_,
+      start = 0, end = 48, time.dose = c(0, 24),
+      route = c("intravascular", "intravascular"), duration.dose = c(0, 0),
+      lambda.z = bad_lz
+    )
+    expect_identical(as.numeric(direct_nohl), NA_real_)
+    expect_identical(attr(direct_nohl, "exclude", exact = TRUE), reason_24)
+  }
+
+  # BLQ at end of piece before second bolus (last sample before 24 is 0 at 12):
+  # concentration before bolus is 0 and nothing is missing, even without a
+  # half-life
+  t_blq <- c(1, 2, 4, 12, 25, 26, 28, 32, 36, 48)
+  c_blq <- c(8, 4, 2, 0, 10, 8, 5, 2.5, 1.2, 0.3)
+  r_blq <- auciv_test_run_profile(
+    t_blq, c_blq, c(0, 24), 0, pars, end = 48,
+    options = list(auc.method = "linear")
+  )
+  for (p in c("aucivlast", "aucivall", "aucivint.last", "aucivint.all")) {
+    expect_equal(r_blq$values[[p]], 96.65, tolerance = 1e-10, info = p)
+  }
+  for (p in c("aumcivlast", "aumcivall", "aumcivint.last", "aumcivint.all")) {
+    expect_equal(r_blq$values[[p]], 1944, tolerance = 1e-10, info = p)
+  }
+  expect_equal(r_blq$values[["aucivinf.obs"]], 98.8185576014, tolerance = 1e-8)
+  expect_equal(r_blq$values[["aumcivinf.obs"]], 2063.76623844, tolerance = 1e-6)
+
+  # Same BLQ before second bolus with only 2 points after 24 h (no half-life):
+  # non-inf estimators still succeed with no half-life exclusion (half-life
+  # itself warns as for aucint.inf.*).
+  # Piece 1 (bolus at 0, c0 = 16): linear AUC = 32, AUMC = 60.
+  # Piece 2 (bolus at 24, c0 = 12.5): linear AUC = 20.25, AUMC = 504.
+  t_blq_nohl <- c(1, 2, 4, 12, 25, 26)
+  c_blq_nohl <- c(8, 4, 2, 0, 10, 8)
+  iv_blq_nohl <- data.frame(start = 0, end = 26)
+  iv_blq_nohl[pars_no_inf] <- TRUE
+  blq_warns <- collect_conditions(
+    pk.nca(suppressWarnings(PKNCAdata(
+      PKNCAconc(data.frame(id = 1, t = t_blq_nohl, c = c_blq_nohl), c ~ t | id),
+      PKNCAdose(data.frame(id = 1, t = c(0, 24), d = 100), d ~ t | id, route = "intravascular"),
+      intervals = iv_blq_nohl,
+      options = list(auc.method = "linear")
+    ))),
+    "warning"
+  )
+  expect_true(any(vapply(
+    blq_warns$conditions, inherits, logical(1),
+    what = "pknca_warning_halflife_too_few_points"
+  )))
+  res_blq_nohl <- as.data.frame(blq_warns$value, filter_requested = TRUE)
+  val_blq_nohl <- stats::setNames(res_blq_nohl$PPORRES, res_blq_nohl$PPTESTCD)
+  exc_blq_nohl <- stats::setNames(res_blq_nohl$exclude, res_blq_nohl$PPTESTCD)
+  for (p in c("aucivlast", "aucivall", "aucivint.last", "aucivint.all")) {
+    expect_equal(val_blq_nohl[[p]], 52.25, tolerance = 1e-10, info = p)
+    expect_identical(unname(exc_blq_nohl[[p]]), NA_character_, info = p)
+  }
+  for (p in c("aumcivlast", "aumcivall", "aumcivint.last", "aumcivint.all")) {
+    expect_equal(val_blq_nohl[[p]], 564, tolerance = 1e-10, info = p)
+    expect_identical(unname(exc_blq_nohl[[p]]), NA_character_, info = p)
+  }
+})
+
+auciv_test_run_hl_guard <- function(times, conc, dose_t, dur, end,
+                                    params, exclude_hl = FALSE,
+                                    lloq = NULL, options = list()) {
+  d_c <- data.frame(id = 1L, time = times, conc = conc)
+  if (exclude_hl) {
+    d_c$excl_hl <- TRUE
+  }
+  d_d <- data.frame(id = 1L, time = dose_t, dose = 100, dur = dur)
+  iv <- data.frame(start = 0, end = end)
+  iv[params] <- TRUE
+  conc_args <- list(data = d_c, formula = conc ~ time | id)
+  if (exclude_hl) {
+    conc_args$exclude_half.life <- "excl_hl"
+  }
+  if (!is.null(lloq)) {
+    conc_args$lloq <- lloq
+  }
+  o_conc <- do.call(PKNCAconc, conc_args)
+  o_dose <- PKNCAdose(
+    d_d, dose ~ time | id, route = "intravascular", duration = "dur"
+  )
+  o_data <- suppressWarnings(PKNCAdata(
+    o_conc, o_dose, intervals = iv, options = options
+  ))
+  pk.nca(o_data)
+}
+
+test_that("an unused half-life does not affect IV AUCs, derived parameters, methods, or exclusions", {
+  check_params <- c(
+    "aucivlast", "aucivall", "aucivint.last", "aucivint.all",
+    "aumcivlast", "aumcivall", "aumcivint.last", "aumcivint.all",
+    "cl.iv.last", "mrt.iv.last", "vss.iv.last", "cav.iv.last", "deg.fluc.iv",
+    "cl.ivint.last", "mrt.ivint.last", "vss.ivint.last", "cav.ivint.last"
+  )
+  all_params <- c(check_params, "half.life", "span.ratio", "r.squared", "tmax")
+  a <- c(1, 2, 4, 8, 12)
+  b <- c(25, 26, 28, 32, 36, 48)
+  c_1b <- auciv_test_analytic_conc(c(1, 2, 4, 8, 12, 24), 0)
+  c_1b[5L] <- c_1b[5L] * 1.25
+  c_1i <- auciv_test_analytic_conc(c(0, 1, 2, 4, 8, 12, 24), 2)
+  c_1i[6L] <- c_1i[6L] * 1.25
+  t_2b <- c(a, 24, b)
+  c_2b <- auciv_test_two_bolus_conc(t_2b)
+  c_2b[t_2b == 36] <- c_2b[t_2b == 36] * 1.25
+  scenarios <- list(
+    one_bolus = list(
+      t = c(1, 2, 4, 8, 12, 24),
+      c = c_1b,
+      td = 0, dur = 0, end = 24
+    ),
+    infusion = list(
+      t = c(0, 1, 2, 4, 8, 12, 24),
+      c = c_1i,
+      td = 0, dur = 2, end = 24
+    ),
+    two_boluses_with_trough = list(
+      t = t_2b,
+      c = c_2b,
+      td = c(0, 24), dur = c(0, 0), end = 48
+    )
+  )
+
+  for (nm in names(scenarios)) {
+    sc <- scenarios[[nm]]
+    # 1. Values, exclusions, and methods of requested parameters are identical
+    #    with and without a calculable half-life (half.life itself warns when
+    #    every point is excluded, as for aucint.inf.*).
+    res_ok <- suppressWarnings(auciv_test_run_hl_guard(
+      sc$t, sc$c, sc$td, sc$dur, sc$end, check_params, exclude_hl = FALSE
+    ))
+    c_nohl <- collect_conditions(
+      auciv_test_run_hl_guard(
+        sc$t, sc$c, sc$td, sc$dur, sc$end, check_params, exclude_hl = TRUE
+      ),
+      "warning"
+    )
+    expect_true(
+      any(vapply(
+        c_nohl$conditions, inherits, logical(1),
+        what = "pknca_warning_halflife_too_few_points"
+      )),
+      info = nm
+    )
+    res_nohl <- c_nohl$value
+    df_ok <- as.data.frame(res_ok, filter_requested = TRUE)
+    df_nohl <- as.data.frame(res_nohl, filter_requested = TRUE)
+    expect_equal(df_nohl$PPORRES, df_ok$PPORRES, info = nm)
+    expect_identical(df_nohl$exclude, df_ok$exclude, info = nm)
+    expect_identical(df_nohl$PPANMETH, df_ok$PPANMETH, info = nm)
+    expect_true(all(is.na(df_ok$exclude)), info = nm)
+    expect_false(
+      any(grepl("Extrapolation: half-life", df_ok$PPANMETH, fixed = TRUE)),
+      info = nm
+    )
+
+    # 2. Half-life QC rules exclude half.life without excluding check_params
+    #    (both log-linear and Tobit rules), whereas exclude_nca_tmax_early()
+    #    with a triggering limit excludes both half.life and check_params.
+    res_full <- suppressWarnings(auciv_test_run_hl_guard(
+      sc$t, sc$c, sc$td, sc$dur, sc$end, all_params, exclude_hl = FALSE
+    ))
+    hl_rules <- list(
+      exclude_nca_span.ratio(min.span.ratio = 100),
+      exclude_nca_min.hl.r.squared(min.hl.r.squared = 1),
+      exclude_nca_min.hl.adj.r.squared(min.hl.adj.r.squared = 1)
+    )
+    for (rule in hl_rules) {
+      ex_df <- as.data.frame(exclude(res_full, FUN = rule))
+      expect_false(
+        is.na(ex_df$exclude[ex_df$PPTESTCD == "half.life"]),
+        info = nm
+      )
+      ex_chk <- ex_df[ex_df$PPTESTCD %in% check_params, , drop = FALSE]
+      expect_true(all(is.na(ex_chk$exclude)), info = nm)
+    }
+    ex_tmax <- as.data.frame(exclude(
+      res_full, FUN = exclude_nca_tmax_early(tmax_early = sc$end)
+    ))
+    expect_false(
+      is.na(ex_tmax$exclude[ex_tmax$PPTESTCD == "half.life"]),
+      info = nm
+    )
+    expect_true(
+      all(!is.na(ex_tmax$exclude[ex_tmax$PPTESTCD %in% check_params])),
+      info = nm
+    )
+
+    # Tobit half-life QC rules also exclude half.life and leave check_params untouched
+    res_tobit <- suppressWarnings(auciv_test_run_hl_guard(
+      sc$t, sc$c, sc$td, sc$dur, sc$end, all_params, exclude_hl = FALSE,
+      lloq = 0.01, options = list(hl_method = "tobit")
+    ))
+    for (rule in list(
+      exclude_nca_max.hl.tobit.residual(0),
+      exclude_nca_max.hl.adj.tobit.residual(0)
+    )) {
+      ex_df <- as.data.frame(exclude(res_tobit, FUN = rule))
+      expect_false(
+        is.na(ex_df$exclude[ex_df$PPTESTCD == "half.life"]),
+        info = nm
+      )
+      ex_chk <- ex_df[ex_df$PPTESTCD %in% check_params, , drop = FALSE]
+      expect_true(all(is.na(ex_chk$exclude)), info = nm)
+    }
+
+    # 3. Filtering out half-life judging rows produces no missing-parameter
+    #    warning for check_params
+    res_filtered <- res_ok
+    res_filtered$result <- res_filtered$result[
+      !(res_filtered$result$PPTESTCD %in% c(
+        "half.life", "span.ratio", "r.squared", "adj.r.squared",
+        "tobit.residual", "adj.tobit.residual"
+      )),
+      ,
+      drop = FALSE
+    ]
+    for (rule in list(
+      exclude_nca_span.ratio(2),
+      exclude_nca_min.hl.r.squared(0.9),
+      exclude_nca_min.hl.adj.r.squared(0.9)
+    )) {
+      expect_no_warning(exclude(res_filtered, FUN = rule))
+    }
+  }
+
+  # 4. When half-life WAS used (two boluses with a gap at 12..24 h),
+  #    PPANMETH records "Extrapolation: half-life", while half-life QC rules
+  #    still leave the IV AUCs to last/all and parameters calculated only from
+  #    them untouched (as for aucint.* and aucivint.*), and filtering out
+  #    span.ratio gives no missing-parameter warning for them.
+  t_gap <- c(a, b)
+  c_gap <- auciv_test_two_bolus_conc(t_gap)
+  c_gap[t_gap == 36] <- c_gap[t_gap == 36] * 1.25
+  res_gap <- suppressWarnings(auciv_test_run_hl_guard(
+    t_gap, c_gap, c(0, 24), c(0, 0), 48, all_params, exclude_hl = FALSE
+  ))
+  df_gap <- as.data.frame(res_gap)
+  for (p in c(
+    "aucivlast", "aucivall", "aucivint.last", "aucivint.all",
+    "aumcivlast", "aumcivall", "aumcivint.last", "aumcivint.all"
+  )) {
+    expect_match(
+      df_gap$PPANMETH[df_gap$PPTESTCD == p],
+      "Extrapolation: half-life",
+      fixed = TRUE,
+      info = p
+    )
+  }
+  gap_rules <- list(
+    list(fun = exclude_nca_span.ratio(min.span.ratio = 100), reason = "span.ratio < 100"),
+    list(fun = exclude_nca_min.hl.r.squared(min.hl.r.squared = 1), reason = "r.squared < 1"),
+    list(fun = exclude_nca_min.hl.adj.r.squared(min.hl.adj.r.squared = 1), reason = "adj.r.squared < 1")
+  )
+  for (gr in gap_rules) {
+    ex_df <- as.data.frame(exclude(res_gap, FUN = gr$fun))
+    ex_map <- stats::setNames(ex_df$exclude, ex_df$PPTESTCD)
+    expect_identical(unname(ex_map[["half.life"]]), gr$reason)
+    for (p in check_params) {
+      expect_identical(unname(ex_map[[p]]), NA_character_, info = paste(gr$reason, p))
+    }
+  }
+
+  # Tobit half-life QC rules also leave check_params untouched on a gap profile
+  res_gap_tobit <- suppressWarnings(auciv_test_run_hl_guard(
+    t_gap, c_gap, c(0, 24), c(0, 0), 48, all_params, exclude_hl = FALSE,
+    lloq = 0.01, options = list(hl_method = "tobit")
+  ))
+  for (rule in list(
+    exclude_nca_max.hl.tobit.residual(0),
+    exclude_nca_max.hl.adj.tobit.residual(0)
+  )) {
+    ex_df <- as.data.frame(exclude(res_gap_tobit, FUN = rule))
+    ex_chk <- ex_df[ex_df$PPTESTCD %in% check_params, , drop = FALSE]
+    expect_true(all(is.na(ex_chk$exclude)))
+    expect_false(is.na(ex_df$exclude[ex_df$PPTESTCD == "half.life"]))
+  }
+
+  # Filtering out span.ratio when only check_params are requested gives no
+  # missing-parameter warning
+  res_gap_only <- suppressWarnings(auciv_test_run_hl_guard(
+    t_gap, c_gap, c(0, 24), c(0, 0), 48, check_params, exclude_hl = FALSE
+  ))
+  res_gap_only$result <- res_gap_only$result[
+    res_gap_only$result$PPTESTCD != "span.ratio", , drop = FALSE
+  ]
+  expect_no_warning(exclude(res_gap_only, FUN = exclude_nca_span.ratio(2)))
+})
+
+test_that("direct pk.calc.auciv() and pk.calc.aumciv() validate mode, c0, and dots", {
+  t_d <- c(1, 2, 4, 8)
+  c_d <- c(8, 6, 3, 1)
+
+  # start, end, route, or duration.dose without time.dose abort naming them
+  expect_error(
+    pk.calc.auciv(c_d, t_d, c0 = 10, auc = 20, start = 0),
+    regexp = "`start` cannot be supplied without `time\\.dose`",
+    class = "pknca_error_auciv_missing_time_dose"
+  )
+  expect_error(
+    pk.calc.auciv(c_d, t_d, c0 = 10, auc = 20, end = 8),
+    regexp = "`end` cannot be supplied without `time\\.dose`",
+    class = "pknca_error_auciv_missing_time_dose"
+  )
+  expect_error(
+    pk.calc.auciv(c_d, t_d, c0 = 10, auc = 20, route = "intravascular"),
+    regexp = "`route` cannot be supplied without `time\\.dose`",
+    class = "pknca_error_auciv_missing_time_dose"
+  )
+  expect_error(
+    pk.calc.auciv(c_d, t_d, c0 = 10, auc = 20, duration.dose = 0),
+    regexp = "`duration\\.dose` cannot be supplied without `time\\.dose`",
+    class = "pknca_error_auciv_missing_time_dose"
+  )
+  expect_error(
+    pk.calc.aumciv(c_d, t_d, c0 = 10, aumc = 20, start = 0, route = "intravascular"),
+    regexp = "`start`, `route` cannot be supplied without `time\\.dose`",
+    class = "pknca_error_auciv_missing_time_dose"
+  )
+
+  # Non-NA c0 with time.dose aborts
+  expect_error(
+    pk.calc.auciv(
+      c_d, t_d, c0 = 10, auc = NA_real_, time.dose = 0, route = "intravascular"
+    ),
+    class = "pknca_error_auciv_c0_with_time_dose"
+  )
+  expect_error(
+    pk.calc.aumciv(
+      c_d, t_d, c0 = 10, aumc = NA_real_, time.dose = 0, route = "intravascular"
+    ),
+    class = "pknca_error_auciv_c0_with_time_dose"
+  )
+
+  # Unknown dots with time.dose abort via assert_unknown_dots()
+  expect_error(
+    pk.calc.auciv(
+      c_d, t_d, auc = NA_real_, time.dose = 0, route = "intravascular",
+      conc.blgg = "keep"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    pk.calc.aumciv(
+      c_d, t_d, aumc = NA_real_, time.dose = 0, route = "intravascular",
+      bogus = 1
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+
+  # method, conc.blq, and conc.na in ... take precedence over options
+  val_lin_dots <- pk.calc.auciv(
+    c_d, t_d, auc = NA_real_, time.dose = 0, route = "intravascular",
+    duration.dose = 0, end = 8, method = "linear",
+    options = list(auc.method = "lin-log")
+  )
+  val_lin_opt <- pk.calc.auciv(
+    c_d, t_d, auc = NA_real_, time.dose = 0, route = "intravascular",
+    duration.dose = 0, end = 8, options = list(auc.method = "linear")
+  )
+  expect_equal(as.numeric(val_lin_dots), 100 / 3, tolerance = 1e-10)
+  expect_equal(val_lin_dots, val_lin_opt)
+  expect_identical(attr(val_lin_dots, "method"), "AUC: linear")
+
+  t_blq <- c(0, 1, 2, 4, 8)
+  c_blq <- c(0, 8, 0, 2, 1)
+  val_blq_keep <- pk.calc.auciv(
+    c_blq, t_blq, auc = NA_real_, time.dose = 0, route = "intravascular",
+    duration.dose = 0, end = 8, method = "linear", conc.blq = "keep",
+    options = list(conc.blq = "drop")
+  )
+  val_blq_opt <- pk.calc.auciv(
+    c_blq, t_blq, auc = NA_real_, time.dose = 0, route = "intravascular",
+    duration.dose = 0, end = 8, method = "linear",
+    options = list(conc.blq = "keep")
+  )
+  expect_equal(val_blq_keep, val_blq_opt)
+  val_blq_drop <- pk.calc.auciv(
+    c_blq, t_blq, auc = NA_real_, time.dose = 0, route = "intravascular",
+    duration.dose = 0, end = 8, method = "linear", conc.blq = "drop"
+  )
+  expect_false(isTRUE(all.equal(as.numeric(val_blq_keep), as.numeric(val_blq_drop))))
+
+  c_na <- c(0, 8, NA_real_, 2, 1)
+  val_na_0 <- pk.calc.auciv(
+    c_na, t_blq, auc = NA_real_, time.dose = 0, route = "intravascular",
+    duration.dose = 0, end = 8, method = "linear", conc.na = 0,
+    conc.blq = "keep", options = list(conc.na = "drop")
+  )
+  expect_equal(val_na_0, val_blq_keep)
+
+  val_aumc_lin <- pk.calc.aumciv(
+    c_d, t_d, aumc = NA_real_, time.dose = 0, route = "intravascular",
+    duration.dose = 0, end = 8, method = "linear",
+    options = list(auc.method = "lin-log")
+  )
+  val_aumc_opt <- pk.calc.aumciv(
+    c_d, t_d, aumc = NA_real_, time.dose = 0, route = "intravascular",
+    duration.dose = 0, end = 8, options = list(auc.method = "linear")
+  )
+  expect_equal(val_aumc_lin, val_aumc_opt)
+})
+
+test_that("intervals starting before a single IV bolus or infusion integrate the pre-dose region cleanly", {
+  auc_pars <- c(
+    "aucivlast", "aucivall", "aucivinf.obs",
+    "aucivint.last", "aucivint.all", "aucivint.inf.obs"
+  )
+  aumc_pars <- c(
+    "aumcivlast", "aumcivall", "aumcivinf.obs",
+    "aumcivint.last", "aumcivint.all", "aumcivint.inf.obs"
+  )
+
+  # Single bolus at 2 h in [0, 24), with and without a 0 sample at 0 h:
+  # AUC equals the bolus at 0 h over 22 h, and mrt.iv equals it too
+  t_ref <- c(1, 2, 4, 8, 12, 22)
+  c_ref <- 10 * exp(-0.15 * t_ref)
+  r_ref <- auciv_test_run_profile(
+    t_ref, c_ref, 0, 0, c(auc_pars, aumc_pars, "mrt.iv.last", "mrt.iv.inf.obs"),
+    start = 0, end = 22
+  )
+  r_no0 <- auciv_test_run_profile(
+    t_ref + 2, c_ref, 2, 0, c(auc_pars, aumc_pars, "mrt.iv.last", "mrt.iv.inf.obs"),
+    start = 0, end = 24
+  )
+  r_w0 <- auciv_test_run_profile(
+    c(0, t_ref + 2), c(0, c_ref), 2, 0,
+    c(auc_pars, aumc_pars, "mrt.iv.last", "mrt.iv.inf.obs"),
+    start = 0, end = 24
+  )
+  for (p in auc_pars) {
+    expect_equal(r_no0$values[[p]], r_ref$values[[p]], tolerance = 1e-12, info = p)
+    expect_equal(r_w0$values[[p]], r_ref$values[[p]], tolerance = 1e-12, info = p)
+    expect_identical(unname(r_no0$exclude[[p]]), NA_character_, info = p)
+    expect_identical(unname(r_w0$exclude[[p]]), NA_character_, info = p)
+  }
+  expect_equal(r_no0$values[["mrt.iv.last"]], r_ref$values[["mrt.iv.last"]], tolerance = 1e-12)
+  expect_equal(r_w0$values[["mrt.iv.last"]], r_ref$values[["mrt.iv.last"]], tolerance = 1e-12)
+  expect_equal(r_no0$values[["mrt.iv.inf.obs"]], r_ref$values[["mrt.iv.inf.obs"]], tolerance = 1e-12)
+  expect_equal(r_w0$values[["mrt.iv.inf.obs"]], r_ref$values[["mrt.iv.inf.obs"]], tolerance = 1e-12)
+
+  # Without an earlier dose, no half-life is needed even with only 2 post-bolus
+  # samples (too few for half-life)
+  r_nohl <- auciv_test_run_profile(
+    c(3, 4), 10 * exp(-0.15 * c(1, 2)), 2, 0,
+    c("aucivlast", "aucivall", "aucivint.last", "aucivint.all"),
+    start = 0, end = 4
+  )
+  expected_2pt <- 10 * (1 - exp(-0.3)) / 0.15
+  for (p in c("aucivlast", "aucivall", "aucivint.last", "aucivint.all")) {
+    expect_equal(r_nohl$values[[p]], expected_2pt, tolerance = 1e-8, info = p)
+    expect_identical(unname(r_nohl$exclude[[p]]), NA_character_, info = p)
+  }
+
+  # Single infusion starting at 3 h in [0, 24): equals plain AUC and AUMC
+  t_inf <- c(0, 3, 4, 5, 6, 8, 12, 24)
+  c_inf <- auciv_test_analytic_conc(t_inf, 2, t0 = 3)
+  r_inf <- auciv_test_run_profile(
+    t_inf, c_inf, 3, 2,
+    c(
+      "auclast", "aucall", "aucinf.obs", "aumclast", "aumcall", "aumcinf.obs",
+      "aucint.last", "aucint.all", "aucint.inf.obs",
+      "aumcint.last", "aumcint.all", "aumcint.inf.obs",
+      auc_pars, aumc_pars
+    ),
+    start = 0, end = 24
+  )
+  plain_pairs <- c(
+    aucivlast = "auclast", aucivall = "aucall", aucivinf.obs = "aucinf.obs",
+    aucivint.last = "aucint.last", aucivint.all = "aucint.all",
+    aucivint.inf.obs = "aucint.inf.obs",
+    aumcivlast = "aumclast", aumcivall = "aumcall", aumcivinf.obs = "aumcinf.obs",
+    aumcivint.last = "aumcint.last", aumcivint.all = "aumcint.all",
+    aumcivint.inf.obs = "aumcint.inf.obs"
+  )
+  for (iv_p in names(plain_pairs)) {
+    expect_equal(
+      r_inf$values[[iv_p]],
+      r_inf$values[[plain_pairs[[iv_p]]]],
+      tolerance = 1e-12,
+      info = iv_p
+    )
+  }
+
+  # Positive baseline before a single bolus at 2 h without an earlier dose:
+  # concentration directly before the bolus is 0 when unmeasured (no half-life
+  # needed)
+  r_base <- pk.calc.auciv.int(
+    conc = c(1, 10 * exp(-0.15), 10 * exp(-0.3)),
+    time = c(0, 3, 4),
+    start = 0, end = 4, time.dose = 2, route = "intravascular",
+    duration.dose = 0, options = list(auc.method = "linear"),
+    auc.type = "AUCinf", lambda.z = NA
+  )
+  # Piece 1 [0, 2]: linear triangle (1 + 0)/2 * 2 = 1;
+  # Piece 2 [2, 4]: C0 = 10, linear trapezoids (10 + c3)/2 + (c3 + c4)/2
+  c3 <- 10 * exp(-0.15)
+  c4 <- 10 * exp(-0.3)
+  expect_equal(
+    as.numeric(r_base),
+    1 + (10 + c3) / 2 + (c3 + c4) / 2,
+    tolerance = 1e-10
+  )
+
+  # Gap before a later bolus in [12, 48) without a half-life returns NA with
+  # the pre-bolus exclusion reason
+  res_gap_nohl <- pk.calc.auciv(
+    conc = auciv_test_two_bolus_conc(c(1, 2, 4, 8, 12, 25, 26)),
+    time = c(1, 2, 4, 8, 12, 25, 26),
+    start = 12, end = 48, time.dose = c(0, 24),
+    route = c("intravascular", "intravascular"), duration.dose = c(0, 0),
+    lambda.z = NA
+  )
+  expect_identical(
+    res_gap_nohl,
+    structure(
+      NA_real_,
+      exclude = paste0(
+        "No concentration directly before the IV bolus dose at 24, ",
+        "and no half-life to extrapolate to it"
+      ),
+      exclude_unused_args = "clast",
+      method = "AUC: lin up/log down"
+    )
+  )
+})
+
+test_that("pk.calc.auciv_pbext() classifies doses in dosing mode and rejects missing time.dose", {
+  pb_pars <- c(
+    "aucivpbext.last", "aucivpbext.all",
+    "aucivpbext.inf.obs", "aucivpbext.inf.pred",
+    "aucivpbext.int.last", "aucivpbext.int.all"
+  )
+  single_bolus_reason <- paste0(
+    "The percent back-extrapolated is calculated only for a single ",
+    "IV bolus at the start of the interval"
+  )
+
+  # 1. Two infusions with a BLQ sample at the second dose: 0 with no warning
+  t_2i <- c(0, 0.5, 1, 2, 3, 4, 8, 12, 24, 24.5, 25, 26, 27, 28, 32, 36, 48)
+  c_2i <- auciv_test_analytic_conc(t_2i, 2, t0 = 0) +
+    auciv_test_analytic_conc(t_2i, 2, t0 = 24)
+  c_2i[t_2i == 24] <- 0
+  r_2i <- auciv_test_run_profile(t_2i, c_2i, c(0, 24), c(2, 2), pb_pars, end = 48)
+  for (p in pb_pars) {
+    expect_equal(unname(r_2i$values[[p]]), 0, info = p)
+    expect_identical(unname(r_2i$exclude[[p]]), NA_character_, info = p)
+  }
+
+  # 2. Bolus at 2 h in 0 to 24 h: NA with single-bolus reason
+  t_late <- c(0, 2.5, 3, 4, 6, 10, 14, 24)
+  c_late <- auciv_test_analytic_conc(t_late, 0, t0 = 2)
+  r_late <- auciv_test_run_profile(t_late, c_late, 2, 0, pb_pars, end = 24)
+  for (p in pb_pars) {
+    expect_identical(unname(r_late$values[[p]]), NA_real_, info = p)
+    expect_identical(unname(r_late$exclude[[p]]), single_bolus_reason, info = p)
+  }
+
+  # 3. Two boluses with a gap: NA with single-bolus reason
+  t_2bg <- c(0, 0.5, 1, 2, 4, 8, 12, 24.5, 25, 26, 28, 36, 48)
+  c_2bg <- auciv_test_analytic_conc(t_2bg, 0, t0 = 0) +
+    auciv_test_analytic_conc(t_2bg, 0, t0 = 24)
+  r_2bg <- auciv_test_run_profile(t_2bg, c_2bg, c(0, 24), c(0, 0), pb_pars, end = 48)
+  for (p in pb_pars) {
+    expect_identical(unname(r_2bg$values[[p]]), NA_real_, info = p)
+    expect_identical(unname(r_2bg$exclude[[p]]), single_bolus_reason, info = p)
+  }
+
+  # 4. Two boluses without a gap (pre-bolus sample at 24): NA with single-bolus reason
+  t_2bn <- c(0, 0.5, 1, 2, 4, 8, 12, 24, 24.5, 25, 26, 28, 36, 48)
+  c_2bn <- auciv_test_analytic_conc(t_2bn, 0, t0 = 0) +
+    auciv_test_analytic_conc(t_2bn, 0, t0 = 24)
+  c_2bn[t_2bn == 24] <- auciv_test_analytic_conc(24, 0, t0 = 0)
+  r_2bn <- auciv_test_run_profile(t_2bn, c_2bn, c(0, 24), c(0, 0), pb_pars, end = 48)
+  for (p in pb_pars) {
+    expect_identical(unname(r_2bn$values[[p]]), NA_real_, info = p)
+    expect_identical(unname(r_2bn$exclude[[p]]), single_bolus_reason, info = p)
+  }
+
+  # 5. One infusion (with and without t = 0): 0 when auciv is calculated
+  t_1i <- c(0, 0.5, 1, 2, 3, 4, 6, 8, 12, 24)
+  c_1i <- auciv_test_analytic_conc(t_1i, 2, t0 = 0)
+  r_1i <- auciv_test_run_profile(t_1i, c_1i, 0, 2, pb_pars, end = 24)
+  r_1i_no0 <- auciv_test_run_profile(t_1i[-1L], c_1i[-1L], 0, 2, pb_pars, end = 24)
+  for (p in pb_pars) {
+    expect_equal(unname(r_1i$values[[p]]), 0, info = p)
+    expect_identical(unname(r_1i$exclude[[p]]), NA_character_, info = p)
+    expect_equal(unname(r_1i_no0$values[[p]]), 0, info = p)
+    expect_identical(unname(r_1i_no0$exclude[[p]]), NA_character_, info = p)
+  }
+
+  # 6. One bolus at the start of the interval: unchanged
+  t_1b <- c(0, 0.5, 1, 2, 4, 8, 12, 24)
+  c_1b <- auciv_test_analytic_conc(t_1b, 0, t0 = 0)
+  c_1b_blq <- c_1b
+  c_1b_blq[1L] <- 0
+  r_1b <- auciv_test_run_profile(t_1b, c_1b_blq, 0, 0, pb_pars, end = 24)
+  expect_equal(unname(r_1b$values[["aucivpbext.last"]]), 3.8518604595, tolerance = 1e-8)
+  expect_equal(unname(r_1b$values[["aucivpbext.int.last"]]), 3.8518604595, tolerance = 1e-8)
+  expect_equal(unname(r_1b$values[["aucivpbext.inf.obs"]]), 3.7466132934, tolerance = 1e-8)
+  expect_identical(unname(r_1b$exclude[["aucivpbext.last"]]), NA_character_)
+
+  # 7. Doses for which the IV AUC is NA keep the IV AUC reason
+  r_ev <- auciv_test_run_profile(
+    t_1b, c_1b_blq, 0, 0, "aucivpbext.last", route = "extravascular", end = 24
+  )
+  expect_identical(unname(r_ev$values[["aucivpbext.last"]]), NA_real_)
+  expect_identical(
+    unname(r_ev$exclude[["aucivpbext.last"]]),
+    "The first dose in the interval is not an IV dose"
+  )
+  r_nodose <- auciv_test_run_profile(
+    t_1b, c_1b_blq, 0, 0, "aucivpbext.last", start = 4, end = 24
+  )
+  expect_identical(unname(r_nodose$values[["aucivpbext.last"]]), NA_real_)
+  expect_identical(
+    unname(r_nodose$exclude[["aucivpbext.last"]]),
+    "No IV dose in the interval"
+  )
+
+  # 8. Direct calls: start/route/etc. without time.dose abort; dosing mode
+  #    handles non-zero start, NA auciv on infusion, and empty/NA inputs
+  expect_error(
+    pk.calc.auciv_pbext(c(0, 10, 5), c(0, 1, 2), auc = 10, auciv = 20, start = 0),
+    class = "pknca_error_auciv_missing_time_dose"
+  )
+  expect_error(
+    pk.calc.auciv_pbext(
+      c(0, 10, 5), c(0, 1, 2), auc = 10, auciv = 20, route = "intravascular"
+    ),
+    class = "pknca_error_auciv_missing_time_dose"
+  )
+  expect_equal(
+    pk.calc.auciv_pbext(
+      conc = c(0, 10, 5), time = c(24, 25, 26), auc = 10, auciv = 20,
+      start = 24, end = 48, time.dose = c(0, 24),
+      route = "intravascular", duration.dose = 0
+    ),
+    50
+  )
+  expect_identical(
+    as.numeric(pk.calc.auciv_pbext(
+      conc = c(0, 10, 5), time = c(0, 1, 2), auc = 10, auciv = NA_real_,
+      start = 0, end = 24, time.dose = 0,
+      route = "intravascular", duration.dose = 2
+    )),
+    NA_real_
+  )
+  expect_identical(
+    pk.calc.auciv_pbext(
+      conc = numeric(0), time = numeric(0), auc = NA_real_, auciv = NA_real_,
+      start = 0, end = 24, time.dose = 0,
+      route = "intravascular", duration.dose = 0, check = FALSE
+    ),
+    structure(NA_real_, exclude = auciv_pbext_no_t0_reason)
+  )
+})
+
+test_that("no concentration between an earlier dose and a later IV bolus reports the between-dose reason", {
+  # Bolus at 0, 2 h infusion at 20 h, bolus at 24 h, no sample in (20, 24]:
+  # half-life is calculable (lambda.z = 0.15) but there is nothing after 20 to
+  # extrapolate from.
+  t20 <- c(0, 0.5, 1, 2, 4, 8, 12, 24.5, 25, 26, 28, 36, 48)
+  c20 <- auciv_test_analytic_conc(t20, 0, t0 = 0) +
+    auciv_test_analytic_conc(t20, 2, t0 = 20) +
+    auciv_test_analytic_conc(t20, 0, t0 = 24)
+  pars_t20 <- c(
+    "lambda.z", "aucivlast", "aucivall", "aucivinf.obs",
+    "aucivint.last", "aucivint.inf.obs", "aumcivlast", "mrt.iv.last"
+  )
+  r_t20 <- auciv_test_run_profile(
+    t20, c20, c(0, 20, 24), c(0, 2, 0), pars_t20, end = 48
+  )
+  expect_equal(unname(r_t20$values[["lambda.z"]]), 0.15, tolerance = 1e-6)
+  expected_reason <-
+    "No concentration between the dose at 20 and the IV bolus dose at 24"
+  for (p in setdiff(pars_t20, "lambda.z")) {
+    expect_identical(unname(r_t20$values[[p]]), NA_real_, info = p)
+    expect_identical(unname(r_t20$exclude[[p]]), expected_reason, info = p)
+  }
+
+  # Adding a sample at 21 h provides a point after the dose at 20 h to
+  # extrapolate to the bolus at 24 h
+  u20 <- sort(c(t20, 21))
+  cu20 <- auciv_test_analytic_conc(u20, 0, t0 = 0) +
+    auciv_test_analytic_conc(u20, 2, t0 = 20) +
+    auciv_test_analytic_conc(u20, 0, t0 = 24)
+  r_u20 <- auciv_test_run_profile(
+    u20, cu20, c(0, 20, 24), c(0, 2, 0), c("lambda.z", "aucivlast"), end = 48
+  )
+  expect_equal(
+    unname(r_u20$values[["aucivlast"]]),
+    206.278518576673,
+    tolerance = 1e-8
+  )
+  expect_identical(unname(r_u20$exclude[["aucivlast"]]), NA_character_)
+})
+
+test_that("pk.nca returns zero for an all-BLQ piece before a later IV bolus", {
+  # IV infusion at t = 0 followed by IV bolus at t = 4; all samples before t = 4
+  # are BLQ so [0, 4] contributes 0 and [4, 12] integrates from C0 = 160.
+  d_conc <- data.frame(
+    Subject = 1,
+    time = c(0, 1, 2, 5, 6, 8, 10),
+    conc = c(0, 0, 0, 80, 40, 10, 2.5)
+  )
+  d_dose <- data.frame(
+    Subject = 1,
+    time = c(0, 4),
+    dose = c(100, 100),
+    route = c("intravascular", "intravascular"),
+    dur = c(1, 0)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | Subject)
+  o_dose <- PKNCAdose(
+    d_dose, dose ~ time | Subject,
+    route = "route", duration = "dur"
+  )
+  ivl <- data.frame(
+    start = 0, end = 12,
+    aucivlast = TRUE, aucivint.last = TRUE, aumcivlast = TRUE
+  )
+
+  for (blq_opt in list(list(first = "keep", middle = "drop", last = "keep"), "drop")) {
+    o_data <- PKNCAdata(
+      o_conc, o_dose,
+      intervals = ivl,
+      options = list(auc.method = "linear", conc.blq = blq_opt)
+    )
+    o_res <-
+      if (identical(blq_opt, "drop")) {
+        # Dropping the t = 0 BLQ warns on plain auclast/aumclast dependencies
+        suppressWarnings(
+          pk.nca(o_data),
+          classes = "pknca_warning_auc_before_first"
+        )
+      } else {
+        pk.nca(o_data)
+      }
+    df <- as.data.frame(o_res)
+    vals <- stats::setNames(df$PPORRES, df$PPTESTCD)
+    excls <- stats::setNames(df$exclude, df$PPTESTCD)
+    expect_equal(unname(vals[["aucivlast"]]), 242.5, tolerance = 1e-12)
+    expect_equal(unname(vals[["aucivint.last"]]), 242.5, tolerance = 1e-12)
+    expect_equal(unname(vals[["aumcivlast"]]), 1265, tolerance = 1e-12)
+    expect_identical(unname(excls[["aucivlast"]]), NA_character_)
+    expect_identical(unname(excls[["aucivint.last"]]), NA_character_)
+    expect_identical(unname(excls[["aumcivlast"]]), NA_character_)
+    if (is.list(blq_opt)) {
+      # Plain AUMClast connects (2, 0) to (5, 400) rather than (4, 640)
+      expect_equal(unname(vals[["aumclast"]]), 1345, tolerance = 1e-12)
+    }
+  }
+})
+
+test_that("pk.calc.aucivlast_sparse handles all-NA and empty concentrations on an IV infusion", {
+  expect_warning(
+    res_na <- pk.calc.aucivlast_sparse(
+      conc = c(NA_real_, NA_real_),
+      time = c(1, 2),
+      subject = 1:2,
+      start = 0, end = 12,
+      time.dose = 0, route = "intravascular", duration.dose = 1
+    ),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_identical(as.numeric(res_na$aucivlast), NA_real_)
+  expect_identical(as.numeric(res_na$aucivlast_se), NA_real_)
+  expect_identical(as.numeric(res_na$aucivlast_df), NA_real_)
+  expect_identical(
+    attr(res_na, "exclude", exact = TRUE),
+    "No data for AUC calculation"
+  )
+
+  expect_warning(
+    expect_warning(
+      res_empty <- pk.calc.aucivlast_sparse(
+        conc = numeric(0),
+        time = numeric(0),
+        subject = integer(0),
+        start = 0, end = 12,
+        time.dose = 0, route = "intravascular", duration.dose = 1
+      ),
+      class = "pknca_warning_no_concentration"
+    ),
+    class = "pknca_warning_no_time"
+  )
+  expect_identical(as.numeric(res_empty$aucivlast), NA_real_)
+  expect_identical(as.numeric(res_empty$aucivlast_se), NA_real_)
+  expect_identical(as.numeric(res_empty$aucivlast_df), NA_real_)
+  expect_identical(
+    attr(res_empty, "exclude", exact = TRUE),
+    "No data for AUC calculation"
+  )
+})
+
+test_that("IV AUC registration helpers reproduce the registered interval columns", {
+  local_interval_cols()
+  orig <- get.interval.cols()
+
+  add_auciv_col(
+    "aucivlast", "auc", FALSE, "AUClast", "auclast", "AUClast (IV dosing)",
+    "AUClast, IV back-extrap C0", "AUCLST", "AUC to Last Nonzero Conc",
+    fun_sparse = "pk.calc.aucivlast_sparse", tier = "common",
+    formula = orig[["aucivlast"]]$formula
+  )
+  add_auciv_col(
+    "aucivinf.obs", "auc", FALSE, "AUCinf", "aucinf.obs",
+    "AUCinf,obs (IV dosing)", "AUCinf,obs, IV back-extrap C0",
+    "AUCIFO", "AUC Infinity Obs", clast_param = "clast.obs",
+    fun_sparse = "pk.calc.aucivinf.obs_sparse", tier = "common",
+    formula = orig[["aucivinf.obs"]]$formula
+  )
+  add_auciv_col(
+    "aucivint.last", "auc", TRUE, "AUClast", "aucint.last",
+    "AUCint,last (IV dosing)", "AUCint,last, IV back-extrap C0",
+    "AUCINT", "AUC from T1 to T2",
+    formula = orig[["aucivint.last"]]$formula
+  )
+  add_auciv_col(
+    "aucivint.all", "auc", TRUE, "AUCall", "aucint.all",
+    "AUCint,all (IV dosing)", "AUCint,all, IV back-extrap C0",
+    "AUCINT", "AUC from T1 to T2",
+    formula = orig[["aucivint.all"]]$formula
+  )
+  add_auciv_col(
+    "aumcivint.inf.obs", "aumc", TRUE, "AUCinf", "aumcint.inf.obs",
+    "AUMCint,inf,obs (IV dosing)", "AUMCint,inf,obs, IV back-extrap C0",
+    "AUMIVIIO", "AUMCint,inf,obs (IV dosing)", clast_param = "clast.obs"
+  )
+  add_auciv_sparse_companions(
+    "aucivlast", "auc", "AUClast", "AUClast", "AUCIVLSE", "AUCIVLDF",
+    auxciv_se_note_auc
+  )
+  add_auciv_pbext_col(
+    "last", "last", "AUClast", "auclast", "aucivlast", "AUCIVPLT",
+    "AUCbext (based on AUClast)", orig[["aucivpbext.last"]]$formula
+  )
+
+  after <- get.interval.cols()
+  checked <- c(
+    "aucivlast", "aucivlast_se", "aucivlast_df",
+    "aucivinf.obs", "aucivint.last", "aucivint.all",
+    "aumcivint.inf.obs", "aucivpbext.last"
+  )
+  for (nm in checked) {
+    expect_identical(after[[nm]], orig[[nm]], info = nm)
+  }
 })

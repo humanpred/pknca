@@ -4161,29 +4161,6 @@ test_that("secondary reference exclusion helpers handle degenerate inputs", {
   expect_identical(propagate_secondary_exclusions(renamed_obj), renamed_obj)
 })
 
-test_that("interval_requested_params() expands by_route dependencies with the union over routes", {
-  local_by_route_param(
-    "pknca_test_sec_br",
-    plain = "auclast",
-    iv_bolus = "aucivlast",
-    pretty_name = "Test sec by route",
-    desc = "Test sec by route"
-  )
-
-  row <- check.interval.specification(
-    data.frame(start = 0, end = 24, pknca_test_sec_br = TRUE)
-  )
-  expanded <- PKNCA:::interval_requested_params(row, expand = TRUE)
-  expect_equal(
-    sort(expanded),
-    c("aucivlast", "auclast", "c0", "pknca_test_sec_br")
-  )
-  expect_equal(
-    PKNCA:::interval_requested_params(row, expand = FALSE),
-    "pknca_test_sec_br"
-  )
-})
-
 test_that("group_row_mask() matches rows with defaults and degenerate inputs", {
   d <- data.frame(
     trt = c("A", "A", "B", NA_character_),
@@ -4608,14 +4585,15 @@ test_that("single-dose IV bolus resolves c0 and dependency auclast on split inte
     route = "iv_bolus"
   )
 
-  # On single-dose IV bolus, row 2 calculates c0 and auclast as dependencies of
-  # aucivlast while row 1 explicitly requests c0.
+  # On single-dose IV bolus, the imputed row carries aucivlast (with auclast as
+  # a dependency) while the unimputed row explicitly requests c0.
   iv_c0 <- interval_add_secondary(
     iv_sd,
     param = "ratio.c0",
     reference = data.frame(start = 0, end = 24)
   )
-  expect_identical(iv_c0$ratio.c0, c(FALSE, FALSE, TRUE, FALSE))
+  expect_identical(iv_c0$ratio.c0, iv_c0$start == 24 & is.na(iv_c0$impute))
+  expect_equal(sum(iv_c0$ratio.c0), 1L)
   res_c0 <- pk.nca(
     PKNCAdata(
       fix$conc, fix$dose, intervals = iv_c0,
@@ -4655,8 +4633,16 @@ test_that("single-dose IV bolus resolves c0 and dependency auclast on split inte
     param = "ratio.auclast",
     reference = data.frame(start = 0, end = 24)
   )
-  expect_identical(iv_auc$auclast, c(FALSE, TRUE, FALSE, FALSE))
-  expect_identical(iv_auc$ratio.auclast, c(FALSE, FALSE, FALSE, TRUE))
+  expect_identical(
+    iv_auc$auclast,
+    iv_auc$start == 0 & iv_auc$impute %in% "start_predose_conc0"
+  )
+  expect_equal(sum(iv_auc$auclast), 1L)
+  expect_identical(
+    iv_auc$ratio.auclast,
+    iv_auc$start == 24 & iv_auc$impute %in% "start_predose_conc0"
+  )
+  expect_equal(sum(iv_auc$ratio.auclast), 1L)
   res_auc <- pk.nca(
     PKNCAdata(
       fix$conc, fix$dose, intervals = iv_auc,

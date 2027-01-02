@@ -820,7 +820,7 @@ expand_secondary_auto <- function(intervals, requested_secondary, conc,
     gr_match <- if (!is.null(group_ref_p) && !is.null(prep$groups)) {
       interval_match_groups(prep$groups, group_ref_p)
     }
-    p_deps <- spec_all_depends(all_intervals[[p]])
+    p_deps <- all_intervals[[p]]$depends
     req <- secondary_is_true_vec(intervals[[p]])
     has_ptr <-
       if (ref_col %in% names(intervals)) !is.na(intervals[[ref_col]]) else FALSE

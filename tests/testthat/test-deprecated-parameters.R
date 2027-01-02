@@ -76,12 +76,15 @@ test_that("the deprecated infusion MRT and volume names give their replacements'
     paste(c("pknca_deprecated_renamed", sort(names(renames))), collapse = "_")
   )
   expect_warning(
-    o_data <-
-      PKNCAdata(
-        PKNCAconc(d_conc, conc ~ time),
-        PKNCAdose(d_dose, dose ~ time, route = "intravascular", duration = "duration"),
-        intervals = intervals
-      ),
+    expect_warning(
+      o_data <-
+        PKNCAdata(
+          PKNCAconc(d_conc, conc ~ time),
+          PKNCAdose(d_dose, dose ~ time, route = "intravascular", duration = "duration"),
+          intervals = intervals
+        ),
+      class = "pknca_warning_interval_inconsistent_parameters"
+    ),
     class = "pknca_warning_deprecated_parameter"
   )
   res <- as.data.frame(suppressWarnings(pk.nca(o_data)))
