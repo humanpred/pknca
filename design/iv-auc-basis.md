@@ -142,7 +142,9 @@ triangle.
   like `cl.int.inf.obs`.
 - **Plain parameters excluded from bolus defaults, reachable by name.**  In
   `pknca_interval_table()` (and therefore `choose.auc.intervals()` and
-  `PKNCAdata()`), `context_parameters()` restricts basis-dependent parameters
+  `PKNCAdata()` unless the user sets `single.dose.aucs`, which wins for
+  single-dose data across all routes and sparse designs; see
+  [auto-intervals.md](auto-intervals.md)), `context_parameters()` restricts basis-dependent parameters
   to the chosen AUC basis, so plain `auclast`, `aucinf.obs`, `cl.inf.obs`,
   `vz.inf.obs`, `aucint.*`, `cl.int.*`, `vz.int.*`, and `vss.int.*` are not
   selected for `route = "iv_bolus"` at either tier.  Naming any plain

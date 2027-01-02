@@ -1566,3 +1566,37 @@ test_that("check_interval_col_values() fills absent columns for empty, single, a
   expect_identical(res_tbl$cmax, c(TRUE, FALSE))
   expect_identical(res_tbl$auclast, c(FALSE, FALSE))
 })
+
+test_that("interval_spec_has_current_cols checks registry columns and order", {
+  local_interval_cols()
+
+  valid <- check.interval.specification(data.frame(start = 0, end = 24, cmax = TRUE))
+  expect_true(PKNCA:::interval_spec_has_current_cols(valid))
+
+  # Extra non-registry columns after registry columns remain valid
+  valid_extra <- valid
+  valid_extra$impute <- "start_conc0"
+  expect_true(PKNCA:::interval_spec_has_current_cols(valid_extra))
+
+  # Degenerate and non-matching inputs return FALSE
+  expect_false(PKNCA:::interval_spec_has_current_cols(NULL))
+  expect_false(PKNCA:::interval_spec_has_current_cols(list(start = 0, end = 24)))
+  expect_false(PKNCA:::interval_spec_has_current_cols(data.frame()))
+  expect_false(
+    PKNCA:::interval_spec_has_current_cols(data.frame(start = 0, end = 24, cmax = TRUE))
+  )
+  expect_false(
+    PKNCA:::interval_spec_has_current_cols(valid[, rev(names(valid)), drop = FALSE])
+  )
+
+  # Adding a parameter makes previously validated tables fail the check
+  add.interval.col(
+    name = "pknca_test_current_cols_param",
+    FUN = "pk.calc.cmax",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "Test col",
+    desc = "Test col"
+  )
+  expect_false(PKNCA:::interval_spec_has_current_cols(valid))
+})

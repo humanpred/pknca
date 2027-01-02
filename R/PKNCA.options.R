@@ -91,6 +91,45 @@ check_conc_option_scalar <- function(
   x
 }
 
+# The default `single.dose.aucs` table, cached in the registry cache so it is
+# built once per state of the parameter registry.
+default_single_dose_aucs <- function() {
+  all_intervals <- get.interval.cols()
+  cached <-
+    interval_cols_cache_get("default_single_dose_aucs", all_intervals)
+  if (!is.null(cached)) {
+    return(cached)
+  }
+  value <- PKNCA_options_defaults("single.dose.aucs")
+  interval_cols_cache_set("default_single_dose_aucs", value, all_intervals)
+  value
+}
+
+# Plain unnamed list of column vectors of a data.frame (dropping class, names,
+# row.names, and any extra attributes).
+df_column_values <- function(x) {
+  attributes(x) <- NULL
+  x
+}
+
+# TRUE when `x` matches the default `single.dose.aucs` table, normalizing
+# against the current parameter registry so registering a new parameter via
+# `add.interval.col()` does not make an untouched global option look custom.
+is_default_single_dose_aucs <- function(x) {
+  default_tbl <- default_single_dose_aucs()
+  if (identical(x, default_tbl)) {
+    return(TRUE)
+  }
+  if (!is.data.frame(x) || nrow(x) != nrow(default_tbl)) {
+    return(FALSE)
+  }
+  if (identical(names(x), names(default_tbl)) &&
+      !identical(df_column_values(x), df_column_values(default_tbl))) {
+    return(FALSE)
+  }
+  identical(check.interval.specification(x), default_tbl)
+}
+
 # Re-signal an interval-specification error as an invalid single.dose.aucs
 # option error while keeping the original interval error class, message, and
 # parent condition.
@@ -316,15 +355,21 @@ merge_pknca_options <- function(options = list(), base = PKNCA.options()) {
 # Mark a complete, already-validated option list so PKNCA.choose.option() and
 # apply_r_squared_factor_options() read values directly without re-checking.
 # Only transient working copies carry this class; stored user-visible option
-# lists remain plain lists.
-mark_pknca_options_merged <- function(options) {
-  structure(options, class = "pknca_options_merged")
+# lists remain plain lists.  When `user_names` is given, it records which
+# option names were explicitly supplied by the user.
+mark_pknca_options_merged <- function(options, user_names = NULL) {
+  structure(
+    options,
+    class = "pknca_options_merged",
+    pknca_user_options = user_names
+  )
 }
 
 # Remove the internal `pknca_options_merged` marker before passing options to
 # user-defined code so any edits it makes are still validated on read.
 unmark_pknca_options <- function(options) {
   if (inherits(options, "pknca_options_merged")) {
+    attr(options, "pknca_user_options") <- NULL
     unclass(options)
   } else {
     options
@@ -807,13 +852,17 @@ is_pknca_pkg_fun_name <- function(fun_name) {
     if (description)
       return(paste(
         "When automatically determining the intervals, where do the parameters",
-        "to calculate come from?  'builder' asks 'pknca_interval_table' for the",
-        "parameters that suit each interval's context.  'legacy' uses the",
-        "parameter lists PKNCA used before that was available:  the",
-        "'single.dose.aucs' option for single-dose data, and AUClast, Cmax, and",
-        "Tmax for each interval of multiple-dose data.  Only the choice of",
-        "parameters differs; the intervals themselves are found the same way",
-        "either way.  See 'choose.auc.intervals' for more information."))
+        "to calculate come from?  'builder' asks 'pknca_interval_table' for",
+        "the parameters that suit each interval's context, except that",
+        "single-dose data still use 'single.dose.aucs' when the user has set",
+        "it (as the argument to 'choose.auc.intervals', in",
+        "'PKNCAdata(options = )', or via 'PKNCA.options' to a value other than",
+        "the default).  'legacy' uses the parameter lists PKNCA used before",
+        "that was available:  the 'single.dose.aucs' option for single-dose",
+        "data (including its default value), and AUClast, Cmax, and Tmax for",
+        "each interval of multiple-dose data.  Only the choice of parameters",
+        "differs; the intervals themselves are found the same way either way.",
+        "See 'choose.auc.intervals' for more information."))
     if (default)
       return("builder")
     match_option_choice(
@@ -842,7 +891,19 @@ is_pknca_pkg_fun_name <- function(fun_name) {
   },
   single.dose.aucs=function(x, default=FALSE, description=FALSE) {
     if (description)
-      return("When data is single-dose, what intervals should be used?")
+      return(paste(
+        "When data is single-dose, what intervals should be used?  When set",
+        "by the user (passed to 'choose.auc.intervals', in",
+        "'PKNCAdata(options = )', or set via 'PKNCA.options' to a value other",
+        "than the default), those intervals are used as given for single-dose",
+        "data, shifted to the dose time with no automatic imputation added,",
+        "across all routes and sparse designs.  When left at its default under",
+        "'auto.interval.method = \"builder\"' (the default), automatic",
+        "single-dose intervals come from 'pknca_interval_table' instead;",
+        "because setting 'PKNCA.options(single.dose.aucs = )' to the exact",
+        "default value cannot be told apart from not setting it, set",
+        "'auto.interval.method = \"legacy\"' to use the default",
+        "'single.dose.aucs' table."))
     if (default) {
       # It is good to put this through the specification checker in case they
       # get out of sync during development.  (A free test case!)
@@ -999,6 +1060,15 @@ is_pknca_pkg_fun_name <- function(fun_name) {
 #' are required for a calculation function to report a result (otherwise the
 #' reported value will be `NA`). Summary options are used during summarization
 #' and are used for assessing what values are included in the summary.
+#'
+#' For automatic interval selection, setting `single.dose.aucs` to a value
+#' other than its default (or passing it to [choose.auc.intervals()] or
+#' [PKNCAdata()] via `options`) applies those intervals as given to single-dose
+#' data across all routes and sparse designs, shifted to the dose time with no
+#' automatic imputation added.  Setting `PKNCA.options(single.dose.aucs = )` to
+#' the exact default value cannot be told apart from leaving it unset; set
+#' `auto.interval.method = "legacy"` to use the default `single.dose.aucs`
+#' table.
 #'
 #' See the vignette 'Options for Controlling PKNCA' for a current list of
 #' options (`vignette("Options-for-Controlling-PKNCA", package="PKNCA")`).

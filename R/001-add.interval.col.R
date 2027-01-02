@@ -1073,7 +1073,8 @@ interval_cols_cache_names <- function() {
     "parameter_classification", "auc_basis_families",
     "interval.cols_derived", "interval_consistent_sets",
     "interval_auc_params", "parameter_deps_index",
-    "interval_table_context"
+    "interval_table_context", "default_single_dose_aucs",
+    "legacy_interval_template"
   )
 }
 

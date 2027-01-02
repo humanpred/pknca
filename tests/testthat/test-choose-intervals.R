@@ -308,17 +308,23 @@ test_that("auto.interval.method chooses the parameter lists", {
   expect_equal(ret_legacy$tmax, c(TRUE, TRUE, FALSE))
   expect_equal(ret_legacy$half.life, c(FALSE, FALSE, TRUE))
   expect_false("aucint.last" %in% names(ret_legacy)[vapply(ret_legacy, isTRUE, TRUE)])
-  # "builder" is the default and is unaffected by single.dose.aucs being set to
-  # the value the package ships with
+  # "builder" is the default and uses pknca_interval_table() when
+  # single.dose.aucs is left at its shipped default
   expect_equal(
-    choose.auc.intervals(c(0, 1, 2, 4, 8, 24, 48), 0,
-                         single.dose.aucs=PKNCA.options("single.dose.aucs")),
+    choose.auc.intervals(c(0, 1, 2, 4, 8, 24, 48), 0),
     pknca_interval_table(0, Inf, dosing="single")
   )
   expect_equal(
     choose.auc.intervals(c(0, 1, 2, 4, 8, 24, 48), 0,
                          options=list(auto.interval.method="builder")),
     pknca_interval_table(0, Inf, dosing="single")
+  )
+  # Passing single.dose.aucs explicitly as the argument uses it even when its
+  # value matches the shipped default
+  expect_equal(
+    choose.auc.intervals(c(0, 1, 2, 4, 8, 24, 48), 0,
+                         single.dose.aucs=PKNCA.options("single.dose.aucs")),
+    check.interval.specification(PKNCA.options("single.dose.aucs"))
   )
 })
 
@@ -3270,4 +3276,346 @@ test_that("governing_route handles a non-finite governing dose time with a later
     ),
     "iv_infusion"
   )
+})
+
+test_that("user-set single.dose.aucs applies under default builder method", {
+  local_pknca_options(.default = TRUE)
+
+  i12 <- data.frame(start = 0, end = 12, auclast = TRUE, cmax = TRUE)
+  i6 <- data.frame(start = 0, end = 6, cmax = TRUE)
+  i4 <- data.frame(start = 0, end = 4, tmax = TRUE)
+  i12_exp <- check.interval.specification(i12)
+  i12_shift <- check.interval.specification(
+    data.frame(start = 5, end = 17, auclast = TRUE, cmax = TRUE)
+  )
+  i6_exp <- check.interval.specification(i6)
+  i4_exp <- check.interval.specification(i4)
+  default_tbl <- PKNCA_options_defaults("single.dose.aucs")
+
+  # Default is unchanged when single.dose.aucs is not set
+  expect_equal(
+    choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0),
+    pknca_interval_table(0, Inf, dosing = "single")
+  )
+
+  # 1) Given as the argument (both custom and default value, shifted to dose)
+  expect_equal(
+    choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0, single.dose.aucs = i12),
+    i12_exp
+  )
+  expect_false(
+    "impute" %in% names(
+      choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0, single.dose.aucs = i12)
+    )
+  )
+  expect_equal(
+    choose.auc.intervals(c(5, 6, 8, 12, 29), 5, single.dose.aucs = i12),
+    i12_shift
+  )
+  expect_equal(
+    choose.auc.intervals(
+      c(0, 1, 2, 4, 8, 24), 0,
+      single.dose.aucs = default_tbl
+    ),
+    default_tbl
+  )
+
+  # 2) Given in options list (both custom and default value)
+  expect_equal(
+    choose.auc.intervals(
+      c(0, 1, 2, 4, 8, 24), 0,
+      options = list(single.dose.aucs = i12)
+    ),
+    i12_exp
+  )
+  expect_equal(
+    choose.auc.intervals(
+      c(0, 1, 2, 4, 8, 24), 0,
+      options = list(single.dose.aucs = default_tbl)
+    ),
+    default_tbl
+  )
+
+  # 3) Set globally via PKNCA.options() to a non-default value
+  PKNCA.options(single.dose.aucs = i12)
+  expect_equal(
+    choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0),
+    i12_exp
+  )
+  expect_equal(
+    choose.auc.intervals(c(5, 6, 8, 12, 29), 5),
+    i12_shift
+  )
+
+  # Precedence: argument > options > global PKNCA.options()
+  expect_equal(
+    choose.auc.intervals(
+      c(0, 1, 2, 4, 8, 24), 0,
+      options = list(single.dose.aucs = i6)
+    ),
+    i6_exp
+  )
+  expect_equal(
+    choose.auc.intervals(
+      c(0, 1, 2, 4, 8, 24), 0,
+      single.dose.aucs = i4,
+      options = list(single.dose.aucs = i6)
+    ),
+    i4_exp
+  )
+
+  # All routes and sparse data alike: user's single.dose.aucs wins
+  for (rt in pknca_routes()) {
+    res_rt <- choose.auc.intervals(
+      c(0.25, 1, 2, 4, 8, 24), 0,
+      route = rt
+    )
+    expect_equal(res_rt, i12_exp)
+    expect_false("impute" %in% names(res_rt))
+  }
+  res_sparse <- choose.auc.intervals(
+    c(0.25, 1, 2, 4, 8, 24), 0,
+    route = "iv_bolus",
+    sparse = TRUE
+  )
+  expect_equal(res_sparse, i12_exp)
+
+  # Multiple dosing ignores single.dose.aucs and keeps builder intervals
+  res_md <- choose.auc.intervals(
+    c(0, 1, 8, 24, 25, 32, 48),
+    c(0, 24)
+  )
+  expect_equal(res_md$start, c(0, 24))
+  expect_equal(res_md$end, c(24, 48))
+  expect_equal(res_md$aucint.inf.obs, c(TRUE, TRUE))
+  expect_equal(res_md$impute, c("start_predose_conc0", "start_predose"))
+
+  # Degenerate inputs with user-set single.dose.aucs
+  expect_warning(
+    res_no_dose <- choose.auc.intervals(c(0, 1, 2), numeric(0)),
+    class = "pknca_warning_no_dose_times_for_group"
+  )
+  expect_equal(nrow(res_no_dose), 0L)
+  expect_equal(nrow(choose.auc.intervals(0, 0)), 0L)
+  expect_equal(choose.auc.intervals(1, 0), i12_exp)
+  expect_error(
+    choose.auc.intervals(c(0, NA_real_), 0),
+    class = "pknca_error_timeconc_na"
+  )
+  expect_error(
+    choose.auc.intervals(c(0, 1), NA_real_),
+    class = "pknca_error_timedosing_na"
+  )
+
+  # Setting global PKNCA.options() to the exact default cannot be told apart
+  # from not setting it, so the builder applies
+  PKNCA.options(single.dose.aucs = default_tbl)
+  expect_equal(
+    choose.auc.intervals(c(0, 1, 2, 4, 8, 24), 0),
+    pknca_interval_table(0, Inf, dosing = "single")
+  )
+})
+
+test_that("choose.auc.intervals errors when builder-only args are given with legacy", {
+  local_pknca_options(.default = TRUE)
+  legacy <- list(auto.interval.method = "legacy")
+  tc <- c(0, 1, 2, 4, 8, 24)
+
+  expect_error(
+    choose.auc.intervals(tc, 0, route = "iv_bolus", options = legacy),
+    regexp = "Argument `route` cannot be used.*\"legacy\"",
+    class = "pknca_error_legacy_interval_args"
+  )
+  expect_error(
+    choose.auc.intervals(tc, 0, route = "extravascular", options = legacy),
+    regexp = "Argument `route` cannot be used.*\"legacy\"",
+    class = "pknca_error_legacy_interval_args"
+  )
+  expect_error(
+    choose.auc.intervals(tc, 0, impute = "start_conc0", options = legacy),
+    regexp = "Argument `impute` cannot be used.*\"legacy\"",
+    class = "pknca_error_legacy_interval_args"
+  )
+  expect_error(
+    choose.auc.intervals(tc, 0, impute = NA_character_, options = legacy),
+    regexp = "Argument `impute` cannot be used.*\"legacy\"",
+    class = "pknca_error_legacy_interval_args"
+  )
+  expect_error(
+    choose.auc.intervals(tc, 0, duration.dosing = 1, options = legacy),
+    regexp = "Argument `duration.dosing` cannot be used.*\"legacy\"",
+    class = "pknca_error_legacy_interval_args"
+  )
+  expect_error(
+    choose.auc.intervals(tc, 0, route.dosing = "intravascular", options = legacy),
+    regexp = "Argument `route.dosing` cannot be used.*\"legacy\"",
+    class = "pknca_error_legacy_interval_args"
+  )
+  expect_error(
+    choose.auc.intervals(
+      tc, 0,
+      route = "iv_bolus",
+      impute = "start_conc0",
+      duration.dosing = 0,
+      route.dosing = "intravascular",
+      options = legacy
+    ),
+    regexp = "Arguments `route`, `impute`, `duration.dosing`, `route.dosing`",
+    class = "pknca_error_legacy_interval_args"
+  )
+
+  # Also errors when auto.interval.method = "legacy" is set globally
+  PKNCA.options(auto.interval.method = "legacy")
+  expect_error(
+    choose.auc.intervals(tc, 0, route = "iv_bolus"),
+    class = "pknca_error_legacy_interval_args"
+  )
+
+  # sparse is used by regimen-change handling and remains accepted under legacy
+  expect_equal(
+    choose.auc.intervals(tc, 0, sparse = TRUE),
+    PKNCA_options_defaults("single.dose.aucs")
+  )
+})
+
+# Counter and spy helper for check.interval.specification() in interval selection
+pknca_test_choose_check_calls <- new.env(parent = emptyenv())
+pknca_test_choose_check_orig <- check.interval.specification
+pknca_test_choose_check_counting <- function(x, impute = NA_character_) {
+  pknca_test_choose_check_calls$n <- pknca_test_choose_check_calls$n + 1L
+  pknca_test_choose_check_orig(x = x, impute = impute)
+}
+
+test_that("legacy_interval_table reuses cached template", {
+  local_interval_cols()
+  PKNCA:::interval_cols_clear_caches()
+
+  pknca_test_choose_check_calls$n <- 0L
+  testthat::local_mocked_bindings(
+    check.interval.specification = pknca_test_choose_check_counting,
+    .package = "PKNCA"
+  )
+
+  t1 <- PKNCA:::legacy_interval_table(0, 24)
+  t2 <- PKNCA:::legacy_interval_table(24, 48)
+  expect_identical(pknca_test_choose_check_calls$n, 1L)
+  expect_identical(
+    t1,
+    pknca_test_choose_check_orig(
+      data.frame(start = 0, end = 24, auclast = TRUE, cmax = TRUE, tmax = TRUE)
+    )
+  )
+  expect_identical(
+    t2,
+    pknca_test_choose_check_orig(
+      data.frame(start = 24, end = 48, auclast = TRUE, cmax = TRUE, tmax = TRUE)
+    )
+  )
+
+  # Adding a parameter rebuilds the cached legacy template once
+  add.interval.col(
+    name = "pknca_test_legacy_tmpl_param",
+    FUN = "pk.calc.cmax",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "Test col",
+    desc = "Test col"
+  )
+  t3 <- PKNCA:::legacy_interval_table(0, 24)
+  expect_identical(pknca_test_choose_check_calls$n, 2L)
+  expect_true("pknca_test_legacy_tmpl_param" %in% names(t3))
+  expect_identical(t3$pknca_test_legacy_tmpl_param, FALSE)
+})
+
+test_that("PKNCAdata avoids per-subject check.interval.specification for legacy and user single.dose.aucs", {
+  local_interval_cols()
+  local_pknca_options(.default = TRUE)
+  PKNCA:::interval_cols_clear_caches()
+
+  d_conc_1 <- data.frame(
+    subject = rep(1:5, each = 5L),
+    time = rep(c(0, 1, 2, 6, 12), 5L),
+    conc = rep(c(0, 10, 8, 4, 1), 5L)
+  )
+  d_dose_1 <- data.frame(subject = 1:5, time = c(0, 2, 4, 0, 1), dose = 100)
+  o_conc_1 <- PKNCAconc(d_conc_1, conc ~ time | subject)
+  o_dose_1 <- PKNCAdose(d_dose_1, dose ~ time | subject)
+
+  d_conc_3 <- data.frame(
+    subject = rep(1:5, each = 10L),
+    time = rep(c(0, 1, 8, 24, 25, 32, 48, 49, 56, 72), 5L),
+    conc = rep(c(0, 10, 4, 1, 11, 5, 1.2, 12, 6, 1.3), 5L)
+  )
+  d_dose_3 <- expand.grid(subject = 1:5, time = c(0, 24, 48), dose = 100)
+  o_conc_3 <- PKNCAconc(d_conc_3, conc ~ time | subject)
+  o_dose_3 <- PKNCAdose(d_dose_3, dose ~ time | subject)
+
+  custom_sd <- data.frame(start = 0, end = c(6, 12), cmax = c(TRUE, FALSE), auclast = c(FALSE, TRUE))
+
+  # Warm up registry caches before counting
+  invisible(PKNCA:::default_single_dose_aucs())
+  invisible(PKNCA:::legacy_interval_template())
+
+  pknca_test_choose_check_calls$n <- 0L
+  testthat::local_mocked_bindings(
+    check.interval.specification = pknca_test_choose_check_counting,
+    .package = "PKNCA"
+  )
+
+  # Legacy 1-dose: no per-subject check.interval.specification calls
+  o_leg1 <- PKNCAdata(
+    o_conc_1, o_dose_1,
+    options = list(auto.interval.method = "legacy")
+  )
+  expect_identical(pknca_test_choose_check_calls$n, 0L)
+  expect_equal(o_leg1$intervals$start, rep(d_dose_1$time, each = 2L))
+  expect_equal(o_leg1$intervals$end, rep(d_dose_1$time, each = 2L) + c(24, Inf))
+  # Stored global default was not mutated by shifting
+  expect_equal(PKNCA.options("single.dose.aucs")$start, c(0, 0))
+
+  # Legacy 3-dose: no per-subject check.interval.specification calls
+  o_leg3 <- PKNCAdata(
+    o_conc_3, o_dose_3,
+    options = list(auto.interval.method = "legacy")
+  )
+  expect_identical(pknca_test_choose_check_calls$n, 0L)
+  expect_equal(nrow(o_leg3$intervals), 15L)
+
+  # Builder 3-dose: no per-subject check.interval.specification calls
+  o_bld3 <- PKNCAdata(o_conc_3, o_dose_3)
+  expect_identical(pknca_test_choose_check_calls$n, 0L)
+  expect_equal(nrow(o_bld3$intervals), 15L)
+
+  # User single.dose.aucs via PKNCAdata(options = ): validated once, not per subject
+  o_opt_sd <- PKNCAdata(
+    o_conc_1, o_dose_1,
+    options = list(single.dose.aucs = custom_sd)
+  )
+  expect_identical(pknca_test_choose_check_calls$n, 1L)
+  expect_equal(o_opt_sd$intervals$start, rep(d_dose_1$time, each = 2L))
+  expect_equal(o_opt_sd$intervals$end, rep(d_dose_1$time, each = 2L) + c(6, 12))
+
+  # User single.dose.aucs via global PKNCA.options(): 0 per-subject calls
+  PKNCA.options(single.dose.aucs = custom_sd)
+  pknca_test_choose_check_calls$n <- 0L
+  o_glob_sd <- PKNCAdata(o_conc_1, o_dose_1)
+  expect_identical(pknca_test_choose_check_calls$n, 0L)
+  expect_identical(o_glob_sd$intervals, o_opt_sd$intervals)
+
+  # After add.interval.col(), choose.auc.intervals() normalizes a stale global
+  # single.dose.aucs when it uses it (1 call to rebuild default_single_dose_aucs
+  # plus 2 calls per subject: is_default_single_dose_aucs and normalization)
+  add.interval.col(
+    name = "pknca_test_stale_sd_param",
+    FUN = "pk.calc.cmax",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "Test col",
+    desc = "Test col"
+  )
+  pknca_test_choose_check_calls$n <- 0L
+  o_stale <- PKNCAdata(o_conc_1, o_dose_1)
+  expect_identical(pknca_test_choose_check_calls$n, 11L)
+  expect_true("pknca_test_stale_sd_param" %in% names(o_stale$intervals))
+  expect_identical(o_stale$intervals$pknca_test_stale_sd_param, rep(FALSE, 10L))
 })

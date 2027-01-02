@@ -63,9 +63,18 @@ before calling \code{PKNCAdata()}.  See
 
 \item{intervals}{A data frame with the AUC interval specifications as defined
 in \code{\link[=check.interval.specification]{check.interval.specification()}}.  If missing, this will be
-automatically chosen by \code{\link[=choose.auc.intervals]{choose.auc.intervals()}}. (see details)  With
-date-time data, \code{start} and \code{end} may be date-times (see the "Date-time
-input" section).}
+automatically chosen by \code{\link[=choose.auc.intervals]{choose.auc.intervals()}}. (see details)  For
+single-dose groups, setting \code{single.dose.aucs} in \code{options} or via
+\code{\link[=PKNCA.options]{PKNCA.options()}} (to a value other than the default) uses those intervals
+as given, shifted to the dose time with no automatic imputation added,
+across all routes and sparse designs; \code{options} wins over the global
+option, and setting \code{PKNCA.options(single.dose.aucs = )} to the exact
+default cannot be told apart from leaving it unset (use
+\code{auto.interval.method = "legacy"} for the default table).  A
+\code{single.dose.aucs} entry in \code{options} counts as set by the user even when
+it has the default value (for example, with \code{options = PKNCA.options()}).
+With date-time data, \code{start} and \code{end} may be date-times (see the
+"Date-time input" section).}
 
 \item{units}{A data.frame of unit assignments and conversions as created by
 \code{\link[=pknca_units_table]{pknca_units_table()}}}

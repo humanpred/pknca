@@ -1118,6 +1118,23 @@ resolve_interval_governing_doses <- function(
   out
 }
 
+# Single-row template for legacy_interval_table(), cached in the registry
+# cache so it is built once per state of the parameter registry.
+legacy_interval_template <- function() {
+  all_intervals <- get.interval.cols()
+  cached <-
+    interval_cols_cache_get("legacy_interval_template", all_intervals)
+  if (!is.null(cached)) {
+    return(cached)
+  }
+  value <-
+    check.interval.specification(
+      data.frame(start = 0, end = 1, auclast = TRUE, cmax = TRUE, tmax = TRUE)
+    )
+  interval_cols_cache_set("legacy_interval_template", value, all_intervals)
+  value
+}
+
 # The parameters PKNCA chose for an automatically generated interval before
 # `pknca_interval_table()` was used, reachable through the
 # `auto.interval.method` option so that an analysis written against them can
@@ -1125,8 +1142,10 @@ resolve_interval_governing_doses <- function(
 # and is handled by the caller, because it describes the whole analysis rather
 # than one interval.
 legacy_interval_table <- function(start, end) {
-  check.interval.specification(
-    data.frame(start=start, end=end, auclast=TRUE, cmax=TRUE, tmax=TRUE)
+  pknca_interval_replicate_template(
+    tmpl = legacy_interval_template(),
+    interval_starts = start,
+    interval_ends = end
   )
 }
 
@@ -1179,7 +1198,12 @@ interval_samples_reach_end <- function(time.conc, start, end) {
 #'         the C0-back-extrapolated counterparts `aucivlast`, `aucivinf.obs`,
 #'         `aucivpext.inf.obs`, `aucivpbext.inf.obs`, and `cl.iv.inf.obs`, plus
 #'         `c0` on its own row with no imputation whenever the interval carries
-#'         imputation; imputed with `"start_predose_conc0"`).
+#'         imputation; imputed with `"start_predose_conc0"`).  When
+#'         `single.dose.aucs` is set by the user (passed as the argument, in
+#'         `options`, or set via [PKNCA.options()] to a value other than the
+#'         default), those intervals are used as given instead, shifted to the
+#'         dose time with no automatic imputation added, across all routes and
+#'         sparse designs alike.
 #'   \item If more than one dose is administered, an interval is generated
 #'         between any two consecutive doses that have samples at both dose
 #'         times and at least one sample between them.  It is a dosing interval
@@ -1264,14 +1288,24 @@ interval_samples_reach_end <- function(time.conc, start, end) {
 #'
 #' Setting the `auto.interval.method` option to `"legacy"` calculates the
 #' parameter lists PKNCA used before [pknca_interval_table()] was available:
-#' the `single.dose.aucs` option for single-dose data, and AUClast, Cmax, and
-#' Tmax for each interval of multiple-dose data.  The intervals themselves are
-#' found the same way either way.
+#' the `single.dose.aucs` option for single-dose data (including its default 0
+#' to 24 and 0 to `Inf` table; setting `PKNCA.options(single.dose.aucs = )` to
+#' the exact default value cannot be told apart from leaving it unset, so use
+#' `auto.interval.method = "legacy"` to select that default table), and
+#' AUClast, Cmax, and Tmax for each interval of multiple-dose data.  The
+#' intervals themselves are found the same way either way.  Passing `route`,
+#' `impute`, `duration.dosing`, or `route.dosing` directly to
+#' `choose.auc.intervals()` together with `auto.interval.method = "legacy"`
+#' stops with `pknca_error_legacy_interval_args`.
 #'
 #' @inheritParams PKNCA.choose.option
 #' @param time.conc Time of concentration measurement
 #' @param time.dosing Time of dosing
-#' @param single.dose.aucs The AUC specification for single dosing.
+#' @param single.dose.aucs The AUC specification for single dosing.  When
+#'   given (or set in `options`, or set via [PKNCA.options()] to a value other
+#'   than the default), single-dose data use these intervals as given, shifted
+#'   to the dose time with no automatic imputation added, across all routes and
+#'   sparse designs.
 #' @param route How the drug was given, as one of [pknca_routes()].
 #' @param timeu The time unit of `time.conc` and `time.dosing`; `NULL` when it is
 #'   not known, which is taken to be hours; or `NA` when it cannot be used (see
@@ -1337,11 +1371,48 @@ choose.auc.intervals <- function(time.conc, time.dosing,
                                  duration.dosing=NULL,
                                  route.dosing=NULL) {
   # Check inputs
-  single.dose.aucs <- PKNCA.choose.option(name="single.dose.aucs", value=single.dose.aucs, options=options)
+  single_dose_aucs_given <-
+    !is.null(single.dose.aucs) ||
+    if (inherits(options, "pknca_options_merged")) {
+      "single.dose.aucs" %in% attr(options, "pknca_user_options", exact = TRUE)
+    } else {
+      is.list(options) && "single.dose.aucs" %in% names(options)
+    }
+  single.dose.aucs <- PKNCA.choose.option(
+    name = "single.dose.aucs",
+    value = single.dose.aucs,
+    options = options
+  )
   tolerance_fraction <-
     PKNCA.choose.option(name="auto.interval.tolerance", value=NULL, options=options)
   method <-
     PKNCA.choose.option(name="auto.interval.method", value=NULL, options=options)
+  if (identical(method, "legacy")) {
+    ignored_args <- c(
+      if (!missing(route)) "route",
+      if (!is.null(impute)) "impute",
+      if (!is.null(duration.dosing)) "duration.dosing",
+      if (!is.null(route.dosing)) "route.dosing"
+    )
+    if (length(ignored_args) > 0L) {
+      is_single_arg <- length(ignored_args) == 1L
+      arg_label <- if (is_single_arg) "Argument" else "Arguments"
+      pronoun <- if (is_single_arg) "it" else "them"
+      rlang::abort(
+        sprintf(
+          paste(
+            "%s %s cannot be used when `auto.interval.method` is \"legacy\";",
+            "use `auto.interval.method = \"builder\"` (the default) or omit",
+            "%s."
+          ),
+          arg_label,
+          paste0("`", ignored_args, "`", collapse = ", "),
+          pronoun
+        ),
+        class = "pknca_error_legacy_interval_args"
+      )
+    }
+  }
   route <- match.arg(route, choices=pknca_routes())
   checkmate::assert_flag(sparse)
   checkmate::assert_count(dense.samples, positive=TRUE)
@@ -1436,11 +1507,18 @@ choose.auc.intervals <- function(time.conc, time.dosing,
     )
   }
   if (length(time.dosing) == 1) {
-    if (identical(method, "legacy")) {
-      # The single.dose.aucs option describes the whole single-dose analysis,
-      # offset by the dose time so that a dose at a time other than zero still
-      # has those intervals relative to itself.
-      ret <- check.interval.specification(single.dose.aucs)
+    if (identical(method, "legacy") ||
+        single_dose_aucs_given ||
+        !is_default_single_dose_aucs(single.dose.aucs)) {
+      # `single.dose.aucs` describes the whole single-dose analysis, offset by
+      # the dose time so that a dose at a time other than zero still has those
+      # intervals relative to itself.
+      ret <-
+        if (interval_spec_has_current_cols(single.dose.aucs)) {
+          single.dose.aucs
+        } else {
+          check.interval.specification(single.dose.aucs)
+        }
       ret$start <- ret$start + time.dosing
       ret$end <- ret$end + time.dosing
       return(ret)
@@ -1492,7 +1570,7 @@ choose.auc.intervals <- function(time.conc, time.dosing,
   if (length(all_pieces) == 1L) {
     return(all_pieces[[1L]])
   }
-  check.interval.specification(dplyr::bind_rows(all_pieces))
+  dplyr::bind_rows(all_pieces)
 }
 
 # Sorted, unique dose times (see sort_unique_time()), with the nominal time of

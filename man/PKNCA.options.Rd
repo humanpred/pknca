@@ -41,6 +41,15 @@ are required for a calculation function to report a result (otherwise the
 reported value will be \code{NA}). Summary options are used during summarization
 and are used for assessing what values are included in the summary.
 
+For automatic interval selection, setting \code{single.dose.aucs} to a value
+other than its default (or passing it to \code{\link[=choose.auc.intervals]{choose.auc.intervals()}} or
+\code{\link[=PKNCAdata]{PKNCAdata()}} via \code{options}) applies those intervals as given to single-dose
+data across all routes and sparse designs, shifted to the dose time with no
+automatic imputation added.  Setting \code{PKNCA.options(single.dose.aucs = )} to
+the exact default value cannot be told apart from leaving it unset; set
+\code{auto.interval.method = "legacy"} to use the default \code{single.dose.aucs}
+table.
+
 See the vignette 'Options for Controlling PKNCA' for a current list of
 options (\code{vignette("Options-for-Controlling-PKNCA", package="PKNCA")}).
 }
