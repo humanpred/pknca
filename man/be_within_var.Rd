@@ -13,7 +13,8 @@ be_within_var(
   reference_value,
   model_type = c("anova", "nlme", "isc"),
   alpha = 0.1,
-  sequence = NULL
+  sequence = NULL,
+  comparison = c("pairwise", "all_arms")
 )
 }
 \arguments{
@@ -38,18 +39,44 @@ index drugs).}
 
 \item{sequence}{The column name of the randomization sequence, used by
 \code{model_type = "isc"}.  When \code{NULL}, a subject's sequence is its
-treatment-by-period pattern.}
+treatment-by-period pattern (derived within each reference-test subset
+under \code{comparison = "pairwise"}).}
+
+\item{comparison}{How studies with more than two treatment arms are
+analyzed: \code{"pairwise"} (the default, matching \code{\link[=be_assess]{be_assess()}}) subsets
+\code{data} to the reference and each test formulation in turn (including
+derived sequences for \code{model_type = "isc"} with \code{sequence = NULL}, and
+the full-replicate requirement of \code{model_type = "nlme"}), while
+\code{"all_arms"} analyzes all formulations together (fitting a single mixed
+model for \code{model_type = "nlme"}).  Two-arm studies are unaffected.}
 }
 \value{
 An object of class \code{be_within_var}: a list with \code{swR}, \code{swT},
 \code{s2wR}, \code{s2wT}, \code{cvwr_percent}, \code{cvwt_percent}, \code{df_wR}, \code{df_wT},
 \code{sw_ratio} (= \code{swT}/\code{swR}), \code{sw_ratio_ci_upper} (the upper \code{1 - alpha}
-confidence bound of the ratio), \code{model_type}, and \code{alpha}.  \code{swT} and the
-ratio are \code{NA} when the test formulation is not replicated (for example a
-partial replicate design), with \code{NA} degrees of freedom.  A formulation
-that is replicated but whose replicates leave no residual degrees of
-freedom (too few subjects with replicate administrations) also has \code{NA}
-variances, with 0 degrees of freedom.
+confidence bound of the ratio), \code{model_type}, \code{alpha}, and \code{comparison}.
+When \code{data} contains a single test formulation (or only the reference),
+every element is an unnamed scalar under either \code{comparison}.  When
+\code{data} contains more than one test formulation, multi-arm outputs are
+named and ordered by the sorted test levels: under \code{comparison = "pairwise"}, both the reference quantities (\code{swR}, \code{s2wR},
+\code{cvwr_percent}, \code{df_wR}) and the test-arm quantities (\code{swT}, \code{s2wT},
+\code{cvwt_percent}, \code{df_wT}, \code{sw_ratio}, \code{sw_ratio_ci_upper}) are named
+vectors with one element per test level (for \code{"anova"} and \code{"isc"} with
+a fixed \code{sequence}, the reference values repeat across test levels; for
+\code{"nlme"}, and for \code{"isc"} with \code{sequence = NULL} when derived sequences
+differ by pair, they are computed per pair); under \code{comparison = "all_arms"}, the reference quantities remain unnamed scalars and only
+the test-arm quantities are named vectors.  \code{swT} and the ratio are \code{NA}
+for any test formulation that is not replicated (for example a partial
+replicate design), with \code{NA} degrees of freedom; a formulation that is
+replicated but whose replicates leave no residual degrees of freedom
+(too few subjects with replicate administrations) also has \code{NA}
+variances, with 0 degrees of freedom.  For \code{model_type = "nlme"} under
+\code{comparison = "pairwise"}, when a test arm is not estimable (not
+replicated or with 0 residual degrees of freedom), that pair's
+reference values (\code{swR}, \code{s2wR}, \code{cvwr_percent}, and \code{df_wR}) are \code{NA}
+too (the reference variance comes from the pair's joint fit) without
+stopping estimable pairs, and an error is signaled only if no pair is
+estimable.
 }
 \description{
 \code{be_within_var()} estimates the within-subject standard deviations of the
