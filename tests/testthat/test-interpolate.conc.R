@@ -1644,6 +1644,47 @@ test_that("interp.extrap.conc.dose produces only the reachable event labels", {
   )
 })
 
+test_that("interp.extrap.conc() forwards options to lin-log interpolation and handles check = FALSE degenerate inputs", {
+  # Tied Cmax at t = 1 and t = 3: first.tmax = TRUE makes [1, 3] post-tmax
+  # (and equal concs -> linear, then [3, 5] log); test with a dip between two
+  # equal peaks at t = 1 and t = 3 so [1, 2] is linear if first.tmax = FALSE
+  # (tmax = 3) and log if first.tmax = TRUE (tmax = 1).
+  conc <- c(0, 10, 4, 10, 2)
+  time <- c(0, 1, 2, 3, 4)
+  res_first <- interp.extrap.conc(
+    conc = conc, time = time, time.out = 1.5,
+    method = "lin-log", options = list(first.tmax = TRUE)
+  )
+  res_last <- interp.extrap.conc(
+    conc = conc, time = time, time.out = 1.5,
+    method = "lin-log", options = list(first.tmax = FALSE)
+  )
+  expect_equal(res_first, exp((log(10) + log(4)) / 2), tolerance = 1e-12)
+  expect_equal(res_last, (10 + 4) / 2, tolerance = 1e-12)
+
+  # Degenerate check = FALSE inputs: empty and single point
+  expect_identical(
+    interp.extrap.conc(
+      conc = numeric(0), time = numeric(0), time.out = 1, check = FALSE
+    ),
+    NA_real_
+  )
+  expect_identical(
+    interpolate.conc(
+      conc = numeric(0), time = numeric(0), time.out = 1, check = FALSE
+    ),
+    NA_real_
+  )
+  expect_identical(
+    interp.extrap.conc(conc = 5, time = 1, time.out = 1, check = FALSE),
+    5
+  )
+  expect_identical(
+    interpolate.conc(conc = 5, time = 1, time.out = 1, check = FALSE),
+    5
+  )
+})
+
 test_that("interp.extrap.conc forwards conc.origin including on all-zero profiles", {
   expect_identical(
     interp.extrap.conc(c(1, 2, 1), 1:3, time.out = 0.5),

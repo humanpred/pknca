@@ -244,9 +244,12 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
     )
     assert_dose_join_keys(o_conc = ret$conc, o_dose = ret$dose)
   }
-  # Check the options
-  validate_pknca_options(options)
-  ret$options <- options
+  # Check and normalize the options once; keep a plain list on the object and
+  # use a marked merged copy for internal option reads below.
+  ret$options <- validate_pknca_options(options)
+  options_merged <- mark_pknca_options_merged(
+    merge_pknca_options(options = ret$options)
+  )
 
   # Which profiles the automatic reference finder may use for secondary
   # parameters
@@ -301,7 +304,10 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
     # builder gives a single dose one interval to infinity, with no 24 in it to
     # be in the wrong unit.
     auto_interval_method <-
-      PKNCA.choose.option(name = "auto.interval.method", options = options)
+      PKNCA.choose.option(
+        name = "auto.interval.method",
+        options = options_merged
+      )
     used_single_dose_aucs <- FALSE
     for (idx in seq_len(nrow(n_conc_dose))) {
       current_conc <- n_conc_dose$data_conc[[idx]]
@@ -320,7 +326,7 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
             choose.auc.intervals(
             current_conc$time,
             current_dose$time,
-            options=options,
+            options=options_merged,
             route=
               dose_route_for_intervals(
                 route=current_dose$route,
@@ -383,12 +389,16 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
     }
     intervals <- dplyr::bind_rows(generated)
     if (used_single_dose_aucs) {
-      pknca_warn_single_dose_aucs_unit(o_conc = ret$conc, options = options)
+      pknca_warn_single_dose_aucs_unit(
+        o_conc = ret$conc,
+        options = options_merged
+      )
     }
   }
   # The intervals check allows the column that the imputation setting names, so
   # it sees the setting; the setting itself is stored after the units
   ret_with_impute <- ret
+  ret_with_impute$options <- options_merged
   ret_with_impute$impute <- impute
   # Date-time interval bounds are checked here and converted by pk.nca()
   ret$intervals <-
@@ -403,7 +413,10 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
   # Insert the unit conversion table
   if (missing(units)) {
     # Use the new automatic units table builder
-    ret$units <- pknca_units_table(ret)
+    ret$units <- pknca_units_table(
+      ret,
+      auto_convert = options_merged[["auto_convert_units"]]
+    )
   } else {
 
     checkmate::assert_data_frame(units)

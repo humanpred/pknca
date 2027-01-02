@@ -209,8 +209,9 @@ summary.PKNCAresults <- function(object, ...,
     )
 
   # Calculation ####
-  summary_options <- merge_pknca_options(
-    options = object$user_options %||% list()
+  user_options <- validate_pknca_options(object$user_options %||% list())
+  summary_options <- mark_pknca_options_merged(
+    merge_pknca_options(options = user_options)
   )
   ret <-
     summarize_PKNCAresults_object(
@@ -632,12 +633,34 @@ summarize_PKNCAresults_group <- function(data,
   ret
 }
 
+# TRUE when `fun` is a PKNCA namespace function or a closure created by
+# `pk.business()`.
+is_pknca_summary_fun <- function(fun) {
+  if (!is.function(fun)) {
+    return(FALSE)
+  }
+  pkg_ns <- topenv()
+  fun_env <- environment(fun)
+  if (is.null(fun_env) || identical(fun_env, emptyenv())) {
+    return(FALSE)
+  }
+  identical(fun_env, pkg_ns) ||
+    (identical(parent.env(fun_env), pkg_ns) &&
+       setequal(ls(fun_env, all.names = TRUE), names(formals(pk.business))))
+}
+
 # Call a summary point or spread function, forwarding `options` when the
 # function declares an `options` formal (as functions returned by
-# `pk.business()` do).
+# `pk.business()` do).  User-defined functions receive a plain list.
 call_summary_fun <- function(fun, x, options = list()) {
   if ("options" %in% names(formals(fun))) {
-    fun(x, options = options)
+    fun_options <-
+      if (is_pknca_summary_fun(fun)) {
+        options
+      } else {
+        unmark_pknca_options(options)
+      }
+    fun(x, options = fun_options)
   } else {
     fun(x)
   }

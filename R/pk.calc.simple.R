@@ -152,7 +152,7 @@ pk.calc.tmax <- function(conc, time,
   } else if (all(conc %in% c(NA, 0))) {
     structure(NA, exclude = "No concentration is above zero")
   } else {
-    ret <- time[conc %in% pk.calc.cmax(conc, check=FALSE)]
+    ret <- time[conc %in% pk.calc.cmax(conc, check = FALSE)]
     if (first.tmax) {
       ret[1]
     } else {

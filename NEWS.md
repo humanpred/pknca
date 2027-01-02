@@ -4129,6 +4129,16 @@ analysis that relied on the generated intervals:
   secondary-parameter lookups), with identical links, results, reasons,
   messages, and warnings.
 
+* Option values are validated once when set (`PKNCA.options()`, `PKNCAdata()`,
+  or a direct `options` argument) instead of on every read during `pk.nca()`,
+  `PKNCAdata()`, `summary()`, and `get_halflife_points()`, making `pk.nca()`
+  faster (about 24% less elapsed time on 200 single-dose profiles).  Options
+  that raise a validation warning (such as `adj.r.squared.factor > 0.01`,
+  `max.missing > 0.5`, or coerced `first.tmax`) now warn once when set rather
+  than once per profile or summary column, and `PKNCAdata()` stores the
+  normalized option values.  Direct calls to `pk.calc.*()` with an `options`
+  list still validate every value as before.
+
 * The optional `units` package must now be version 1.1-0 or later.  When an
   older version of `units` is installed, PKNCA treats it as not installed so
   loading the package does not fail when registering `"unitless"` alongside

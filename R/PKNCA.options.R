@@ -184,6 +184,12 @@ pair_r_squared_factors <- function(x, name) {
 apply_r_squared_factor_options <- function(options = list(),
                                            base = PKNCA.options(),
                                            check = TRUE) {
+  if (inherits(options, "pknca_options_merged")) {
+    return(list(
+      adj.r.squared.factor = options[["adj.r.squared.factor"]],
+      r.squared.factor = options[["r.squared.factor"]]
+    ))
+  }
   factors <- list(
     adj.r.squared.factor = base$adj.r.squared.factor,
     r.squared.factor = base$r.squared.factor
@@ -305,6 +311,32 @@ merge_pknca_options <- function(options = list(), base = PKNCA.options()) {
     )
   merged[names(r2_factors)] <- r2_factors
   merged
+}
+
+# Mark a complete, already-validated option list so PKNCA.choose.option() and
+# apply_r_squared_factor_options() read values directly without re-checking.
+# Only transient working copies carry this class; stored user-visible option
+# lists remain plain lists.
+mark_pknca_options_merged <- function(options) {
+  structure(options, class = "pknca_options_merged")
+}
+
+# Remove the internal `pknca_options_merged` marker before passing options to
+# user-defined code so any edits it makes are still validated on read.
+unmark_pknca_options <- function(options) {
+  if (inherits(options, "pknca_options_merged")) {
+    unclass(options)
+  } else {
+    options
+  }
+}
+
+# TRUE when `fun_name` names a function defined in the PKNCA namespace.
+is_pknca_pkg_fun_name <- function(fun_name) {
+  is.character(fun_name) &&
+    length(fun_name) == 1L &&
+    !is.na(fun_name) &&
+    exists(fun_name, envir = topenv(), mode = "function", inherits = FALSE)
 }
 
 .PKNCA.option.check <- list(
@@ -1125,6 +1157,12 @@ PKNCA.options <- function(..., default=FALSE, check=FALSE, name, value) {
 #' @family PKNCA calculation and summary settings
 #' @export
 PKNCA.choose.option <- function(name, value=NULL, options=list()) {
+  if (is.null(value) && inherits(options, "pknca_options_merged")) {
+    if (is.character(name) && length(name) == 1L && name %in% names(options)) {
+      return(options[[name]])
+    }
+    return(PKNCA.options(name))
+  }
   abort_check(
     checkmate::check_list(
       x = options,

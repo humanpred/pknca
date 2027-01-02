@@ -1321,3 +1321,55 @@ test_that("PKNCAdata() reflects newly registered parameters and changed options 
   expect_equal(tau_48$intervals$start, c(96, 96))
   expect_equal(tau_48$intervals$end, c(106, 144))
 })
+
+test_that("PKNCAdata() stores normalized plain-list options and warns once across groups", {
+  d_conc <- data.frame(
+    subject = rep(1:3, each = 5),
+    time = rep(c(0, 1, 2, 4, 8), 3),
+    conc = rep(c(0, 10, 6, 3, 1), 3)
+  )
+  d_dose <- data.frame(subject = 1:3, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+
+  w_norm <- testthat::capture_warnings(
+    o_data <- PKNCAdata(
+      o_conc, o_dose,
+      options = list(
+        first.tmax = 1,
+        conc.na = "DROP",
+        min.hl.points = 2.5
+      )
+    )
+  )
+  expect_identical(length(w_norm), 2L)
+  expect_identical(
+    o_data$options,
+    list(first.tmax = TRUE, conc.na = "drop", min.hl.points = 2)
+  )
+  expect_false(inherits(o_data$options, "pknca_options_merged"))
+
+  # Multi-group auto-interval generation with warning-raising tau.choices warns once
+  d_dose_m <- data.frame(
+    subject = rep(1:3, each = 2),
+    time = rep(c(0, 24), 3),
+    dose = 100
+  )
+  d_conc_m <- data.frame(
+    subject = rep(1:3, each = 4),
+    time = rep(c(0, 4, 24, 28), 3),
+    conc = rep(c(0, 10, 2, 12), 3)
+  )
+  w_tau <- testthat::capture_warnings(
+    o_data_tau <- PKNCAdata(
+      PKNCAconc(d_conc_m, conc ~ time | subject),
+      PKNCAdose(d_dose_m, dose ~ time | subject),
+      options = list(tau.choices = matrix(c(12, 24), nrow = 1))
+    )
+  )
+  expect_identical(
+    sum(grepl("tau\\.choices must be a vector", w_tau)),
+    1L
+  )
+  expect_identical(o_data_tau$options, list(tau.choices = c(12, 24)))
+})
