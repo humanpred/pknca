@@ -5039,6 +5039,197 @@ test_that("split-interval secondary helpers handle degenerate inputs", {
   expect_identical(r_xo$impute, "start_predose")
 })
 
+test_that("batched automatic reference finder reuses pending rows across rows and parameters", {
+  d_met <- rbind(
+    data.frame(subject = 1L, analyte = "parent", time = c(0, 4, 24), conc = c(0, 20, 2)),
+    data.frame(subject = 1L, analyte = "met1", time = c(0, 4, 24), conc = c(0, 10, 1)),
+    data.frame(subject = 1L, analyte = "met2", time = c(0, 4, 24), conc = c(0, 4, 0.4)),
+    data.frame(subject = 2L, analyte = "parent", time = c(0, 4, 24), conc = c(0, 40, 4)),
+    data.frame(subject = 2L, analyte = "met1", time = c(0, 4, 24), conc = c(0, 8, 0.8)),
+    data.frame(subject = 2L, analyte = "met2", time = c(0, 4, 24), conc = c(0, 2, 0.2))
+  )
+  o_conc <- PKNCAconc(d_met, conc ~ time | subject / analyte)
+  iv <- data.frame(
+    subject = c(1L, 1L, 2L, 2L),
+    analyte = c("met1", "met2", "met1", "met2"),
+    start = 0, end = 24,
+    cmax = TRUE, auclast = TRUE,
+    mr.cmax = TRUE, mr.auclast = TRUE,
+    stringsAsFactors = FALSE
+  )
+  dd <- PKNCAdata(o_conc, intervals = iv, group_ref = data.frame(analyte = "parent"))
+  expanded <- suppressMessages(PKNCA:::expand_secondary_intervals(dd))
+  # One created parent row per subject, reused across met2 and across mr.auclast
+  expect_equal(nrow(expanded$intervals), 6L)
+  expect_identical(
+    expanded$intervals$interval_id,
+    c(NA_character_, NA_character_, NA_character_, NA_character_, "autoref1", "autoref2")
+  )
+  expect_identical(
+    expanded$intervals$mr.cmax_ref,
+    c("autoref1", "autoref1", "autoref2", "autoref2", NA_character_, NA_character_)
+  )
+  expect_identical(
+    expanded$intervals$mr.auclast_ref,
+    c("autoref1", "autoref1", "autoref2", "autoref2", NA_character_, NA_character_)
+  )
+  expect_identical(expanded$intervals$cmax[5:6], c(TRUE, TRUE))
+  expect_identical(expanded$intervals$auclast[5:6], c(TRUE, TRUE))
+  res <- suppressMessages(pk.nca(dd))
+  df <- as.data.frame(res)
+  mc <- df[df$PPTESTCD == "mr.cmax", ]
+  expect_equal(mc$PPORRES, c(0.5, 0.2, 0.2, 0.05), tolerance = 1e-12)
+  ma <- df[df$PPTESTCD == "mr.auclast", ]
+  expect_equal(ma$PPORRES, c(0.5, 0.2, 0.2, 0.05), tolerance = 1e-12)
+})
+
+test_that("automatic reference finder handles numeric, factor, and empty-string keys", {
+  d_up <- rbind(
+    data.frame(subject = "", PCSPEC = "plasma", time = c(0, 12, 24), conc = c(10, 5, 1), vol = NA_real_),
+    data.frame(subject = "", PCSPEC = "urine", time = c(0, 12), conc = c(2, 1), vol = c(100, 100)),
+    data.frame(subject = "s2", PCSPEC = "plasma", time = c(0, 12, 24), conc = c(20, 10, 2), vol = NA_real_),
+    data.frame(subject = "s2", PCSPEC = "urine", time = c(0, 12), conc = c(4, 2), vol = c(100, 100))
+  )
+  o_conc <- PKNCAconc(d_up, conc ~ time | PCSPEC + subject, volume = "vol")
+  iv_empty <- data.frame(
+    PCSPEC = "urine", subject = c("", "s2"),
+    start = 0, end = 24, ae = TRUE, clr.last = TRUE,
+    stringsAsFactors = FALSE
+  )
+  res_empty <- suppressMessages(
+    pk.nca(
+      PKNCAdata(
+        o_conc, intervals = iv_empty, options = list(auc.method = "linear")
+      )
+    )
+  )
+  df_empty <- as.data.frame(res_empty)
+  clr_empty <- df_empty[df_empty$PPTESTCD == "clr.last", ]
+  expect_equal(nrow(clr_empty), 2L)
+  expect_equal(clr_empty$PPORRES, c(300 / 126, 600 / 252), tolerance = 1e-12)
+
+  # Factor interval_id gets new levels appended and synced to pointer columns
+  iv_fac <- data.frame(
+    PCSPEC = c("plasma", "urine", "urine"),
+    subject = c("", "", "s2"),
+    start = 0, end = 24,
+    interval_id = factor(c("p0", NA, NA)),
+    auclast = c(TRUE, FALSE, FALSE),
+    ae = c(FALSE, TRUE, TRUE),
+    clr.last = c(FALSE, TRUE, TRUE),
+    stringsAsFactors = FALSE
+  )
+  exp_fac <- suppressMessages(
+    PKNCA:::expand_secondary_intervals(PKNCAdata(o_conc, intervals = iv_fac))
+  )
+  expect_identical(levels(exp_fac$intervals$interval_id), c("p0", "autoref1"))
+  expect_identical(
+    levels(exp_fac$intervals$clr.last_ref),
+    c("p0", "autoref1")
+  )
+  expect_identical(
+    as.character(exp_fac$intervals$clr.last_ref),
+    c(NA_character_, "p0", "autoref1", NA_character_)
+  )
+
+  # Numeric interval_id increments monotonically without colliding
+  iv_num <- iv_fac
+  iv_num$interval_id <- c(5, NA_real_, NA_real_)
+  exp_num <- suppressMessages(
+    PKNCA:::expand_secondary_intervals(PKNCAdata(o_conc, intervals = iv_num))
+  )
+  expect_identical(exp_num$intervals$interval_id, c(5, NA_real_, NA_real_, 6))
+  expect_identical(exp_num$intervals$clr.last_ref, c(NA_real_, 5, 6, NA_real_))
+})
+
+test_that("secondary lookup and batching helpers handle degenerate inputs", {
+  expect_identical(PKNCA:::secondary_is_true_vec(logical(0)), logical(0))
+  expect_identical(
+    PKNCA:::secondary_is_true_vec(c(TRUE, FALSE, NA)),
+    c(TRUE, FALSE, FALSE)
+  )
+  expect_identical(PKNCA:::secondary_is_true_vec(c(1L, 0L)), c(FALSE, FALSE))
+
+  # Empty results lookup key, index, batch lookup, and first-instance index
+  empty_res <- data.frame(
+    PPTESTCD = character(0), start = numeric(0), end = numeric(0),
+    PPORRES = numeric(0), exclude = character(0),
+    stringsAsFactors = FALSE
+  )
+  expect_identical(
+    PKNCA:::secondary_lookup_key(empty_res, character(0)),
+    character(0)
+  )
+  empty_idx <- PKNCA:::secondary_lookup_index(empty_res, character(0))
+  expect_identical(empty_idx, stats::setNames(list(), character(0)))
+  expect_identical(
+    PKNCA:::secondary_instance_first_idx(empty_res, integer(0), character(0)),
+    integer(0)
+  )
+  expect_identical(
+    PKNCA:::secondary_instance_first_idx(
+      data.frame(PPTESTCD = c("ae", "cmax")),
+      c(1L, 2L),
+      character(0)
+    ),
+    1L
+  )
+  batch_empty <- PKNCA:::secondary_lookup_batch(
+    empty_res, empty_idx, data.frame(row.names = integer(0)), NULL,
+    numeric(0), numeric(0), "auclast", character(0)
+  )
+  expect_identical(batch_empty$n, integer(0))
+
+  # NULL and ungrouped concentration data in secondary_conc_groups()
+  iv_one <- data.frame(start = 0, end = 24, ae = TRUE)
+  cg_null <- PKNCA:::secondary_conc_groups(NULL, iv_one)
+  expect_identical(cg_null$group_cols, character(0))
+  expect_null(cg_null$groups)
+  o_flat <- PKNCAconc(data.frame(time = c(0, 12), conc = c(10, 5)), conc ~ time)
+  cg_flat <- PKNCA:::secondary_conc_groups(o_flat, iv_one)
+  expect_identical(cg_flat$group_cols, character(0))
+  expect_null(cg_flat$groups)
+
+  # Empty created_refs leaves intervals unchanged; POSIXct tzone is preserved
+  expect_identical(
+    PKNCA:::secondary_bind_created_refs(iv_one, list(), get.interval.cols()),
+    iv_one
+  )
+  t0 <- as.POSIXct("2026-01-01 00:00:00", tz = "UTC")
+  iv_ts <- data.frame(
+    PCSPEC = "urine", start = t0, end = t0 + 3600,
+    ae = TRUE, auclast = FALSE, stringsAsFactors = FALSE
+  )
+  created_ts <- list(
+    list(
+      desc = data.frame(
+        PCSPEC = "plasma", start = t0, end = t0 + 3600,
+        stringsAsFactors = FALSE
+      ),
+      id = "autoref1",
+      sources = "auclast"
+    )
+  )
+  bound_ts <- PKNCA:::secondary_bind_created_refs(
+    iv_ts, created_ts, get.interval.cols()
+  )
+  expect_identical(attr(bound_ts$start, "tzone"), "UTC")
+  expect_equal(nrow(bound_ts), 2L)
+  expect_identical(bound_ts$interval_id, c(NA_character_, "autoref1"))
+
+  # Zero-duration concentration table and empty test_rows in collection ends
+  d_zero_dur <- data.frame(
+    subject = 1L, time = c(0, 12), conc = c(10, 5), dur = c(0, 0)
+  )
+  o_zero_dur <- PKNCAconc(d_zero_dur, conc ~ time | subject, duration = "dur")
+  iv_zd <- data.frame(start = 0, end = 12, ae = TRUE)
+  expect_equal(PKNCA:::interval_collection_ends(iv_zd, 1L, o_zero_dur), 12)
+  expect_identical(
+    PKNCA:::interval_collection_ends(iv_zd, integer(0), o_zero_dur),
+    numeric(0)
+  )
+})
+
 test_that("secondary_override_keys() distinguishes overrides that format identically", {
   ov <- list(
     list(a = "1, b=2"),
@@ -5233,39 +5424,224 @@ test_that("secondary group lookup and exclusion propagation match mixed integer 
   }
 })
 
-test_that("secondary_instances() preserves class and row count without group columns", {
-  df_res <- data.frame(PPTESTCD = c("cmax", "auclast", "cmax"), PPORRES = 1:3)
-  tb_res <- tibble::as_tibble(df_res)
+test_that("automatic and explicit secondary links match integer and double subject IDs", {
+  expected_clr <- 12.747280802204795
+  base_conc <- rbind(
+    data.frame(
+      PCSPEC = "plasma",
+      time = c(0, 1, 4, 12, 24),
+      conc = c(0, 10, 6, 2, 0.5),
+      vol = NA_real_,
+      dur = 0,
+      stringsAsFactors = FALSE
+    ),
+    data.frame(
+      PCSPEC = "urine",
+      time = c(0, 12),
+      conc = c(5, 2),
+      vol = c(100, 200),
+      dur = 12,
+      stringsAsFactors = FALSE
+    )
+  )
+  id_cases <- list(
+    list(conc = 7L, iv = 7),
+    list(conc = 7, iv = 7L),
+    list(conc = 7, iv = 7),
+    list(conc = 100000L, iv = 100000),
+    list(conc = 100000, iv = 100000L),
+    list(conc = 100000, iv = 100000),
+    list(conc = 123456789012, iv = 123456789012)
+  )
+  for (case in id_cases) {
+    d_conc <- base_conc
+    d_conc$subject <- case$conc
+    o_conc <- PKNCAconc(
+      d_conc,
+      conc ~ time | PCSPEC + subject,
+      volume = "vol",
+      duration = "dur"
+    )
 
-  expect_identical(
-    secondary_instances(df_res, c(FALSE, FALSE, FALSE), character(0)),
-    data.frame()
+    iv_auto <- data.frame(
+      PCSPEC = "urine",
+      subject = case$iv,
+      start = 0,
+      end = 24,
+      ae = TRUE,
+      clr.last = TRUE,
+      stringsAsFactors = FALSE
+    )
+    o_auto <- PKNCAdata(o_conc, intervals = iv_auto)
+    expect_no_warning(
+      expect_message(
+        res_auto <- pk.nca(o_auto),
+        class = "pknca_message_secondary_ref_created"
+      )
+    )
+    df_auto <- as.data.frame(res_auto)
+    clr_auto <- df_auto[df_auto$PPTESTCD == "clr.last", , drop = FALSE]
+    expect_identical(nrow(clr_auto), 1L)
+    expect_equal(clr_auto$PPORRES, expected_clr, tolerance = 1e-12)
+    expect_identical(clr_auto$exclude, NA_character_)
+    expect_identical(clr_auto$PPANMETH, "Reference interval: PCSPEC=plasma, 0-24")
+
+    iv_exp <- data.frame(
+      PCSPEC = c("urine", "plasma"),
+      subject = c(case$iv, case$iv),
+      start = c(0, 0),
+      end = c(24, 24),
+      ae = c(TRUE, FALSE),
+      clr.last = c(TRUE, FALSE),
+      auclast = c(FALSE, TRUE),
+      interval_id = c("u", "p"),
+      clr.last_ref = c("p", NA_character_),
+      stringsAsFactors = FALSE
+    )
+    o_exp <- PKNCAdata(o_conc, intervals = iv_exp)
+    res_exp <- expect_no_warning(expect_no_message(pk.nca(o_exp)))
+    df_exp <- as.data.frame(res_exp)
+    clr_exp <- df_exp[df_exp$PPTESTCD == "clr.last", , drop = FALSE]
+    expect_identical(nrow(clr_exp), 1L)
+    expect_equal(clr_exp$PPORRES, expected_clr, tolerance = 1e-12)
+    expect_identical(clr_exp$exclude, NA_character_)
+    expect_identical(clr_exp$PPANMETH, "Reference interval: PCSPEC=plasma, 0-24")
+  }
+})
+
+test_that("equidistant tie reason lists columns in order of first appearance across tied candidates", {
+  # Three candidates tied at distance 1, differing in analyte, PCSPEC, and
+  # subject in that order while the group columns are study + subject + PCSPEC
+  # + analyte (study does not differ and is omitted)
+  d_tie <- data.frame(
+    study = rep("S1", 8L),
+    subject = rep(c(1L, 1L, 2L, 1L), each = 2L),
+    PCSPEC = rep(c("plasma", "serum", "plasma", "plasma"), each = 2L),
+    analyte = rep(c("met2", "met1", "met1", "met1"), each = 2L),
+    time = rep(c(0, 1), 4L),
+    conc = rep(c(10, 5), 4L),
+    vol = rep(c(NA_real_, NA_real_, NA_real_, 100), each = 2L),
+    stringsAsFactors = FALSE
   )
-  expect_identical(
-    secondary_instances(df_res, c(TRUE, FALSE, FALSE), character(0)),
-    data.frame(row.names = 1L)
+  o_conc <- PKNCAconc(
+    d_tie,
+    conc ~ time | study + subject + PCSPEC + analyte,
+    subject = "subject",
+    volume = "vol"
   )
+  iv <- data.frame(
+    study = "S1",
+    subject = 1L,
+    PCSPEC = "plasma",
+    analyte = "met1",
+    start = 0,
+    end = 1,
+    ae = TRUE,
+    clr.last = TRUE,
+    stringsAsFactors = FALSE
+  )
+  o_data <- PKNCAdata(o_conc, intervals = iv)
+  expect_warning(
+    res <- suppressWarnings(
+      pk.nca(o_data),
+      classes = "pknca_warning_no_intervals"
+    ),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  df <- as.data.frame(res)
+  clr_row <- df[df$PPTESTCD == "clr.last", , drop = FALSE]
+  expect_identical(nrow(clr_row), 1L)
+  expect_true(is.na(clr_row$PPORRES))
   expect_identical(
-    secondary_instances(df_res, c(TRUE, TRUE, TRUE), character(0)),
-    data.frame(row.names = 1L)
+    clr_row$exclude,
+    paste0(
+      "More than one reference profile is equally close (",
+      "(analyte=met2, PCSPEC=plasma, subject=1), ",
+      "(analyte=met1, PCSPEC=serum, subject=1), ",
+      "(analyte=met1, PCSPEC=plasma, subject=2))"
+    )
   )
 
-  expect_identical(
-    secondary_instances(tb_res, c(FALSE, FALSE, FALSE), character(0)),
-    tibble::tibble()
+  # Two candidates tied at distance 2 where candidate 1 differs in (c, d) and
+  # candidate 2 differs in (a, c): first-appearance order is c, d, a
+  d_multi <- data.frame(
+    sub = rep(1L, 6L),
+    a = rep(c("1", "1", "2"), each = 2L),
+    b = rep("1", 6L),
+    c = rep(c("1", "2", "2"), each = 2L),
+    d = rep(c("1", "2", "1"), each = 2L),
+    time = rep(c(0, 1), 3L),
+    conc = rep(c(10, 5), 3L),
+    stringsAsFactors = FALSE
   )
-  expect_identical(
-    secondary_instances(tb_res, c(TRUE, FALSE, FALSE), character(0)),
-    tibble::tibble(.rows = 1L)
+  o_conc_multi <- PKNCAconc(
+    d_multi,
+    conc ~ time | sub + a + b + c + d,
+    subject = "sub"
   )
+  iv_multi <- data.frame(
+    sub = 1L,
+    a = "1",
+    b = "1",
+    c = "1",
+    d = "1",
+    start = 0,
+    end = 1,
+    ratio.cmax = TRUE,
+    stringsAsFactors = FALSE
+  )
+  o_data_multi <- PKNCAdata(
+    o_conc_multi,
+    intervals = iv_multi,
+    group_ref = data.frame(c = "2", stringsAsFactors = FALSE)
+  )
+  expect_warning(
+    res_multi <- suppressWarnings(
+      pk.nca(o_data_multi),
+      classes = "pknca_warning_no_intervals"
+    ),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  df_multi <- as.data.frame(res_multi)
+  rat_row <- df_multi[df_multi$PPTESTCD == "ratio.cmax", , drop = FALSE]
+  expect_identical(nrow(rat_row), 1L)
+  expect_true(is.na(rat_row$PPORRES))
   expect_identical(
-    secondary_instances(tb_res, c(TRUE, TRUE, TRUE), character(0)),
-    tibble::tibble(.rows = 1L)
+    rat_row$exclude,
+    "More than one reference profile is equally close ((c=2, d=2, a=1), (c=2, d=1, a=2))"
   )
 
-  # Non-empty group columns deduplicate by value
+  # Single group column (1-column difference matrix)
+  d_one <- data.frame(
+    PCSPEC = rep(c("plasma", "serum", "urine"), each = 2L),
+    time = rep(c(0, 1), 3L),
+    conc = rep(c(10, 5), 3L),
+    vol = rep(c(NA_real_, NA_real_, 100), each = 2L),
+    stringsAsFactors = FALSE
+  )
+  o_conc_one <- PKNCAconc(d_one, conc ~ time | PCSPEC, volume = "vol")
+  iv_one <- data.frame(
+    PCSPEC = "urine",
+    start = 0,
+    end = 1,
+    ae = TRUE,
+    clr.last = TRUE,
+    stringsAsFactors = FALSE
+  )
+  o_data_one <- PKNCAdata(o_conc_one, intervals = iv_one)
+  expect_warning(
+    res_one <- suppressWarnings(
+      pk.nca(o_data_one),
+      classes = "pknca_warning_no_intervals"
+    ),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  df_one <- as.data.frame(res_one)
+  one_row <- df_one[df_one$PPTESTCD == "clr.last", , drop = FALSE]
+  expect_identical(nrow(one_row), 1L)
+  expect_true(is.na(one_row$PPORRES))
   expect_identical(
-    secondary_instances(tb_res, c(TRUE, TRUE, TRUE), "PPTESTCD"),
-    tibble::tibble(PPTESTCD = c("cmax", "auclast"))
+    one_row$exclude,
+    "More than one reference profile is equally close ((PCSPEC=plasma), (PCSPEC=serum))"
   )
 })

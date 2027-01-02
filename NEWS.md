@@ -4046,6 +4046,13 @@ analysis that relied on the generated intervals:
 
 ## Other changes
 
+* Automatic reference finding and cross-interval secondary-parameter lookups
+  in `pk.nca()` and `interval_add_secondary(reference = NULL)` are much faster
+  on multi-row interval tables and large numbers of groups (about 1-2 ms per
+  interval row at 25-400 rows, and about 0.2 s for 1,000 subjects in
+  secondary-parameter lookups), with identical links, results, reasons,
+  messages, and warnings.
+
 * The optional `units` package must now be version 1.1-0 or later.  When an
   older version of `units` is installed, PKNCA treats it as not installed so
   loading the package does not fail when registering `"unitless"` alongside

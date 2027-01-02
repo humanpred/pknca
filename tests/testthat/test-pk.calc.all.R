@@ -1212,6 +1212,23 @@ test_that("interval_requested_params includes dependencies of what was asked for
   # cl.last is calculated from auclast, which nothing asked for directly
   expect_setequal(requested, c("cl.last", "auclast"))
   expect_false("cmax" %in% requested)
+  # Single-row and active-column subsets match slicing the row
+  d_two <- data.frame(
+    start = c(0, 24), end = c(24, 48),
+    cl.last = c(TRUE, FALSE), cmax = c(FALSE, TRUE)
+  )
+  expect_setequal(
+    interval_requested_params(d_two, row = 1L, cols = c("cl.last", "cmax")),
+    c("cl.last", "auclast")
+  )
+  expect_identical(
+    interval_requested_params(d_two, row = 2L, cols = c("cl.last", "cmax")),
+    "cmax"
+  )
+  expect_identical(
+    interval_requested_params(d_two, row = 1L, cols = character(0)),
+    character(0)
+  )
   # An interval requesting nothing gives nothing
   expect_equal(interval_requested_params(data.frame(start = 0, end = 24)), character())
 })

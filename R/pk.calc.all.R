@@ -740,21 +740,29 @@ inform_sparse_auc_method <- function(intervals, options) {
 # pk.nca.interval() does for a single interval, here over the whole
 # specification.  Without it, only what the specification names itself, which is
 # what a message about the request should talk about.
-interval_requested_params <- function(intervals, expand = TRUE) {
-  all_intervals <- get.interval.cols()
+interval_requested_params <- function(intervals, expand = TRUE,
+                                      all_intervals = get.interval.cols(),
+                                      row = NULL, cols = NULL) {
   param_names <- setdiff(names(all_intervals), c("start", "end"))
+  check_cols <-
+    if (is.null(cols)) intersect(param_names, names(intervals)) else cols
   requested <- stats::setNames(logical(length(param_names)), param_names)
-  for (n in intersect(param_names, names(intervals))) {
-    requested[[n]] <- any(intervals[[n]] %in% TRUE)
+  for (n in check_cols) {
+    requested[[n]] <-
+      if (is.null(row)) {
+        any(intervals[[n]] %in% TRUE)
+      } else {
+        isTRUE(intervals[[n]][row])
+      }
   }
-  if (expand) {
-    for (n in rev(param_names)) {
-      if (requested[[n]]) {
-        requested[spec_all_depends(all_intervals[[n]])] <- TRUE
+  if (expand && any(requested)) {
+    for (idx in rev(seq_len(max(which(requested))))) {
+      if (requested[idx]) {
+        requested[spec_all_depends(all_intervals[[param_names[idx]]])] <- TRUE
       }
     }
   }
-  names(requested)[requested]
+  param_names[requested]
 }
 
 # The data source a sparse parameter's calculation function reads when its
