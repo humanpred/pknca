@@ -129,7 +129,7 @@ pk.calc.auxcint <- function(conc, time,
                             .clast_name = "clast") {
   # Check inputs
   call <- rlang::caller_env()
-  dots <- assert_allowed_dots(..., allowed = "conc.origin", call = call)
+  dots <- assert_unknown_dots(NULL, ..., allowed = "conc.origin", call = call)
   if ("conc.origin" %in% names(dots)) {
     abort_check(
       checkmate::check_number(dots[["conc.origin"]], na.ok = TRUE),

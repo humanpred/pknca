@@ -797,20 +797,37 @@ describe("interval editing helpers", {
     }
   })
   it("error for any other argument, named or not, without the time hint", {
-    expect_error(
+    err_unrel <- expect_error(
       interval_add_param(intervals_two, param = "auclast", target_param = "cmax"),
-      class = "pknca_error_unknown_argument",
-      regexp = "^Unknown argument\\(s\\) to interval_add_param\\(\\): `target_param`\\.$"
+      class = "pknca_error_unknown_argument"
     )
-    expect_error(
+    expect_identical(
+      conditionMessage(err_unrel),
+      "Unknown argument(s) to interval_add_param(): `target_param`."
+    )
+    err_typo <- expect_error(
       interval_add_param(intervals_two, params = "auclast"),
-      class = "pknca_error_unknown_argument",
-      regexp = "^Unknown argument\\(s\\) to interval_add_param\\(\\): `params` \\(did you mean `param`\\?\\)\\.$"
+      class = "pknca_error_unknown_argument"
     )
-    expect_error(
+    expect_identical(
+      conditionMessage(err_typo),
+      "Unknown argument(s) to interval_add_param(): `params` (did you mean `param`?)."
+    )
+    err_unnamed <- expect_error(
       interval_add_impute(intervals_two, "start_conc0", Inf, NULL, NULL, "extra"),
-      class = "pknca_error_unknown_argument",
-      regexp = "^Unknown argument\\(s\\) to interval_add_impute\\(\\): \\(unnamed\\)\\.$"
+      class = "pknca_error_unknown_argument"
+    )
+    expect_identical(
+      conditionMessage(err_unnamed),
+      "Unknown argument(s) to interval_add_impute(): (unnamed)."
+    )
+    err_dup <- expect_error(
+      interval_add_param(intervals_two, param = "auclast", foo = 1, foo = 2),
+      class = "pknca_error_unknown_argument"
+    )
+    expect_identical(
+      conditionMessage(err_dup),
+      "Unknown argument(s) to interval_add_param(): `foo`."
     )
   })
   it("select intervals by time through `target_groups`", {

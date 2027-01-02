@@ -6594,6 +6594,21 @@ test_that("all exported be_*() functions reject unknown arguments", {
     "Unknown argument(s) to be_assess(): `regulatr` (did you mean `regulator`?)."
   )
 
+  # Duplicate allowed internal cache argument aborts
+  err_cache_dup <- expect_error(
+    be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax",
+      .lmer_cache = new.env(parent = emptyenv()),
+      .lmer_cache = new.env(parent = emptyenv())
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_cache_dup),
+    "Duplicate argument(s) to be_assess(): `.lmer_cache`."
+  )
+
   # Real arguments keep working
   d_par <- generate_be_parallel()
   d_par <- d_par[d_par$treatment %in% c("R", "T1"), , drop = FALSE]

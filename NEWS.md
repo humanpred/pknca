@@ -4211,6 +4211,14 @@ analysis that relied on the generated intervals:
 
 ## Other changes
 
+* Unknown-argument errors (`pknca_error_unknown_argument`) from
+  `interp.extrap.conc()`, `interpolate.conc()`, `extrapolate.conc()`,
+  `interp.extrap.conc.dose()`, and `pk.calc.auxcint()` (and its `aucint` and
+  `aumcint` wrappers), and unknown imputation method errors
+  (`pknca_error_impute_funs_not_found`) from `PKNCA_impute_fun_list()`,
+  `assert_impute_method()`, and `PKNCAdata()`, now suggest the closest valid
+  argument or imputation method name when one is close.
+
 * Automatic reference finding and cross-interval secondary-parameter lookups
   in `pk.nca()` and `interval_add_secondary(reference = NULL)` are much faster
   on multi-row interval tables and large numbers of groups (about 1-2 ms per

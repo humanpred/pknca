@@ -1213,6 +1213,18 @@ test_that("be_assess() and be_dataset() on sparse bootstraps reject unknown argu
     "Unknown argument(s) to be_dataset(): (unnamed)."
   )
 
+  err_dup_unknown <- expect_error(
+    be_assess(
+      o_nca, "treatment", "R", endpoints = "auclast",
+      foo_unused = 1, foo_unused = 2
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_dup_unknown),
+    "Unknown argument(s) to be_assess(): `foo_unused`."
+  )
+
   ds_boot <- be_dataset(o_nca, "treatment", "R", endpoints = "auclast")
   expect_s3_class(ds_boot, "be_dataset_sparse_bootstrap")
 })

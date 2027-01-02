@@ -112,7 +112,7 @@ interp.extrap.conc <- function(conc, time, time.out,
     .Defunct(msg = "the `extrap.method` has been replaced by the `auc.type` argument for consistency with the rest of PKNCA") # nocov
   }
 
-  dots <- assert_allowed_dots(..., allowed = "conc.origin")
+  dots <- assert_unknown_dots(NULL, ..., allowed = "conc.origin")
   conc.origin <-
     if ("conc.origin" %in% names(dots)) {
       dots[["conc.origin"]]
@@ -234,7 +234,7 @@ interpolate.conc <- function(conc, time, time.out,
   if (!missing(interp.method)) {
     .Defunct(msg = "the `interp.method` has been replaced by the `method` argument for consistency with the rest of PKNCA") # nocov
   }
-  assert_allowed_dots(...)
+  assert_unknown_dots(NULL, ...)
   # Check the inputs
   method <-
     tolower(PKNCA.choose.option(
@@ -346,7 +346,7 @@ extrapolate.conc <- function(conc, time, time.out,
   if (!missing(extrap.method)) {
     .Defunct(msg = "the `extrap.method` has been replaced by the `auc.type` argument for consistency with the rest of PKNCA") # nocov
   }
-  assert_allowed_dots(...)
+  assert_unknown_dots(NULL, ...)
   assert_lambdaz(lambda.z)
   if (check) {
     assert_conc_time(conc, time)
@@ -444,8 +444,8 @@ interp.extrap.conc.dose <- function(conc, time,
                                     conc.na = NULL,
                                     ...,
                                     check = TRUE) {
-  dots <- assert_allowed_dots(
-    ...,
+  dots <- assert_unknown_dots(
+    NULL, ...,
     allowed = c("lambda.z", "clast", "method", "auc.type", "conc.origin")
   )
   if ("conc.origin" %in% names(dots)) {

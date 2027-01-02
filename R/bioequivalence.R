@@ -6138,10 +6138,9 @@ be_assess.default <- function(object, reference_col, reference_value,
                               heteroscedastic = FALSE, widen_endpoints = NULL,
                               widen_default = TRUE, min_replicates = NULL,
                               comparison = c("pairwise", "all_arms"), ...) {
-  assert_unknown_dots("be_assess", ..., allowed = ".lmer_cache")
+  dots <- assert_unknown_dots("be_assess", ..., allowed = ".lmer_cache")
   .be_assert_no_min_replicates(min_replicates)
   comparison <- .be_check_comparison(comparison)
-  dots <- list(...)
   out <- .be_fit_models(
     object, reference_col = reference_col, reference_value = reference_value,
     endpoints = endpoints, regulator = regulator, model_type = model_type,

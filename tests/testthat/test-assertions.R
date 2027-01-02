@@ -786,7 +786,7 @@ test_that("suggest_closest_arg() and format_unknown_arg() suggest close matches 
   expect_identical(suggest_closest_arg("method", choices), character())
   expect_identical(suggest_closest_arg("aa", choices), character())
 
-  # Formatting (one suggestion list, one sprintf form)
+  # Formatting (one suggestion list, one sprintf form, optional label and quote)
   expect_identical(format_unknown_arg("", choices), "(unnamed)")
   expect_identical(format_unknown_arg(character(), choices), "(unnamed)")
   expect_identical(format_unknown_arg(NA_character_, choices), "(unnamed)")
@@ -803,14 +803,36 @@ test_that("suggest_closest_arg() and format_unknown_arg() suggest close matches 
     format_unknown_arg("ref", choices),
     "`ref` (did you mean `ref_a` or `ref_b` or `ref_c`?)"
   )
+  expect_identical(
+    format_unknown_arg(
+      "regulatr", choices, label = "prefix_regulatr", quote = ""
+    ),
+    "prefix_regulatr (did you mean regulator?)"
+  )
+  expect_identical(
+    format_unknown_arg("foo", choices, label = "prefix_foo", quote = ""),
+    "prefix_foo"
+  )
+  expect_identical(
+    format_unknown_arg("", choices, label = "prefix_", quote = ""),
+    "prefix_"
+  )
 })
 
 test_that("assert_unknown_dots() accepts empty or allowed dots and aborts on unused dots", {
-  expect_null(expect_invisible(assert_unknown_dots("my_fun")))
-  expect_null(
+  expect_identical(expect_invisible(assert_unknown_dots("my_fun")), list())
+  expect_identical(
     expect_invisible(
       assert_unknown_dots("my_fun", .internal = 1, allowed = ".internal")
-    )
+    ),
+    list(.internal = 1)
+  )
+  expect_identical(expect_invisible(assert_unknown_dots(NULL)), list())
+  expect_identical(
+    expect_invisible(
+      assert_unknown_dots(NULL, conc.origin = 5, allowed = "conc.origin")
+    ),
+    list(conc.origin = 5)
   )
 
   err_unnamed <- expect_error(
@@ -857,7 +879,7 @@ test_that("assert_unknown_dots() accepts empty or allowed dots and aborts on unu
   )
 
   # unnamed_hint applies only when at least one dot is unnamed
-  expect_null(
+  expect_identical(
     expect_invisible(
       assert_unknown_dots(
         "my_fun",
@@ -865,7 +887,8 @@ test_that("assert_unknown_dots() accepts empty or allowed dots and aborts on unu
         allowed = ".internal",
         unnamed_hint = "  Name all arguments."
       )
-    )
+    ),
+    list(.internal = 1)
   )
   err_named_no_unnamed_hint <- expect_error(
     assert_unknown_dots(
@@ -935,5 +958,52 @@ test_that("assert_unknown_dots() accepts empty or allowed dots and aborts on unu
       "Unknown argument(s) to test_dots_caller_helper(): ",
       "`Widen` (did you mean `widen_endpoints` or `widen_default`?)."
     )
+  )
+
+  # Duplicate allowed arguments abort (with and without `fun`)
+  err_dup_fun <- expect_error(
+    test_dots_caller_helper(.internal = 1, .internal = 2),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_dup_fun),
+    "Duplicate argument(s) to test_dots_caller_helper(): `.internal`."
+  )
+
+  err_dup_null <- expect_error(
+    assert_unknown_dots(
+      NULL, conc.origin = 1, conc.origin = 2, allowed = "conc.origin"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_dup_null),
+    "Duplicate argument(s): conc.origin."
+  )
+
+  # Without `fun`, messages are unquoted and suggest public `allowed` names
+  err_null_typo <- expect_error(
+    assert_unknown_dots(NULL, conc.orign = 1, allowed = "conc.origin"),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_null_typo),
+    "Unknown argument(s): conc.orign (did you mean conc.origin?)."
+  )
+  err_null_unnamed <- expect_error(
+    assert_unknown_dots(NULL, 1, 2),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_null_unnamed),
+    "Unknown argument(s): (unnamed)."
+  )
+  err_dup_unknown <- expect_error(
+    assert_unknown_dots("my_fun", zzz = 1, zzz = 2, valid_args = "alpha"),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_dup_unknown),
+    "Unknown argument(s) to my_fun(): `zzz`."
   )
 })
