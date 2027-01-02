@@ -71,34 +71,32 @@
 #'   A secondary parameter (renal clearance, bioavailability, a ratio; see
 #'   `vignette("v09-secondary-parameters")`) takes one value from the interval
 #'   requesting it and another from a reference interval, so its units are a
-#'   quotient of the two groups' units.  When the `PKNCAdata` method finds more
-#'   than one set of units among the groups, the table therefore gains a
-#'   `<group column>_ref` column for each of its group columns and, for each
-#'   secondary parameter, one row per pair of (own group, reference group) with
-#'   "PPORRESU" composed from the correct side of each.  Rows describing a
-#'   result that names no reference -- every primary parameter, and a secondary
-#'   parameter calculated without a reference -- hold `NA` in the `_ref`
-#'   columns, and results carrying no reference group join to them.  A quotient
-#'   whose two sides are convertible into one another is dimensionless, and such
-#'   a row also gets "PPSTRESU" of "fraction" (for bioavailability `f.*`) or
-#'   "unitless" (for `ratio.*`, and for `mr.*` when the units are neither mass
-#'   nor molar) with the "conversion_factor" that turns the raw quotient into
-#'   that number.
-#'
-#'   With one set of units for every group there is no reference side to name
-#'   and no `_ref` column is added.
+#'   quotient of the two groups' units.  The `PKNCAdata` method keeps one row
+#'   per group stratum and parameter (with the minimal grouping columns that
+#'   separate distinct unit sets and no `<group column>_ref` columns), matching
+#'   the layout of a per-group table supplied to [PKNCAdata()].  When [pk.nca()]
+#'   or [pknca_unit_conversion()] assigns units to results, it composes the
+#'   units of each linked secondary parameter from the requesting group's row
+#'   and the reference group's row for the `(own group, reference group)` pairs
+#'   and parameters present in the results.  A quotient whose two sides are
+#'   convertible into one another is dimensionless and gets `"PPSTRESU"` of
+#'   `"fraction"` (for bioavailability `f.*`) or `"unitless"` (for `ratio.*`,
+#'   and for `mr.*` when the units are neither mass nor molar) with the
+#'   `"conversion_factor"` that turns the raw quotient into that number.
 #'
 #'   The standardized value of a secondary result is the quotient of its two
 #'   sides' standardized values, each converted with its own group's
-#'   "conversion_factor".  A table given to [PKNCAdata()] with group columns
+#'   `"conversion_factor"`.  A table given to [PKNCAdata()] with group columns
 #'   (a table per analyte, each from `pknca_units_table()` with the analyte
-#'   column added, bound together) is treated in the same way:  it is stored as
-#'   given, and the rows for each pair of its groups are built when [pk.nca()]
-#'   reports the results.
+#'   column added, bound together) is stored as given and composed at result
+#'   assignment in the same way.  A table that already supplies
+#'   `<group column>_ref` columns (such as hand-edited pair rows) is kept and
+#'   joined as given.
 #'
-#'   A conversion on a secondary parameter's own row of a given table (a renal
-#'   clearance to "L/hr", or "fraction" to "%") is applied to the composed
-#'   units.
+#'   A conversion on a secondary parameter's own row (such as a renal clearance
+#'   to `"L/hr"` or `"mL/hr"`, `"fraction"` to `"%"`, `"unitless"` to a custom
+#'   unit, or hand-edited `"PPSTRESU"` and `"conversion_factor"` values),
+#'   including with `auto_convert = FALSE`, is applied to the composed units.
 #'
 #'   In a table without group columns, a secondary result linked to a
 #'   reference interval is composed from its two sides in the same way, so one
@@ -221,36 +219,57 @@ pknca_units_table_build <- function(concu = NULL, doseu = NULL,
                                     volumeu_pref = NULL,
                                     auto_convert = TRUE,
                                     check_unmatched = TRUE,
+                                    params_by_type = NULL,
+                                    relabel_mr = TRUE,
                                     call = rlang::caller_env()) {
+  if (is.null(params_by_type)) {
+    params_by_type <- pknca_units_params_by_type()
+  }
   # The unit conversions are grouped by the type of inputs required
   ret <-
     rbind(
-      pknca_units_table_unitless(),
-      pknca_units_table_time(timeu = timeu),
-      pknca_units_table_single(concu, "conc"),
-      pknca_units_table_single(amountu, "amount"),
-      pknca_units_table_quotient(amountu, doseu, "amount_dose"),
-      pknca_units_table_single(doseu, "dose"),
-      pknca_units_table_conc_dose(concu = concu, doseu = doseu),
+      pknca_units_table_unitless(params_by_type = params_by_type),
+      pknca_units_table_time(timeu = timeu, params_by_type = params_by_type),
+      pknca_units_table_single(concu, "conc", params_by_type = params_by_type),
+      pknca_units_table_single(
+        amountu, "amount", params_by_type = params_by_type
+      ),
+      pknca_units_table_quotient(
+        amountu, doseu, "amount_dose", params_by_type = params_by_type
+      ),
+      pknca_units_table_single(doseu, "dose", params_by_type = params_by_type),
+      pknca_units_table_conc_dose(
+        concu = concu, doseu = doseu, params_by_type = params_by_type
+      ),
       # A collected volume (such as `volpk`) is amount excreted over
       # concentration, e.g. "ng/(ng/mL)" = "mL", rather than dose over conc
-      pknca_units_table_quotient(amountu, concu, "collected_volume"),
-      pknca_units_table_conc_time(concu = concu, timeu = timeu),
-      pknca_units_table_quotient(amountu, timeu, "amount_time"),
+      pknca_units_table_quotient(
+        amountu, concu, "collected_volume", params_by_type = params_by_type
+      ),
+      pknca_units_table_conc_time(
+        concu = concu, timeu = timeu, params_by_type = params_by_type
+      ),
+      pknca_units_table_quotient(
+        amountu, timeu, "amount_time", params_by_type = params_by_type
+      ),
       pknca_units_table_conc_time_dose(
         concu = concu,
         timeu = timeu,
-        doseu = doseu
+        doseu = doseu,
+        params_by_type = params_by_type
       ),
       pknca_units_table_conc_time_amount(
         concu = concu,
         timeu = timeu,
-        amountu = amountu
+        amountu = amountu,
+        params_by_type = params_by_type
       )
     )
   # Relabel metabolite ratios to "g/g" or "mol/mol" before matching user
   # conversions so rows written with the table's displayed units match directly
-  ret <- pknca_units_table_mr(ret)
+  if (relabel_mr) {
+    ret <- pknca_units_table_mr(ret)
+  }
 
   user_expanded <- pknca_units_expand_user_conversions(
     conversions = conversions_user,
@@ -279,6 +298,8 @@ pknca_units_table_build <- function(concu = NULL, doseu = NULL,
         timeu = choose_first(timeu_pref, timeu),
         auto_convert = FALSE,
         check_unmatched = FALSE,
+        params_by_type = params_by_type,
+        relabel_mr = FALSE,
         call = call
       )$table
     ret_pref <- dplyr::rename(ret_pref, PPSTRESU = "PPORRESU")
@@ -547,10 +568,13 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
   groups_units_tbl <- unique(select_minimal_grouping_cols(groups_units_tbl, all_unit_cols))
   groups_cols <- setdiff(names(groups_units_tbl), all_unit_cols)
 
-  ret <- vector(mode = "list", length = nrow(groups_units_tbl))
-  # The same tables without their group columns, which is how the secondary
-  # composition below reads one unit set's answer for a source parameter
-  unit_tables <- vector(mode = "list", length = nrow(groups_units_tbl))
+  # Build one unit table per distinct unit tuple rather than once per stratum
+  unit_keys <- pknca_interval_group_key(groups_units_tbl, all_unit_cols)
+  unique_unit_idx <- which(!duplicated(unit_keys))
+  unit_map <- match(unit_keys, unit_keys[unique_unit_idx])
+  params_by_type <- pknca_units_params_by_type()
+
+  unique_tables <- vector(mode = "list", length = length(unique_unit_idx))
   # Track user conversions that match no group so a conversion targeting one
   # stratum does not warn because another stratum lacks that unit
   unmatched_idx <- seq_len(nrow(conversions))
@@ -558,7 +582,8 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
   amountu_pref <- o_conc$units[["amountu_pref"]][1]
   timeu_pref <- o_conc$units[["timeu_pref"]][1]
   doseu_pref <- if (has_dose) o_dose$units[["doseu_pref"]][1] else NULL
-  for (i in seq_len(nrow(groups_units_tbl))) {
+  for (u_i in seq_along(unique_unit_idx)) {
+    i <- unique_unit_idx[u_i]
     built_i <- pknca_units_table_build(
       concu = groups_units_tbl[[concu_col]][i],
       doseu = if (has_dose) groups_units_tbl[[doseu_col]][i] else NULL,
@@ -573,16 +598,17 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
       conversions_user = conversions,
       volumeu_pref = volumeu_pref,
       auto_convert = auto_convert,
-      check_unmatched = FALSE
+      check_unmatched = FALSE,
+      params_by_type = params_by_type
     )
     pknca_units_tbl_i <- built_i$table
     unmatched_idx <- intersect(unmatched_idx, built_i$unmatched_idx)
     if (!has_dose) {
       # Remove parameters that require dose units since no dose was provided
       pknca_units_tbl_i <-
-        pknca_units_tbl_i[!is.na(pknca_units_tbl_i$PPORRESU), ]
+        pknca_units_tbl_i[!is.na(pknca_units_tbl_i$PPORRESU), , drop = FALSE]
     }
-    unit_tables[[i]] <- pknca_units_tbl_i
+    unique_tables[[u_i]] <- pknca_units_tbl_i
   }
   if (length(unmatched_idx) > 0L) {
     has_pref <- any(
@@ -602,33 +628,132 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
   # so its table lacks the standardization columns that another set's table
   # has.  As in pknca_units_table(), its units are the ones to report, with a
   # factor of 1.
-  has_std <- vapply(X = unit_tables, FUN = function(x) "PPSTRESU" %in% names(x), FUN.VALUE = TRUE)
-  for (i in which(!has_std & any(has_std))) {
-    unit_tables[[i]]$PPSTRESU <- unit_tables[[i]]$PPORRESU
-    unit_tables[[i]]$conversion_factor <- rep(1, nrow(unit_tables[[i]]))
-  }
-  for (i in seq_along(unit_tables)) {
-    if (length(groups_cols) > 0) {
-      groups_values <- groups_units_tbl[i, groups_cols, drop = FALSE]
-      row.names(groups_values) <- NULL
-      ret[[i]] <- cbind(groups_values, unit_tables[[i]])
-    } else {
-      ret[[i]] <- unit_tables[[i]]
+  has_std <- vapply(
+    X = unique_tables,
+    FUN = pknca_units_has_std_cols,
+    FUN.VALUE = TRUE
+  )
+  if (any(has_std)) {
+    for (u_i in which(!has_std)) {
+      unique_tables[[u_i]]$PPSTRESU <- unique_tables[[u_i]]$PPORRESU
+      unique_tables[[u_i]]$conversion_factor <- rep(
+        1,
+        nrow(unique_tables[[u_i]])
+      )
     }
   }
-
-  ret <- as.data.frame(dplyr::bind_rows(ret))
-  # A secondary parameter takes one of its values from another group, so its
-  # units are only knowable once the groups can differ.  With a single unit set
-  # they cannot, and the table is exactly what it has always been.
-  if (length(groups_cols) > 0 && nrow(groups_units_tbl) > 1) {
-    groups_values <- groups_units_tbl[, groups_cols, drop = FALSE]
-    row.names(groups_values) <- NULL
-    # A secondary parameter's own row is converted only by an automatic
-    # conversion here (preferred units are already applied to each side)
-    ret <- pknca_units_table_secondary(ret, unit_tables, groups_values, own_conversions = auto_convert)
+  unit_tables <- unique_tables[unit_map]
+  ret <- as.data.frame(dplyr::bind_rows(unit_tables))
+  if (length(groups_cols) > 0L) {
+    row_counts <- vapply(X = unit_tables, FUN = nrow, FUN.VALUE = 0L)
+    group_idx <- rep(seq_len(nrow(groups_units_tbl)), times = row_counts)
+    group_df <- groups_units_tbl[group_idx, groups_cols, drop = FALSE]
+    rownames(group_df) <- NULL
+    rownames(ret) <- NULL
+    ret <- cbind(group_df, ret)
   }
+  rownames(ret) <- NULL
   ret
+}
+
+# Whether a single-stratum units table carries standardized unit columns
+pknca_units_has_std_cols <- function(unit_table) {
+  "PPSTRESU" %in% names(unit_table)
+}
+
+# Whether two scalar conversion factors agree within floating-point tolerance
+pknca_units_factors_equal <- function(x, y, tol = 1e-9) {
+  if (length(x) != 1L || length(y) != 1L || is.na(x) || is.na(y)) {
+    return(FALSE)
+  }
+  if (!is.finite(x) || !is.finite(y)) {
+    return(identical(x, y))
+  }
+  abs(x - y) <= tol * max(1, abs(x), abs(y))
+}
+
+# Whether any two distinct non-NA unit strings in `unit_values` convert to one
+# another (reconciling a ratio or bioavailability across unit strata).
+pknca_units_any_convertible_pair <- function(unit_values, factor_cache) {
+  uniq <- unique(unit_values[!is.na(unit_values)])
+  n_uniq <- length(uniq)
+  if (n_uniq < 2L) {
+    return(FALSE)
+  }
+  for (i in seq_len(n_uniq - 1L)) {
+    for (j in seq.int(i + 1L, n_uniq)) {
+      factor_ij <- pknca_unit_reconcile_factor_cached(
+        cache = factor_cache,
+        from = uniq[i],
+        to = uniq[j]
+      )
+      if (!is.na(factor_ij)) {
+        return(TRUE)
+      }
+    }
+  }
+  FALSE
+}
+
+# Whether any non-NA unit in `left_values` converts to a distinct non-NA unit
+# in `right_values` (such as an amount and AUC for renal clearance).
+pknca_units_any_cross_convertible <- function(left_values, right_values,
+                                              factor_cache) {
+  left_uniq <- unique(left_values[!is.na(left_values)])
+  right_uniq <- unique(right_values[!is.na(right_values)])
+  if (length(left_uniq) == 0L || length(right_uniq) == 0L) {
+    return(FALSE)
+  }
+  for (u_left in left_uniq) {
+    for (u_right in right_uniq) {
+      if (!identical(u_left, u_right)) {
+        factor_lr <- pknca_unit_reconcile_factor_cached(
+          cache = factor_cache,
+          from = u_left,
+          to = u_right
+        )
+        if (!is.na(factor_lr)) {
+          return(TRUE)
+        }
+      }
+    }
+  }
+  FALSE
+}
+
+# Whether any cross-stratum secondary parameter would standardize across the
+# strata of `units` (when `units` lacks `PPSTRESU` and `conversion_factor`).
+pknca_units_table_strata_reconcile <- function(units) {
+  if (nrow(units) < 2L || !pknca_has_package("units")) {
+    return(FALSE)
+  }
+  by_type <- pknca_units_params_by_type()
+  factor_cache <- new.env(parent = emptyenv())
+  for (ut in c("conc", "amount", "auc", "auc_dosenorm")) {
+    vals <- units$PPORRESU[units$PPTESTCD %in% by_type[[ut]]]
+    if (pknca_units_any_convertible_pair(vals, factor_cache)) {
+      return(TRUE)
+    }
+  }
+  amount_vals <- units$PPORRESU[units$PPTESTCD %in% by_type[["amount"]]]
+  auc_vals <- units$PPORRESU[units$PPTESTCD %in% by_type[["auc"]]]
+  pknca_units_any_cross_convertible(amount_vals, auc_vals, factor_cache)
+}
+
+# What a single-stratum units table writes for a secondary parameter's own row
+# from that stratum's own sides (before any automatic, user, or hand-edited
+# conversion of the secondary parameter itself).
+secondary_own_self_unit <- function(unit_type, is_mr, own_side, ref_side) {
+  if (is_mr) {
+    basis <- pknca_units_amount_basis_vec(own_side)
+    ifelse(is.na(basis), "unitless", sprintf("%s/%s", basis, basis))
+  } else if (identical(unit_type, "unitless")) {
+    rep("unitless", length(own_side))
+  } else if (identical(unit_type, "fraction")) {
+    rep("fraction", length(own_side))
+  } else {
+    pknca_units_quotient(own_side, ref_side)
+  }
 }
 
 # The two sides of the quotient a secondary parameter's units compose into,
@@ -791,6 +916,25 @@ pknca_units_table_secondary <- function(units, unit_tables, group_values, pairs 
         X = unit_tables, FUN = secondary_unit_side_factor, FUN.VALUE = 1,
         formals_used = sides$ref, args = info$ref_args, has_std = has_std
       )
+    param_spec <- get.interval.cols()[[current_param]]
+    own_self_orig <- secondary_own_self_unit(
+      unit_type = param_spec$unit_type,
+      is_mr = is_mr,
+      own_side = side_units$PPORRESU$own,
+      ref_side = side_units$PPORRESU$ref
+    )
+    own_self_std <- secondary_own_self_unit(
+      unit_type = param_spec$unit_type,
+      is_mr = is_mr,
+      own_side = side_units[[std_column]]$own,
+      ref_side = side_units[[std_column]]$ref
+    )
+    own_self_factors <-
+      if (identical(param_spec$unit_type, "renal_clearance")) {
+        own_factors / ref_factors
+      } else {
+        rep(1, length(own_factors))
+      }
     for (pair_i in seq_len(nrow(pairs))) {
       own_i <- pairs$own[pair_i]
       ref_i <- pairs$ref[pair_i]
@@ -814,7 +958,10 @@ pknca_units_table_secondary <- function(units, unit_tables, group_values, pairs 
           param = current_param, base = base, u = u, s = s,
           side_factor = own_factors[[own_i]] / ref_factors[[ref_i]],
           is_mr = is_mr, has_std = has_std, factor_cache = factor_cache,
-          own_conversions = own_conversions
+          own_conversions = own_conversions,
+          own_self_orig = own_self_orig[[own_i]],
+          own_self_std = own_self_std[[own_i]],
+          own_self_factor = own_self_factors[[own_i]]
         )
       own_values <- group_values[own_i, , drop = FALSE]
       ref_values <- group_values[ref_i, , drop = FALSE]
@@ -871,8 +1018,11 @@ pknca_units_table_secondary <- function(units, unit_tables, group_values, pairs 
 # preferred units, so its composed units are already the ones to report,
 # unless the table converts the parameter's own row automatically (a renal
 # clearance to "L/hr"); it then passes `own_conversions = TRUE`.
-secondary_pair_units <- function(param, base, u, s, side_factor, is_mr, has_std, factor_cache,
-                                 own_conversions = FALSE) {
+secondary_pair_units <- function(param, base, u, s, side_factor, is_mr, has_std,
+                                 factor_cache, own_conversions = FALSE,
+                                 own_self_orig = NA_character_,
+                                 own_self_std = NA_character_,
+                                 own_self_factor = 1) {
   if (anyNA(u)) {
     # Units the two sides do not both know say nothing the parameter's
     # registered units do not
@@ -897,7 +1047,9 @@ secondary_pair_units <- function(param, base, u, s, side_factor, is_mr, has_std,
     label <- pknca_units_amount_ratio(u[1], u[2])
     label_std <- pknca_units_amount_ratio(s[1], s[2])
   }
-  std_factor <- side_factor * pknca_unit_reconcile_factor_cached(factor_cache, from = s[1], to = s[2])
+  std_factor <- side_factor * pknca_unit_reconcile_factor_cached(
+    factor_cache, from = s[1], to = s[2]
+  )
   if (identical(u[1], u[2])) {
     ret_orig <- if (is.na(label)) base$PPORRESU else label
   } else {
@@ -921,24 +1073,71 @@ secondary_pair_units <- function(param, base, u, s, side_factor, is_mr, has_std,
   if (!has_std && !is.na(label_std) && !is.na(ret_std)) {
     ret_std <- label_std
   }
-  # With the same units on both sides the row's own conversion applies as it
-  # stands, in any table
-  own_conversion <-
-    (own_conversions || identical(u[1], u[2])) && has_std && !is.na(ret_std) && !is.na(base$PPSTRESU) &&
-    !identical(base$PPSTRESU, base$PPORRESU) &&
-    !(base$PPSTRESU %in% c(ret_std, "g/g", "mol/mol"))
-  if (own_conversion) {
-    same_dimless <-
-      identical(u[1], u[2]) && ret_std %in% c(dimless_unit, label_std)
-    to_own <-
+  # A user edit to `base$PPORRESU` (differing from what the own group's sides
+  # compose to) overrides the composed original units.
+  base_orig_edited <-
+    own_conversions &&
+    !is.na(own_self_orig) &&
+    !is.na(base$PPORRESU) &&
+    !identical(base$PPORRESU, own_self_orig)
+  if (base_orig_edited) {
+    ret_orig <- base$PPORRESU
+  }
+  # Apply an own-row conversion or user edit on `base` when it differs from
+  # both an unconverted identity row and the own group's preferred-unit side
+  # composition.  A conversion matching the `units` package factor from
+  # `base$PPORRESU` to `base$PPSTRESU` (such as automatic conversion to "L/hr"
+  # or a user `conversions` row to "mL/hr") converts `ret_std` via `units`;
+  # a custom unit or hand-edited factor that does not match `units` wins
+  # directly (or multiplies `ret_factor` when `base` converts from `ret_std`
+  # itself, such as "unitless" to "pct").
+  can_apply_own <-
+    (own_conversions || identical(u[1], u[2])) &&
+    has_std && !is.na(ret_std) && !is.na(base$PPSTRESU) &&
+    !is.na(base$conversion_factor)
+  if (can_apply_own) {
+    base_is_unconverted <-
+      !base_orig_edited &&
+      identical(base$PPSTRESU, base$PPORRESU) &&
+      pknca_units_factors_equal(base$conversion_factor, 1)
+    base_is_self_std <-
+      !base_orig_edited &&
+      !is.na(own_self_std) &&
+      identical(base$PPSTRESU, own_self_std) &&
+      pknca_units_factors_equal(base$conversion_factor, own_self_factor)
+    if (!base_is_unconverted && !base_is_self_std) {
+      same_dimless <-
+        ret_std %in% c(dimless_unit, label_std) &&
+        base$PPORRESU %in% c(dimless_unit, label, "g/g", "mol/mol")
       if (identical(ret_std, base$PPORRESU) || same_dimless) {
-        base$conversion_factor
+        ret_std <- base$PPSTRESU
+        ret_factor <- ret_factor * base$conversion_factor
       } else {
-        pknca_unit_reconcile_factor_cached(factor_cache, from = ret_std, to = base$PPSTRESU)
+        base_udunits <- pknca_unit_reconcile_factor_cached(
+          factor_cache,
+          from = base$PPORRESU,
+          to = base$PPSTRESU
+        )
+        base_is_udunits <-
+          !base_orig_edited &&
+          !identical(base$PPORRESU, base$PPSTRESU) &&
+          !is.na(base_udunits) &&
+          pknca_units_factors_equal(base$conversion_factor, base_udunits)
+        if (base_is_udunits) {
+          to_own <- pknca_unit_reconcile_factor_cached(
+            factor_cache,
+            from = ret_std,
+            to = base$PPSTRESU
+          )
+          if (!is.na(to_own)) {
+            ret_std <- base$PPSTRESU
+            ret_factor <- ret_factor * to_own
+          }
+        } else {
+          ret_std <- base$PPSTRESU
+          ret_factor <- base$conversion_factor
+        }
       }
-    if (!is.na(to_own)) {
-      ret_std <- base$PPSTRESU
-      ret_factor <- ret_factor * to_own
     }
   }
   data.frame(
@@ -1139,29 +1338,65 @@ pknca_units_split <- function(unit) {
   list(numerator = num, denominator = den)
 }
 
+# Vectorized amount basis: parse each distinct unit string once
+pknca_units_amount_basis_vec <- function(units) {
+  if (length(units) == 0L) {
+    return(character(0))
+  }
+  uniq <- unique(units)
+  uniq_basis <- vapply(
+    X = uniq,
+    FUN = pknca_units_amount_basis,
+    FUN.VALUE = NA_character_,
+    USE.NAMES = FALSE
+  )
+  uniq_basis[match(units, uniq)]
+}
+
 # The units of a ratio of two amounts in the units `own` and `ref`:  "g/g" for
 # two masses, "mol/mol" for two amounts of substance, and NA when either kind
 # is unknown or they differ
 pknca_units_amount_ratio <- function(own, ref) {
-  basis <- c(pknca_units_amount_basis(own), pknca_units_amount_basis(ref))
-  if (anyNA(basis) || basis[1] != basis[2]) {
-    NA_character_
+  if (identical(own, ref)) {
+    basis <- pknca_units_amount_basis(own)
+    if (is.na(basis)) NA_character_ else sprintf("%s/%s", basis, basis)
   } else {
-    sprintf("%s/%s", basis[1], basis[1])
+    basis <- c(pknca_units_amount_basis(own), pknca_units_amount_basis(ref))
+    if (anyNA(basis) || basis[1] != basis[2]) {
+      NA_character_
+    } else {
+      sprintf("%s/%s", basis[1], basis[1])
+    }
   }
 }
 
 # Whether one of `own` and `ref` is a mass and the other an amount of substance
 pknca_units_amount_mixed <- function(own, ref) {
+  if (identical(own, ref)) {
+    return(FALSE)
+  }
   basis <- c(pknca_units_amount_basis(own), pknca_units_amount_basis(ref))
   !anyNA(basis) && basis[1] != basis[2]
 }
 
 # The rows of a units table that describe metabolite ratios
 units_rows_mr <- function(units) {
-  ret <- startsWith(units$PPTESTCD, "mr.")
-  ret[ret] <- is_metabolite_ratio(units$PPTESTCD[ret])
+  ret <- !is.na(units$PPTESTCD) & startsWith(units$PPTESTCD, "mr.")
+  if (any(ret)) {
+    ret[ret] <- is_metabolite_ratio(units$PPTESTCD[ret])
+  }
   ret
+}
+
+# Base parameter name of one metabolite ratio parameter
+pknca_mr_base_param <- function(param, all_intervals) {
+  spec <- all_intervals[[param]]
+  if (identical(spec$FUN, "pk.calc.ratio") &&
+      is.character(spec$formalsmap$test) &&
+      length(spec$formalsmap$test) == 1L) {
+    return(spec$formalsmap$test)
+  }
+  unname(secondary_param_info(param)$own_args[[1L]])
 }
 
 # A metabolite ratio (`mr.<base>`) within one unit set divides two values in
@@ -1171,66 +1406,99 @@ units_rows_mr <- function(units) {
 # unless a conversion of the metabolite ratio itself (or of "unitless") was
 # requested.  A base whose kind of amount is unknown leaves the row as it is.
 pknca_units_table_mr <- function(units, unconverted_mask = NULL) {
-  mr_params <- unique(units$PPTESTCD[units_rows_mr(units)])
+  mr_mask <- units_rows_mr(units)
+  if (!any(mr_mask)) {
+    return(units)
+  }
+  params_col <- units$PPTESTCD
+  dup_params <- unique(params_col[duplicated(params_col)])
+  mr_params <- setdiff(unique(params_col[mr_mask]), dup_params)
+  if (length(mr_params) == 0L) {
+    return(units)
+  }
+  all_intervals <- get.interval.cols()
+  base_params <- vapply(
+    X = mr_params,
+    FUN = pknca_mr_base_param,
+    FUN.VALUE = "",
+    all_intervals = all_intervals,
+    USE.NAMES = FALSE
+  )
+  base_idx <- match(base_params, params_col)
+  valid <- !(base_params %in% dup_params) & !is.na(base_idx)
+  if (!any(valid)) {
+    return(units)
+  }
+  mr_idx <- match(mr_params[valid], params_col)
+  base_idx <- base_idx[valid]
+  orig_basis <- pknca_units_amount_basis_vec(units$PPORRESU[base_idx])
+  has_label <- !is.na(orig_basis)
+  if (!any(has_label)) {
+    return(units)
+  }
+  mr_idx <- mr_idx[has_label]
+  base_idx <- base_idx[has_label]
+  labels <- sprintf("%s/%s", orig_basis[has_label], orig_basis[has_label])
+  units$PPORRESU[mr_idx] <- labels
   has_std <- all(c("PPSTRESU", "conversion_factor") %in% names(units))
-  for (current_param in mr_params) {
-    base <- unname(secondary_param_info(current_param)$own_args[[1]])
-    mask <- units$PPTESTCD %in% current_param
-    mask_base <- units$PPTESTCD %in% base
-    if (sum(mask) != 1 || sum(mask_base) != 1) {
-      next
-    }
-    label <- pknca_units_amount_ratio(
-      units$PPORRESU[mask_base],
-      units$PPORRESU[mask_base]
-    )
-    if (is.na(label)) {
-      next
-    }
-    units$PPORRESU[mask] <- label
+  if (has_std) {
     update_std <-
       if (is.null(unconverted_mask)) {
-        has_std && units$PPSTRESU[mask] %in% "unitless"
+        units$PPSTRESU[mr_idx] %in% "unitless"
       } else {
-        has_std && isTRUE(unconverted_mask[mask])
+        !is.na(unconverted_mask[mr_idx]) & unconverted_mask[mr_idx]
       }
-    if (update_std) {
-      label_std <- pknca_units_amount_ratio(
-        units$PPSTRESU[mask_base],
-        units$PPSTRESU[mask_base]
+    if (any(update_std)) {
+      std_basis <- pknca_units_amount_basis_vec(
+        units$PPSTRESU[base_idx[update_std]]
       )
-      units$PPSTRESU[mask] <- if (is.na(label_std)) label else label_std
+      std_labels <- ifelse(
+        is.na(std_basis),
+        labels[update_std],
+        sprintf("%s/%s", std_basis, std_basis)
+      )
+      units$PPSTRESU[mr_idx[update_std]] <- std_labels
     }
   }
   units
 }
 
-pknca_units_table_single <- function(unit, unit_type) {
+pknca_units_table_single <- function(unit, unit_type, params_by_type = NULL) {
   if (useless(unit)) {
     unit <- NA_character_
   }
   data.frame(
     PPORRESU = unit,
-    PPTESTCD = pknca_find_units_param(unit_type = unit_type)
+    PPTESTCD = pknca_find_units_param(
+      unit_type = unit_type,
+      params_by_type = params_by_type
+    )
   )
 }
 
-pknca_units_table_quotient <- function(numerator, denominator, unit_type) {
+pknca_units_table_quotient <- function(numerator, denominator, unit_type,
+                                       params_by_type = NULL) {
   unit <-
     if (useless(numerator) || useless(denominator)) {
       NA_character_
     } else {
       pknca_units_quotient(numerator, denominator)
     }
-  pknca_units_table_single(unit, unit_type)
+  pknca_units_table_single(unit, unit_type, params_by_type = params_by_type)
 }
 
-pknca_units_table_unitless <- function() {
+pknca_units_table_unitless <- function(params_by_type = NULL) {
   rbind(
-    pknca_units_table_single("unitless", "unitless"),
-    pknca_units_table_single("fraction", "fraction"),
-    pknca_units_table_single("%", "%"),
-    pknca_units_table_single("count", "count")
+    pknca_units_table_single(
+      "unitless", "unitless", params_by_type = params_by_type
+    ),
+    pknca_units_table_single(
+      "fraction", "fraction", params_by_type = params_by_type
+    ),
+    pknca_units_table_single("%", "%", params_by_type = params_by_type),
+    pknca_units_table_single(
+      "count", "count", params_by_type = params_by_type
+    )
   )
 }
 
@@ -1265,21 +1533,27 @@ useless <- function(x) {
   is.null(x) || is.na(x)
 }
 
-pknca_units_table_time <- function(timeu) {
+pknca_units_table_time <- function(timeu, params_by_type = NULL) {
   rbind(
-    pknca_units_table_single(timeu, "time"),
-    pknca_units_table_quotient("1", timeu, "inverse_time")
+    pknca_units_table_single(timeu, "time", params_by_type = params_by_type),
+    pknca_units_table_quotient(
+      "1", timeu, "inverse_time", params_by_type = params_by_type
+    )
   )
 }
 
-pknca_units_table_conc_dose <- function(concu, doseu) {
+pknca_units_table_conc_dose <- function(concu, doseu, params_by_type = NULL) {
   rbind(
-    pknca_units_table_quotient(concu, doseu, "conc_dosenorm"),
-    pknca_units_table_quotient(doseu, concu, "volume")
+    pknca_units_table_quotient(
+      concu, doseu, "conc_dosenorm", params_by_type = params_by_type
+    ),
+    pknca_units_table_quotient(
+      doseu, concu, "volume", params_by_type = params_by_type
+    )
   )
 }
 
-pknca_units_table_conc_time <- function(concu, timeu) {
+pknca_units_table_conc_time <- function(concu, timeu, params_by_type = NULL) {
   if (useless(concu) || useless(timeu)) {
     auc <- aumc <- NA_character_
   } else {
@@ -1287,12 +1561,13 @@ pknca_units_table_conc_time <- function(concu, timeu) {
     aumc <- pknca_units_auc(concu = concu, timeu = timeu, moment = TRUE)
   }
   rbind(
-    pknca_units_table_single(auc, "auc"),
-    pknca_units_table_single(aumc, "aumc")
+    pknca_units_table_single(auc, "auc", params_by_type = params_by_type),
+    pknca_units_table_single(aumc, "aumc", params_by_type = params_by_type)
   )
 }
 
-pknca_units_table_conc_time_dose <- function(concu, timeu, doseu) {
+pknca_units_table_conc_time_dose <- function(concu, timeu, doseu,
+                                             params_by_type = NULL) {
   if (useless(concu) || useless(timeu) || useless(doseu)) {
     auc_dosenorm <- aumc_dosenorm <- clearance <- NA_character_
   } else {
@@ -1303,13 +1578,20 @@ pknca_units_table_conc_time_dose <- function(concu, timeu, doseu) {
     clearance <- pknca_units_quotient(doseu, auc_unit)
   }
   rbind(
-    pknca_units_table_single(auc_dosenorm, "auc_dosenorm"),
-    pknca_units_table_single(aumc_dosenorm, "aumc_dosenorm"),
-    pknca_units_table_single(clearance, "clearance")
+    pknca_units_table_single(
+      auc_dosenorm, "auc_dosenorm", params_by_type = params_by_type
+    ),
+    pknca_units_table_single(
+      aumc_dosenorm, "aumc_dosenorm", params_by_type = params_by_type
+    ),
+    pknca_units_table_single(
+      clearance, "clearance", params_by_type = params_by_type
+    )
   )
 }
 
-pknca_units_table_conc_time_amount <- function(concu, timeu, amountu) {
+pknca_units_table_conc_time_amount <- function(concu, timeu, amountu,
+                                               params_by_type = NULL) {
   renal_clearance <-
     if (useless(concu) || useless(timeu) || useless(amountu)) {
       NA_character_
@@ -1317,7 +1599,9 @@ pknca_units_table_conc_time_amount <- function(concu, timeu, amountu) {
       auc_unit <- pknca_units_auc(concu = concu, timeu = timeu)
       pknca_units_quotient(amountu, auc_unit)
     }
-  pknca_units_table_single(renal_clearance, "renal_clearance")
+  pknca_units_table_single(
+    renal_clearance, "renal_clearance", params_by_type = params_by_type
+  )
 }
 
 # Empty conversion table with the canonical keyed columns
@@ -1768,21 +2052,32 @@ pknca_units_warn_volumeu_pref_unused <- function(volumeu_pref, auto_convert) {
   invisible(NULL)
 }
 
+# Group registered parameter names by their `unit_type` in one pass
+pknca_units_params_by_type <- function(all_intervals = get.interval.cols()) {
+  unit_types <- vapply(
+    X = all_intervals,
+    FUN = "[[",
+    FUN.VALUE = "",
+    "unit_type",
+    USE.NAMES = FALSE
+  )
+  split(names(all_intervals), unit_types)
+}
+
 #' Find NCA parameters with a given unit type
 #'
 #' @param unit_type The type of unit as assigned with `add.interval.col`
+#' @param params_by_type Optional precomputed list mapping each `unit_type` to
+#'   its parameter names (from `pknca_units_params_by_type()`)
 #' @returns A character vector of parameters with a given unit type
 #' @keywords Internal
-pknca_find_units_param <- function(unit_type) {
+pknca_find_units_param <- function(unit_type, params_by_type = NULL) {
   checkmate::assert_string(unit_type)
-  all_intervals <- get.interval.cols()
-  ret <- character()
-  for (nm in names(all_intervals)) {
-    if (all_intervals[[nm]]$unit_type == unit_type) {
-      ret <- c(ret, nm)
-    }
+  if (is.null(params_by_type)) {
+    params_by_type <- pknca_units_params_by_type()
   }
-  if (length(ret) == 0) {
+  ret <- params_by_type[[unit_type]]
+  if (length(ret) == 0L) {
     rlang::abort(
       sprintf(
         "No parameters found for unit_type=%s",
@@ -2298,11 +2593,10 @@ assert_units_has_key_cols <- function(
 }
 
 # The units table to join to `result`, with the reference-keyed rows of the
-# secondary parameters added to a table given to PKNCAdata() that has group
-# columns but no `_ref` columns.  Each distinct combination of its group values
-# is a unit set, as in the table PKNCAdata() builds, so that a secondary result
-# finds the units of the pair of groups it came from.  The table stored in the
-# PKNCAdata object is not changed.
+# secondary parameters added to a per-group table that has no `_ref` columns.
+# Each distinct combination of its group values is a unit set, so that a
+# secondary result finds the units of the pair of groups it came from.  The
+# table stored in the PKNCAdata object is not changed.
 pknca_units_table_join_pairs <- function(units, result) {
   group_cols <- setdiff(names(units), c("PPTESTCD", "PPORRESU", "PPSTRESU", "conversion_factor"))
   if (length(group_cols) == 0) {
@@ -2319,13 +2613,21 @@ pknca_units_table_join_pairs <- function(units, result) {
   if (!needs_pairs) {
     return(units)
   }
+  with_ref <- rowSums(
+    !is.na(result[, paste0(group_cols, "_ref"), drop = FALSE])
+  ) > 0L
+  if (!any(with_ref)) {
+    return(units)
+  }
   group_values <- unique(units[, group_cols, drop = FALSE])
   row.names(group_values) <- NULL
   # Only the pairs of groups that secondary results came from, since a table
   # given per subject would otherwise describe every pair of subjects
   set_keys <- pknca_interval_group_key(group_values, group_cols)
-  with_ref <- rowSums(!is.na(result[, paste0(group_cols, "_ref"), drop = FALSE])) > 0
-  ref_groups <- stats::setNames(result[with_ref, paste0(group_cols, "_ref"), drop = FALSE], group_cols)
+  ref_groups <- stats::setNames(
+    result[with_ref, paste0(group_cols, "_ref"), drop = FALSE],
+    group_cols
+  )
   own_keys <- pknca_interval_group_key(
     result[with_ref, group_cols, drop = FALSE],
     group_cols
@@ -2336,21 +2638,39 @@ pknca_units_table_join_pairs <- function(units, result) {
     ref = match(ref_keys, set_keys)
   ))
   pairs <- pairs[!is.na(pairs$own) & !is.na(pairs$ref), , drop = FALSE]
-  unit_tables <-
-    lapply(
-      X = seq_len(nrow(group_values)),
-      FUN = function(i) {
-        units[
-          group_row_mask(units, group_values, i, group_cols),
-          setdiff(names(units), group_cols),
-          drop = FALSE
-        ]
-      }
+  active_sets <- sort(unique(c(pairs$own, pairs$ref)))
+  value_cols <- setdiff(names(units), group_cols)
+  if (length(active_sets) > 0L) {
+    active_group_values <- group_values[active_sets, , drop = FALSE]
+    rownames(active_group_values) <- NULL
+    active_keys <- set_keys[active_sets]
+    unit_keys <- pknca_interval_group_key(units, group_cols)
+    keep_rows <- unit_keys %in% active_keys
+    split_tables <- split(
+      units[keep_rows, value_cols, drop = FALSE],
+      factor(unit_keys[keep_rows], levels = active_keys)
     )
-  pknca_units_table_secondary(
-    units, unit_tables, group_values,
-    pairs = pairs, requested = unique(result$PPTESTCD[with_ref]), own_conversions = TRUE
+    unit_tables <- unname(split_tables)
+    pairs$own <- match(pairs$own, active_sets)
+    pairs$ref <- match(pairs$ref, active_sets)
+  } else {
+    active_group_values <- group_values[0L, , drop = FALSE]
+    unit_tables <- list()
+  }
+  joined <- pknca_units_table_secondary(
+    units, unit_tables, active_group_values,
+    pairs = pairs, requested = unique(result$PPTESTCD[with_ref]),
+    own_conversions = TRUE
   )
+  # When `units` has no conversions of its own (`auto_convert = FALSE`), any
+  # convertible pair of strata would standardize a cross-stratum secondary
+  # parameter, so linked results still carry `PPSTRESU` and `PPSTRES`.
+  if (!pknca_units_has_std_cols(joined) &&
+      pknca_units_table_strata_reconcile(units)) {
+    joined$PPSTRESU <- joined$PPORRESU
+    joined$conversion_factor <- rep(1, nrow(joined))
+  }
+  joined
 }
 
 # A units table without group columns is one unit set:  the secondary

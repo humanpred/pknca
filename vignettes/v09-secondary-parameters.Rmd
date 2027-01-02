@@ -759,17 +759,19 @@ units, would describe a different number.
 
 Two things make that work.  Each secondary result names the group its reference
 came from in a `<group column>_ref` column (above, `PCSPEC_ref` is `plasma` on
-the renal clearance and `NA` on everything else), and the units table carries a
-row for each pair of groups:
+the renal clearance and `NA` on everything else), and the units table stores one
+row per group and parameter:
 
 ```{r units-table}
 u <- o_data_u$units
 kable(u[u$PPTESTCD %in% c("auclast", "ae", "clr.last"), ], row.names = FALSE)
 ```
 
-The rows with `NA` in `PCSPEC_ref` describe results that took nothing from
-another interval;  the rest describe each pair.  The table is an ordinary
-`PKNCAdata(units = )` argument, so these rows can be edited or replaced like any
+When `pk.nca()` (or `pknca_unit_conversion()`) assigns units to the results, it
+composes the units of each linked secondary parameter from its requesting
+group's row and its reference group's row (here `ae` in `mg` from `urine` over
+`auclast` in `hr*ng/mL` from `plasma`).  The table is an ordinary
+`PKNCAdata(units = )` argument, so its rows can be edited or replaced like any
 other unit assignment.
 
 ## A ratio standardizes to unitless

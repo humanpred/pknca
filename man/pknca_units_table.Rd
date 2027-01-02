@@ -116,34 +116,32 @@ automatic conversion.
 A secondary parameter (renal clearance, bioavailability, a ratio; see
 \code{vignette("v09-secondary-parameters")}) takes one value from the interval
 requesting it and another from a reference interval, so its units are a
-quotient of the two groups' units.  When the \code{PKNCAdata} method finds more
-than one set of units among the groups, the table therefore gains a
-\verb{<group column>_ref} column for each of its group columns and, for each
-secondary parameter, one row per pair of (own group, reference group) with
-"PPORRESU" composed from the correct side of each.  Rows describing a
-result that names no reference -- every primary parameter, and a secondary
-parameter calculated without a reference -- hold \code{NA} in the \verb{_ref}
-columns, and results carrying no reference group join to them.  A quotient
-whose two sides are convertible into one another is dimensionless, and such
-a row also gets "PPSTRESU" of "fraction" (for bioavailability \verb{f.*}) or
-"unitless" (for \verb{ratio.*}, and for \verb{mr.*} when the units are neither mass
-nor molar) with the "conversion_factor" that turns the raw quotient into
-that number.
-
-With one set of units for every group there is no reference side to name
-and no \verb{_ref} column is added.
+quotient of the two groups' units.  The \code{PKNCAdata} method keeps one row
+per group stratum and parameter (with the minimal grouping columns that
+separate distinct unit sets and no \verb{<group column>_ref} columns), matching
+the layout of a per-group table supplied to \code{\link[=PKNCAdata]{PKNCAdata()}}.  When \code{\link[=pk.nca]{pk.nca()}}
+or \code{\link[=pknca_unit_conversion]{pknca_unit_conversion()}} assigns units to results, it composes the
+units of each linked secondary parameter from the requesting group's row
+and the reference group's row for the \verb{(own group, reference group)} pairs
+and parameters present in the results.  A quotient whose two sides are
+convertible into one another is dimensionless and gets \code{"PPSTRESU"} of
+\code{"fraction"} (for bioavailability \verb{f.*}) or \code{"unitless"} (for \verb{ratio.*},
+and for \verb{mr.*} when the units are neither mass nor molar) with the
+\code{"conversion_factor"} that turns the raw quotient into that number.
 
 The standardized value of a secondary result is the quotient of its two
 sides' standardized values, each converted with its own group's
-"conversion_factor".  A table given to \code{\link[=PKNCAdata]{PKNCAdata()}} with group columns
+\code{"conversion_factor"}.  A table given to \code{\link[=PKNCAdata]{PKNCAdata()}} with group columns
 (a table per analyte, each from \code{pknca_units_table()} with the analyte
-column added, bound together) is treated in the same way:  it is stored as
-given, and the rows for each pair of its groups are built when \code{\link[=pk.nca]{pk.nca()}}
-reports the results.
+column added, bound together) is stored as given and composed at result
+assignment in the same way.  A table that already supplies
+\verb{<group column>_ref} columns (such as hand-edited pair rows) is kept and
+joined as given.
 
-A conversion on a secondary parameter's own row of a given table (a renal
-clearance to "L/hr", or "fraction" to "\%") is applied to the composed
-units.
+A conversion on a secondary parameter's own row (such as a renal clearance
+to \code{"L/hr"} or \code{"mL/hr"}, \code{"fraction"} to \code{"\%"}, \code{"unitless"} to a custom
+unit, or hand-edited \code{"PPSTRESU"} and \code{"conversion_factor"} values),
+including with \code{auto_convert = FALSE}, is applied to the composed units.
 
 In a table without group columns, a secondary result linked to a
 reference interval is composed from its two sides in the same way, so one

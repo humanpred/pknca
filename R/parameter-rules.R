@@ -428,15 +428,24 @@ mr_rule_make <- function(base, spec) {
   )
 }
 
+# Whether a single interval column specification marks a metabolite ratio
+is_metabolite_ratio_spec <- function(spec) {
+  identical(spec$selection$concept, "metabolite_ratio")
+}
+
 # Is `param` a metabolite ratio, whose reference must be the parent analyte?
 is_metabolite_ratio <- function(param) {
-  startsWith(param, "mr.") &
-    vapply(
-      X = param,
-      FUN = function(x) identical(get.interval.cols()[[x]]$selection$concept, "metabolite_ratio"),
+  ret <- !is.na(param) & startsWith(param, "mr.")
+  if (any(ret)) {
+    all_intervals <- get.interval.cols()
+    ret[ret] <- vapply(
+      X = all_intervals[param[ret]],
+      FUN = is_metabolite_ratio_spec,
       FUN.VALUE = TRUE,
       USE.NAMES = FALSE
     )
+  }
+  ret
 }
 
 # The error for a metabolite ratio requested with no way to find its parent

@@ -833,9 +833,9 @@ test_that("subject-stratified units tables preserve exact row counts across join
   u_single <- pknca_units_table(concu = "ng/mL", timeu = "hr", doseu = "mg")
 
   expect_true("subject" %in% names(u_strata))
-  expect_true("subject_ref" %in% names(u_strata))
-  # Non-reference rows: one complete unit table per subject
-  expect_identical(nrow(u_strata[is.na(u_strata$subject_ref), , drop = FALSE]), 2L * nrow(u_single))
+  expect_false("subject_ref" %in% names(u_strata))
+  # One complete unit table per subject, with no eager reference pair rows
+  expect_identical(nrow(u_strata), 2L * nrow(u_single))
 
   # Joining units onto results without secondary parameters keeps 2 subjects x 3 params = 6 rows
   res_strata <- as.data.frame(pk.nca(o_strata))

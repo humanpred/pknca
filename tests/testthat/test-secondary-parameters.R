@@ -530,7 +530,6 @@ test_that("a secondary result takes its units from the groups its values came fr
   # units fit a value that did not come from one group
   expect_equal(d_res$PPORRES[d_res$PPTESTCD %in% "clr.last"], 350/144)
   expect_equal(d_res$PPORRESU[d_res$PPTESTCD %in% "clr.last"], "mg/(hr*ng/mL)")
-  # The composite is not dimensionless, so it is its own standardized unit
   expect_equal(d_res$PPSTRESU[d_res$PPTESTCD %in% "clr.last"], "mg/(hr*ng/mL)")
   expect_equal(d_res$PPSTRES[d_res$PPTESTCD %in% "clr.last"], 350/144)
   # With automatic conversion, the composed renal clearance is in "L/hr", as
@@ -560,34 +559,52 @@ test_that("a secondary result names the group its reference came from", {
   expect_true(all(is.na(d_res$subject_ref[!mask_secondary])))
 })
 
-# 6.4-2a: the units table itself, which is where the composition happens
-test_that("pknca_units_table() composes secondary units from both sides", {
+# 6.4-2a: the units table keeps one row per group stratum, and pair rows are
+# composed at unit assignment for the linked pairs and parameters in the results
+test_that("pknca_units_table() keeps one row per group and composes secondary units at join", {
   skip_if_not_installed("units", minimum_version = "1.1-0")
   units_tbl <- o_data_units_sec("ng/mL")$units
+  expect_false("PCSPEC_ref" %in% names(units_tbl))
+  # Single-group rows hold each group's own units
+  expect_equal(
+    units_tbl$PPORRESU[
+      units_tbl$PPTESTCD %in% "clr.last" & units_tbl$PCSPEC %in% "urine"
+    ],
+    "mg/(hr*mg/L)"
+  )
+  # Composing at join time builds pair rows for the requested secondary results
+  mock_result <- data.frame(
+    PCSPEC = c("urine", "urine", "urine"),
+    PCSPEC_ref = c("plasma", "plasma", "urine"),
+    PPTESTCD = c("clr.last", "ratio.cmax", "ratio.cmax"),
+    PPORRES = c(1, 1, 1),
+    stringsAsFactors = FALSE
+  )
+  joined_tbl <- PKNCA:::pknca_units_table_join_pairs(units_tbl, mock_result)
   mask_clr_pair <-
-    units_tbl$PPTESTCD %in% "clr.last" &
-    units_tbl$PCSPEC %in% "urine" & units_tbl$PCSPEC_ref %in% "plasma"
-  expect_equal(units_tbl$PPORRESU[mask_clr_pair], "mg/(hr*ng/mL)")
+    joined_tbl$PPTESTCD %in% "clr.last" &
+    joined_tbl$PCSPEC %in% "urine" & joined_tbl$PCSPEC_ref %in% "plasma"
+  expect_equal(joined_tbl$PPORRESU[mask_clr_pair], "mg/(hr*ng/mL)")
   # The row for a renal clearance that names no reference is the single-group
   # row the table has always had
   mask_clr_alone <-
-    units_tbl$PPTESTCD %in% "clr.last" &
-    units_tbl$PCSPEC %in% "urine" & is.na(units_tbl$PCSPEC_ref)
-  expect_equal(units_tbl$PPORRESU[mask_clr_alone], "mg/(hr*mg/L)")
+    joined_tbl$PPTESTCD %in% "clr.last" &
+    joined_tbl$PCSPEC %in% "urine" & is.na(joined_tbl$PCSPEC_ref)
+  expect_equal(joined_tbl$PPORRESU[mask_clr_alone], "mg/(hr*mg/L)")
   # A quotient of two convertible concentrations is a pure number:  PPORRES
   # carries mg/L over ng/mL, and one mg/L is 1000 ng/mL
   mask_ratio_pair <-
-    units_tbl$PPTESTCD %in% "ratio.cmax" &
-    units_tbl$PCSPEC %in% "urine" & units_tbl$PCSPEC_ref %in% "plasma"
-  expect_equal(units_tbl$PPORRESU[mask_ratio_pair], "(mg/L)/(ng/mL)")
-  expect_equal(units_tbl$PPSTRESU[mask_ratio_pair], "unitless")
-  expect_equal(units_tbl$conversion_factor[mask_ratio_pair], 1000)
+    joined_tbl$PPTESTCD %in% "ratio.cmax" &
+    joined_tbl$PCSPEC %in% "urine" & joined_tbl$PCSPEC_ref %in% "plasma"
+  expect_equal(joined_tbl$PPORRESU[mask_ratio_pair], "(mg/L)/(ng/mL)")
+  expect_equal(joined_tbl$PPSTRESU[mask_ratio_pair], "unitless")
+  expect_equal(joined_tbl$conversion_factor[mask_ratio_pair], 1000)
   # A ratio of a group against itself is unitless
   mask_ratio_same <-
-    units_tbl$PPTESTCD %in% "ratio.cmax" &
-    units_tbl$PCSPEC %in% "urine" & units_tbl$PCSPEC_ref %in% "urine"
-  expect_equal(units_tbl$PPORRESU[mask_ratio_same], "unitless")
-  expect_equal(units_tbl$conversion_factor[mask_ratio_same], 1)
+    joined_tbl$PPTESTCD %in% "ratio.cmax" &
+    joined_tbl$PCSPEC %in% "urine" & joined_tbl$PCSPEC_ref %in% "urine"
+  expect_equal(joined_tbl$PPORRESU[mask_ratio_same], "unitless")
+  expect_equal(joined_tbl$conversion_factor[mask_ratio_same], 1)
 })
 
 # 6.4-2b: a ratio of two analytes reported in different concentration units is
@@ -743,11 +760,16 @@ test_that("preferred units reach the composed units of a secondary parameter", {
   expect_equal(d_res_auto$PPSTRES[mask_clr_auto], 350/144*24*1000)
 })
 
-# 6.4-7: the units table keys the reference side on the columns its minimal
-# grouping kept, and a group column it dropped stays dropped
+# 6.4-7: the units table keeps only the minimal grouping columns, and reference
+# pairing at join time follows those columns while dropped columns stay dropped
 test_that("the reference columns follow the minimal grouping of the units table", {
   o_data_two <- o_data_units_sec("ng/mL", subjects = 1:2)
-  expect_equal(grep("_ref$", names(o_data_two$units), value = TRUE), "PCSPEC_ref")
+  unit_group_cols <- setdiff(
+    names(o_data_two$units),
+    c("PPTESTCD", "PPORRESU", "PPSTRESU", "conversion_factor")
+  )
+  expect_equal(unit_group_cols, "PCSPEC")
+  expect_false(any(grepl("_ref$", names(o_data_two$units))))
   d_res <- as.data.frame(pk.nca(o_data_two))
   d_clr <- d_res[d_res$PPTESTCD %in% "clr.last", ]
   expect_equal(nrow(d_clr), 2L)
@@ -786,7 +808,7 @@ test_that("a same-interval secondary result joins the units row that names no re
       intervals = data.frame(start = 0, end = 24, ae = TRUE, auclast = TRUE, clr.last = TRUE),
       options = list(auc.method = "linear")
     )
-  expect_true("PCSPEC_ref" %in% names(o_data_leg$units))
+  expect_false("PCSPEC_ref" %in% names(o_data_leg$units))
   d_res <- as.data.frame(pk.nca(o_data_leg))
   expect_false(any(grepl("_ref$", names(d_res))))
   d_clr <- d_res[d_res$PPTESTCD %in% "clr.last", ]
