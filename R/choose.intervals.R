@@ -27,6 +27,33 @@ sort_unique_time <- function(x) {
   x[c(TRUE, !time_same(x[-1], x[-length(x)]))]
 }
 
+# Replace times that differ only by floating-point representation (within
+# time_same()) with a single value per group (its median), preserving input
+# order and leaving separated times untouched.
+canonical_time <- function(x) {
+  idx <- which(!is.na(x))
+  if (length(idx) < 2L) {
+    return(x)
+  }
+  ord <- idx[order(x[idx])]
+  xs <- x[ord]
+  is_new <- c(TRUE, !time_same(xs[-1], xs[-length(xs)]))
+  grp <- cumsum(is_new)
+  reps <- xs[is_new]
+  if (all(xs == reps[grp])) {
+    return(x)
+  }
+  reps <-
+    vapply(
+      X = split(xs, grp),
+      FUN = stats::median,
+      FUN.VALUE = numeric(1),
+      USE.NAMES = FALSE
+    )
+  x[ord] <- reps[grp]
+  x
+}
+
 # Is there a sample that bounds an interval at this time?
 #
 # The window only reaches backward.  A sample drawn after the boundary belongs

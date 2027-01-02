@@ -37,18 +37,25 @@ treatment (or all the data, without treatment) to one gnls model.}
 the stepwise linear test.}
 }
 \value{
-A data frame with the requested \verb{tss.monoexponential.*} columns,
-and \code{subject} and \code{treatment} columns for the outputs that are by subject
-or by treatment.  The population output has one row per subject (and
-treatment).  A monoexponential Tss is estimated from the fitted curve, so
-it can be later than the last trough; \code{NA} means that the fit failed.  The
-attribute \code{"estimates"} says how each estimate came about (see
-\code{\link[=pk.tss]{pk.tss()}}).
+A data frame with the requested \verb{tss.monoexponential.*} columns
+(time since each subject's first dose), and \code{subject} and \code{treatment}
+columns for the outputs that are by subject or by treatment.  The
+population output has one row per subject (and treatment).  A
+monoexponential Tss is estimated from the fitted curve, so it can be later
+than the last trough; \code{NA} means that the fit failed.  The attribute
+\code{"estimates"} says how each estimate came about (see \code{\link[=pk.tss]{pk.tss()}}), with
+\code{estimate}, \code{lower}, \code{upper}, and any last-trough time in \code{message} all on
+the time-since-first-dose scale.
 }
 \description{
-Trough concentrations are selected as concentrations at the time of dosing.
-A monoexponential curve toward a steady-state trough concentration
-(Ctrough,ss) is then fit through the data.
+Trough concentrations are selected as concentrations at the time of dosing,
+with each subject's times shifted to time since that subject's first dose
+(the earliest of that subject's \code{time.dosing} when \code{subject.dosing} is
+given, or the earliest \code{time.dosing} for all subjects otherwise).  A
+monoexponential curve toward a steady-state trough concentration
+(Ctrough,ss) is then fit through the data.  Every returned estimate,
+confidence interval, last-trough comparison behind \code{"not_reached"},
+warning, and message is on the time-since-first-dose scale.
 }
 \details{
 The population model is selected by AIC from candidate \code{nlme::nlme()} models

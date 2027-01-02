@@ -28,6 +28,11 @@ increase toward an asymptote or by stepwise tests of the slope of a linear regre
 According to Maganti (2008), the monoexponential method is preferred.
 
 TSS can be estimated using either method using the `pk.tss()` function in PKNCA.
+Every time used and returned by `pk.tss()`, `pk.tss.monoexponential()`, and
+`pk.tss.stepwise.linear()` is the time since each subject's first dose (the
+earliest of that subject's `time.dosing` when `subject.dosing` is given, or the
+earliest `time.dosing` overall otherwise), so subjects starting at different
+clock times are aligned to their own first dose before pooling.
 
 # Example
 
@@ -116,11 +121,16 @@ dplyr verbs), so it may no longer match the rows of the result.
 The stepwise linear method tests if the slope of the predose concentrations over
 time is statistically significant, beginning with a window that includes all of
 the dosing time points.  The start of the window then moves forward in time,
-dropping the earliest remaining time point at each step, and every window
-extends to the last measurement.  The time to steady-state is the start of the
-first (earliest) window whose slope is no longer statistically significant.  It
-has bias in that more individuals will move the time to steady-state to a late
-time point.
+dropping the earliest remaining dose at each step, and every window extends to
+the last measurement.  The time to steady-state is the start of the first
+(earliest) window whose slope is no longer statistically significant.  It has
+bias in that more individuals will move the time to steady-state to a late time
+point.
+
+When subjects' dose times differ slightly, doses closer together than half the
+usual dosing interval are treated as the same dose (never two from one subject).
+Each step drops one such dose from all subjects, `min.points` counts doses, the
+model uses actual times, and the reported time is the median across subjects.
 
 The slope test uses a t interval on the residual degrees of freedom (`lm()` and
 `confint()` without `subject`; `nlme::intervals()` with `subject`, which fits a
@@ -139,9 +149,9 @@ tss_step <-
 tss_step
 ```
 
-The stepwise linear estimate has no confidence interval:  it is the first dose
-time of a sequence of tests.  When it is `NA`, its `status` says whether steady
-state was not reached, the models could not be fit, or there were too few
+The stepwise linear estimate has no confidence interval:  it is the earliest
+dose time of a sequence of tests.  When it is `NA`, its `status` says whether
+steady state was not reached, the models could not be fit, or there were too few
 troughs.
 
 ```{r tss-step-estimates}

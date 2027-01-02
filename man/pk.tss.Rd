@@ -26,11 +26,20 @@ the level of the stepwise linear test (see \code{\link[=pk.tss.monoexponential]{
 }
 \value{
 A data frame with columns as defined from \code{pk.tss.monoexponential}
-and/or \code{pk.tss.stepwise.linear}, with an attribute \code{"estimates"} that
-says how each estimate came about (see below).
+and/or \code{pk.tss.stepwise.linear} (all times are time since each subject's
+first dose), with an attribute \code{"estimates"} that says how each estimate
+came about (see below).
 }
 \description{
-Compute the time to steady-state (tss)
+Every time that \code{pk.tss()}, \code{\link[=pk.tss.monoexponential]{pk.tss.monoexponential()}}, and
+\code{\link[=pk.tss.stepwise.linear]{pk.tss.stepwise.linear()}} use and return is the time since each subject's
+first dose:  the earliest of that subject's \code{time.dosing} when
+\code{subject.dosing} is given, or the earliest \code{time.dosing} for all subjects
+otherwise.  Subjects are aligned to their own first dose before any troughs
+are pooled, so staggered cohorts or small differences in first dose times
+share a common time origin.  All returned estimates, confidence intervals,
+\code{"estimates"} attribute values (including the last-trough time in
+\code{message}), warnings, and messages are on this time-since-first-dose scale.
 }
 \section{The estimates attribute}{
 
@@ -48,11 +57,12 @@ one per subject for \code{popind} and \code{individual}; one per treatment for
 \item{treatment, subject}{The treatment and subject of the estimate, or
 \code{NA} when it is for all of them (the stepwise linear estimate is always
 for all treatments)}
-\item{estimate}{The time to steady state, the value in the result's
-column}
-\item{lower, upper}{The confidence interval of the estimate, \code{NA} where
-there is none (see the section "Confidence intervals" of
-\code{\link[=pk.tss.monoexponential]{pk.tss.monoexponential()}}; there is none for stepwise linear)}
+\item{estimate}{The time to steady state since first dose, the value in
+the result's column}
+\item{lower, upper}{The confidence interval of the estimate (on the
+time-since-first-dose scale), \code{NA} where there is none (see the section
+"Confidence intervals" of \code{\link[=pk.tss.monoexponential]{pk.tss.monoexponential()}}; there is none for
+stepwise linear)}
 \item{level}{The confidence level:  of the interval, or for stepwise
 linear, of its test}
 \item{status}{Why the estimate is or is not there:

@@ -1,9 +1,14 @@
 #' Compute the time to steady state using nonlinear, mixed-effects modeling of
 #' trough concentrations.
 #'
-#' Trough concentrations are selected as concentrations at the time of dosing.
-#' A monoexponential curve toward a steady-state trough concentration
-#' (Ctrough,ss) is then fit through the data.
+#' Trough concentrations are selected as concentrations at the time of dosing,
+#' with each subject's times shifted to time since that subject's first dose
+#' (the earliest of that subject's `time.dosing` when `subject.dosing` is
+#' given, or the earliest `time.dosing` for all subjects otherwise).  A
+#' monoexponential curve toward a steady-state trough concentration
+#' (Ctrough,ss) is then fit through the data.  Every returned estimate,
+#' confidence interval, last-trough comparison behind `"not_reached"`,
+#' warning, and message is on the time-since-first-dose scale.
 #'
 #' The population model is selected by AIC from candidate `nlme::nlme()` models
 #' with random effects by subject on Ctrough,ss, on Tss, or on both.  When
@@ -78,13 +83,15 @@
 #'     is no interval either.}
 #' }
 #'
-#' @returns A data frame with the requested `tss.monoexponential.*` columns,
-#'   and `subject` and `treatment` columns for the outputs that are by subject
-#'   or by treatment.  The population output has one row per subject (and
-#'   treatment).  A monoexponential Tss is estimated from the fitted curve, so
-#'   it can be later than the last trough; `NA` means that the fit failed.  The
-#'   attribute `"estimates"` says how each estimate came about (see
-#'   [pk.tss()]).
+#' @returns A data frame with the requested `tss.monoexponential.*` columns
+#'   (time since each subject's first dose), and `subject` and `treatment`
+#'   columns for the outputs that are by subject or by treatment.  The
+#'   population output has one row per subject (and treatment).  A
+#'   monoexponential Tss is estimated from the fitted curve, so it can be later
+#'   than the last trough; `NA` means that the fit failed.  The attribute
+#'   `"estimates"` says how each estimate came about (see [pk.tss()]), with
+#'   `estimate`, `lower`, `upper`, and any last-trough time in `message` all on
+#'   the time-since-first-dose scale.
 #' @family Time to steady-state calculations
 #' @references
 #' Maganti, L., Panebianco, D.L. & Maes, A.L. Evaluation of Methods for

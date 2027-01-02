@@ -17,6 +17,25 @@ the dosing including dose amount and route.
   `PPTEST` texts, and calculated results do not change; code that matched the
   previous descriptions or sponsor-defined `PPTEST` text needs an update.
 
+* `pk.tss()`, `pk.tss.monoexponential()`, and `pk.tss.stepwise.linear()` now
+  work from and return time since each subject's first dose (the earliest of
+  that subject's `time.dosing` when `subject.dosing` is given, or the earliest
+  `time.dosing` otherwise), aligning subjects before pooling troughs.  Every
+  returned estimate, confidence interval, `"estimates"` attribute value,
+  warning, and message is on that scale, and subtracting the first dose aborts
+  with `pknca_error_tss_time_overflow` if the time span overflows to a
+  non-finite value.  Stepwise-linear results therefore change when the first
+  dose is not at time 0 (for example, 132 becomes 108 when dosing starts at
+  24 h), monoexponential estimates are no longer biased by a non-zero start
+  time, and staggered cohorts align to synchronized cohorts.  In
+  `pk.tss.stepwise.linear()`, when subjects' dose times differ slightly, doses
+  closer together than half the usual dosing interval are treated as the same
+  dose (never two from one subject): each step drops one such dose from all
+  subjects, `min.points` counts doses, the model uses actual times, and the
+  reported time is the median across subjects.  Results when every subject
+  shares the same dose times starting at time 0 (or without `subject`) are
+  unchanged.
+
 * Interval specifications now require logical parameter columns and numeric or
   date-time `start` and `end` bounds in `check.interval.specification()`,
   `assert_intervals()`, `PKNCAdata()`, `set_intervals()`, and `pk.nca()`:
@@ -913,7 +932,7 @@ analysis that relied on the generated intervals:
   gnls fits of `individual` and of `single` with one subject.  There is none
   for `popind` (predictions of random effects), for `single` with several
   subjects (the troughs of a subject are correlated), or for stepwise linear
-  (the first dose time of a sequence of tests); the `message` says so.
+  (the earliest dose time of a sequence of tests); the `message` says so.
   `pk.tss.monoexponential()` gains `level = 0.95` (@billdenney).
 
 ### Bug fixes

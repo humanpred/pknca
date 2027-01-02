@@ -46,8 +46,8 @@ See details for description.}
 \item{\dots}{Discarded inputs to allow generic calls between tss methods.}
 }
 \value{
-a data frame with columns for \code{conc}entration, \code{time}, \code{subject},
-and \code{treatment}.
+a data frame with columns for \code{conc}entration, \code{time} (time since
+each subject's first dose), \code{subject}, and \code{treatment}.
 }
 \description{
 Clean up the time to steady-state parameters and return a data frame for use
@@ -60,8 +60,9 @@ in each treatment (with \code{subject} and \code{treatment}), each subject (with
 \code{subject}), each treatment (with \code{treatment}), or all the concentrations
 (with neither).  So whether a BLQ concentration is first, middle, or last
 (or before or after Tmax) depends only on its own profile, not on other
-subjects or on the order of the rows.  The rows are returned in the order
-given.
+subjects or on the order of the rows.  Without \code{subject.dosing}, the rows
+are returned in the order given; with \code{subject.dosing}, they are ordered
+by time since first dose and subject.
 
 When \code{check} is \code{TRUE}, \code{subject} and \code{treatment} may not have
 missing values (\code{pknca_error_tss_subject_na} and
@@ -81,4 +82,17 @@ selected, so a repeated record is an error even at a time that is not a
 dose time or with a missing concentration.  Without \code{subject}, repeated
 times are pooled troughs and are allowed (with \code{treatment}).  A dose
 recorded more than once for a subject and time selects its trough once.
+The returned \code{time} column is the time since each subject's first dose:
+the earliest of that subject's \code{time.dosing} when \code{subject.dosing} is
+given, or the earliest \code{time.dosing} for all subjects otherwise.  The
+first dose is taken from all dose times given (before matching samples),
+so a missing or omitted first-dose trough still references later troughs
+to the first dose.  Samples before a subject's first dose have negative
+times relative to the first dose; as with negative times when dosing
+starts at 0, they are included in the subject's profile for BLQ cleaning
+and then dropped when selecting troughs at dosing times.  Subjects with
+samples and no dose in \code{subject.dosing} have no matched troughs and are
+dropped.  Subtracting the first dose aborts with
+\code{pknca_error_tss_time_overflow} if the resulting time overflows to a
+non-finite value.
 }

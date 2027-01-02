@@ -5,30 +5,40 @@
 #' `pk.tss.monoexponential` due to the fact that with more time or more subjects
 #' the performance of the test changes (see reference).
 #'
+#' Trough concentrations are selected at dosing times and shifted to time since
+#' each subject's first dose before pooling.  When subjects' dose times differ
+#' slightly, doses closer together than half the usual dosing interval are
+#' treated as the same dose (never two from one subject).  Each step drops one
+#' such dose from all subjects, `min.points` counts doses, the model uses
+#' actual times, and the reported time is the median across subjects.
+#'
 #' The model is fit with a different magnitude by treatment (as a factor, if
-#' given) and a random intercept and slope by subject (if given).  A minimum of
-#' `min.points` is required to fit the model.  The slope test uses a t interval
-#' on the residual degrees of freedom (`lm()` and `confint()` without `subject`;
-#' `nlme::intervals()` with `subject`).  An exact plateau (a zero slope fitted
-#' exactly) counts as steady state, and zero residual degrees of freedom gives
-#' `"insufficient_data"`.
+#' given) and a random intercept and slope by subject (if given).  The slope
+#' test uses a t interval on the residual degrees of freedom (`lm()` and
+#' `confint()` without `subject`; `nlme::intervals()` with `subject`).  An
+#' exact plateau (a zero slope fitted exactly) counts as steady state, and zero
+#' residual degrees of freedom gives `"insufficient_data"`.
 #'
 #' @param \dots See [pk.tss.data.prep()]
 #' @param check See [pk.tss.data.prep()]
-#' @param min.points The minimum number of points required for the fit (a
-#'   finite whole number of at least 3)
+#' @param min.points The minimum number of doses (distinct dose times when all
+#'   subjects share the same times or without `subject`) required for the fit
+#'   (a finite whole number of at least 3)
 #' @param level The confidence level required for assessment of steady-state
-#' @param verbose Emit messages naming each start time tried
-#'   (`pknca_message_tss_trying_time`) and, when the model fits, the slope
-#'   estimate and confidence interval (`pknca_message_tss_interval`).
-#' @returns A data frame with one row and the column `tss.stepwise.linear`:  the
-#'   first dose time from which the slope is not significant, or `NA` when
-#'   there is none (steady state is not observed, the models could not be fit,
-#'   or there are fewer than `min.points` dose times).  The slope is common to
-#'   all treatments, so the estimate is too.  The attribute `"estimates"` says
-#'   which of these it is (see [pk.tss()]).  There is no confidence interval
-#'   for the estimate:  it is the first dose time of a sequence of tests, which
-#'   has no derived sampling distribution.
+#' @param verbose Emit messages naming the median time since first dose of each
+#'   candidate start dose tried (`pknca_message_tss_trying_time`) and, when
+#'   the model fits, the slope estimate and confidence interval
+#'   (`pknca_message_tss_interval`).
+#' @returns A data frame with one row and the column `tss.stepwise.linear`:
+#'   the median time since first dose of the earliest dose from which the
+#'   slope is not significant, or `NA` when there is none (steady state is not
+#'   observed, the models could not be fit, or there are fewer than
+#'   `min.points` doses).  The slope is common to all treatments, so the
+#'   estimate is too.  The attribute `"estimates"` says which of these it is
+#'   (see [pk.tss()]), with `estimate` and any times in `message` on the
+#'   time-since-first-dose scale.  There is no confidence interval for the
+#'   estimate:  it is the earliest dose time of a sequence of tests, which has
+#'   no derived sampling distribution.
 #' @family Time to steady-state calculations
 #' @references Maganti L, Panebianco DL, Maes AL.  Evaluation of Methods for
 #' Estimating Time to Steady State with Examples from Phase 1 Studies. AAPS
@@ -68,11 +78,13 @@ pk.tss.stepwise.linear_run <- function(...,
   level <- .validated$level
   modeldata <- pk.tss.data.prep(..., check = check)
 
+  dose_group <- tss_dose_group(modeldata$time, modeldata[["subject"]])
+  remaining_groups <- sort(unique(dose_group))
   # Confirm that we may have sufficient data to complete the
   # modeling.  Because of the variety of methods used for estimating
   # time to steady-state, assurance that we have enough data is more
   # simply determined by model convergence.
-  if (length(unique(modeldata$time)) < min.points) {
+  if (length(remaining_groups) < min.points) {
     msg_insufficient <- "After removing non-dosing time points, insufficient data remains for tss calculation"
     rlang::warn(
       msg_insufficient,
@@ -93,16 +105,20 @@ pk.tss.stepwise.linear_run <- function(...,
   formula.to.fit <- stats::as.formula("conc~time")
   if ("treatment" %in% names(modeldata))
     formula.to.fit <- stats::as.formula("conc~time+treatment")
-  # Ensure that the dosing times are in order to allow us to kick
-  # them out in order.
-  remaining.time <- sort(unique(modeldata$time))
+  has_subject <- "subject" %in% names(modeldata)
   ret <- NA_real_
   # Start times whose model could not be fit, with the reason
   fit_failures <- character()
   insufficient_df <- character()
-  while (is.na(ret) &
-         (length(remaining.time) >= min.points)) {
-    current_start <- min(remaining.time, na.rm = TRUE)
+  while (is.na(ret) &&
+         (length(remaining_groups) >= min.points)) {
+    current_group <- remaining_groups[1L]
+    in_current <- !is.na(dose_group) & dose_group == current_group
+    current_start <-
+      tss_group_median_time(
+        time = modeldata$time[in_current],
+        subject = if (has_subject) modeldata$subject[in_current]
+      )
     if (verbose) {
       rlang::inform(
         sprintf("Trying %s", current_start),
@@ -110,7 +126,11 @@ pk.tss.stepwise.linear_run <- function(...,
       )
     }
     current.modeldata <-
-      modeldata[modeldata$time >= current_start, , drop = FALSE]
+      modeldata[
+        !is.na(dose_group) & dose_group >= current_group,
+        ,
+        drop = FALSE
+      ]
     current.interval <-
       tryCatch(
         pk.tss.stepwise.linear_interval(
@@ -160,7 +180,7 @@ pk.tss.stepwise.linear_run <- function(...,
         ret <- current_start
       }
     }
-    remaining.time <- remaining.time[-1]
+    remaining_groups <- remaining_groups[-1L]
   }
   # Early start times often fail to converge (the concentrations are still
   # rising), and later ones decide the result, so failures matter only when
@@ -168,7 +188,10 @@ pk.tss.stepwise.linear_run <- function(...,
   if (!is.na(ret)) {
     status <- "estimated"
     message <-
-      "No confidence interval: the estimate is the first dose time of a sequence of tests, which has no derived sampling distribution"
+      paste(
+        "No confidence interval: the estimate is the earliest dose time of a",
+        "sequence of tests, which has no derived sampling distribution"
+      )
   } else if (length(fit_failures) > 0) {
     status <- "fit_failed"
     message <-
