@@ -290,6 +290,171 @@ test_that("be_within_var nlme agrees with anova to within a few percent", {
   expect_equal(b$swT, a$swT, tolerance = 0.1)
 })
 
+test_that("be_within_var (nlme) includes sequence, matches nlme::lme(), and is invariant to sequence shifts", {
+  d <- generate_be_replicate(
+    nsub = 24, seed = 20240501, design = "full",
+    cv_wr = 0.35, cv_wt = 0.30, gmr = 0.95
+  )
+
+  # Direct nlme::lme() reference fits with and without sequence.
+  ref_dat <- data.frame(
+    .subject = factor(as.character(d$subject)),
+    .sequence = factor(as.character(d$sequence)),
+    .period = factor(as.character(d$period), levels = c("1", "2", "3", "4")),
+    .trt = stats::relevel(factor(as.character(d$treatment)), ref = "R"),
+    .logval = log(d$PK)
+  )
+  stats::contrasts(ref_dat$.sequence) <-
+    stats::contr.treatment(levels(ref_dat$.sequence))
+  stats::contrasts(ref_dat$.period) <-
+    stats::contr.treatment(levels(ref_dat$.period))
+  stats::contrasts(ref_dat$.trt) <-
+    stats::contr.treatment(levels(ref_dat$.trt))
+
+  fit_seq <- nlme::lme(
+    .logval ~ .sequence + .period + .trt,
+    random = ~ 1 | .subject,
+    weights = nlme::varIdent(form = ~ 1 | .trt),
+    data = ref_dat,
+    control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
+  )
+  mult_seq <- stats::coef(
+    fit_seq$modelStruct$varStruct,
+    unconstrained = FALSE, allCoef = TRUE
+  )
+  swR_seq <- fit_seq$sigma * mult_seq[["R"]]
+  swT_seq <- fit_seq$sigma * mult_seq[["T"]]
+
+  fit_noseq <- nlme::lme(
+    .logval ~ .period + .trt,
+    random = ~ 1 | .subject,
+    weights = nlme::varIdent(form = ~ 1 | .trt),
+    data = ref_dat,
+    control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
+  )
+  mult_noseq <- stats::coef(
+    fit_noseq$modelStruct$varStruct,
+    unconstrained = FALSE, allCoef = TRUE
+  )
+  swR_noseq <- fit_noseq$sigma * mult_noseq[["R"]]
+  swT_noseq <- fit_noseq$sigma * mult_noseq[["T"]]
+
+  wv_seq <- be_within_var(
+    d, "PK", "subject", "period", "treatment", "R",
+    model_type = "nlme", sequence = "sequence"
+  )
+  wv_noseq <- be_within_var(
+    d, "PK", "subject", "period", "treatment", "R",
+    model_type = "nlme"
+  )
+
+  expect_equal(wv_seq$swR, swR_seq, tolerance = 1e-12)
+  expect_equal(wv_seq$swT, swT_seq, tolerance = 1e-12)
+  expect_equal(wv_seq$s2wR, swR_seq^2, tolerance = 1e-12)
+  expect_equal(wv_seq$s2wT, swT_seq^2, tolerance = 1e-12)
+  expect_equal(wv_seq$swR, 0.41342497, tolerance = 1e-7)
+  expect_equal(wv_seq$swT, 0.29482185, tolerance = 1e-7)
+
+  expect_equal(wv_noseq$swR, swR_noseq, tolerance = 1e-12)
+  expect_equal(wv_noseq$swT, swT_noseq, tolerance = 1e-12)
+  expect_false(isTRUE(all.equal(wv_seq$swR, wv_noseq$swR, tolerance = 1e-5)))
+
+  # Invariant under a sequence shift when sequence is supplied (whereas
+  # omitting sequence moves the estimate).
+  d_shift <- d
+  is_rtrt <- d_shift$sequence == "RTRT"
+  d_shift$PK[is_rtrt] <- d_shift$PK[is_rtrt] * exp(1.0)
+  wv_shift <- be_within_var(
+    d_shift, "PK", "subject", "period", "treatment", "R",
+    model_type = "nlme", sequence = "sequence"
+  )
+  for (nm in c(
+    "swR", "swT", "s2wR", "s2wT", "cvwr_percent", "cvwt_percent",
+    "sw_ratio", "sw_ratio_ci_upper"
+  )) {
+    expect_equal(wv_shift[[nm]], wv_seq[[nm]], tolerance = 1e-6, label = nm)
+  }
+  wv_shift_noseq <- be_within_var(
+    d_shift, "PK", "subject", "period", "treatment", "R",
+    model_type = "nlme"
+  )
+  expect_false(
+    isTRUE(all.equal(wv_shift_noseq$swT, wv_noseq$swT, tolerance = 1e-4))
+  )
+
+  # Matches be_assess(model_type = "nlme") on the same data.
+  if (requireNamespace("emmeans", quietly = TRUE)) {
+    d_long <- be_replicate_long(d, "cmax")
+    ba <- be_assess(
+      d_long, "treatment", "R", "cmax",
+      regulator = "EMA", model_type = "nlme"
+    )
+    expect_equal(wv_seq$swR, ba$swr, tolerance = 1e-12)
+    expect_equal(wv_seq$cvwr_percent, ba$cvwr_percent, tolerance = 1e-12)
+    expect_equal(wv_seq$cvwt_percent, ba$cvwt_percent, tolerance = 1e-12)
+  }
+
+  # Independent of options("contrasts").
+  old_contr <- options(contrasts = c("contr.sum", "contr.poly"))
+  on.exit(options(old_contr), add = TRUE)
+  wv_sum <- be_within_var(
+    d, "PK", "subject", "period", "treatment", "R",
+    model_type = "nlme", sequence = "sequence"
+  )
+  expect_equal(wv_sum$swR, wv_seq$swR, tolerance = 1e-12)
+  expect_equal(wv_sum$swT, wv_seq$swT, tolerance = 1e-12)
+  options(old_contr)
+
+  # Single-level sequence drops .sequence and matches sequence = NULL.
+  d_one_seq <- d
+  d_one_seq$sequence <- "S1"
+  wv_one_seq <- be_within_var(
+    d_one_seq, "PK", "subject", "period", "treatment", "R",
+    model_type = "nlme", sequence = "sequence"
+  )
+  expect_equal(wv_one_seq$swR, wv_noseq$swR, tolerance = 1e-12)
+  expect_equal(wv_one_seq$swT, wv_noseq$swT, tolerance = 1e-12)
+
+  # Repeated-measures parallel (RR/TT): sequence is confounded with treatment,
+  # so .be_model_formula() drops .sequence and matches sequence = NULL.
+  withr::local_seed(20261230L)
+  nsub_par <- 16L
+  seq_par <- rep(c("RR", "TT"), each = nsub_par / 2L)
+  trt_par <- rep(c("R", "T"), each = nsub_par / 2L)
+  b_par <- stats::rnorm(nsub_par, sd = 0.25)
+  d_rrtt <- data.frame(
+    subject = rep(seq_len(nsub_par), each = 2L),
+    sequence = rep(seq_par, each = 2L),
+    period = rep(1:2, times = nsub_par),
+    treatment = rep(trt_par, each = 2L),
+    PK = exp(
+      log(100) + rep(b_par, each = 2L) +
+        stats::rnorm(2L * nsub_par, sd = ifelse(rep(trt_par, each = 2L) == "R", 0.30, 0.25))
+    )
+  )
+  wv_rrtt_seq <- be_within_var(
+    d_rrtt, "PK", "subject", "period", "treatment", "R",
+    model_type = "nlme", sequence = "sequence"
+  )
+  wv_rrtt_noseq <- be_within_var(
+    d_rrtt, "PK", "subject", "period", "treatment", "R",
+    model_type = "nlme"
+  )
+  expect_equal(wv_rrtt_seq$swR, wv_rrtt_noseq$swR, tolerance = 1e-12)
+  expect_equal(wv_rrtt_seq$swT, wv_rrtt_noseq$swT, tolerance = 1e-12)
+
+  # Missing sequence in an analyzed row fails with pknca_error_be_nlme_failed.
+  d_na_seq <- d
+  d_na_seq$sequence[1L] <- NA_character_
+  expect_error(
+    be_within_var(
+      d_na_seq, "PK", "subject", "period", "treatment", "R",
+      model_type = "nlme", sequence = "sequence"
+    ),
+    class = "pknca_error_be_nlme_failed"
+  )
+})
+
 # Internal criterion building blocks ----------------------------------------
 
 test_that(".be_isc reproduces the intra-subject contrast point estimate", {
@@ -5549,6 +5714,7 @@ test_that("be_within_var follows comparison = 'pairwise' and 'all_arms' on multi
     list(label = "anova", data = d_rep, mt = "anova", seq = NULL, reg = "EMA"),
     list(label = "isc_seq", data = d_rep, mt = "isc", seq = "sequence", reg = "FDA"),
     list(label = "isc_noseq", data = d_noseq, mt = "isc", seq = NULL, reg = "FDA"),
+    list(label = "nlme_seq", data = d_rep, mt = "nlme", seq = "sequence", reg = "EMA"),
     list(label = "nlme", data = d_noseq, mt = "nlme", seq = NULL, reg = "EMA")
   )
   for (cs in pw_cases) {
@@ -5691,6 +5857,52 @@ test_that("be_within_var follows comparison = 'pairwise' and 'all_arms' on multi
   nlme_all_txt <- utils::capture.output(print(wv3_nlme_all))
   expect_true(any(grepl("comparison all_arms", nlme_all_txt)))
   expect_true(any(grepl("^  Reference: swR =", nlme_all_txt)))
+
+  # 3-arm all_arms with sequence matches nlme::lme() and is shift-invariant.
+  ref3 <- data.frame(
+    .subject = factor(as.character(d_rep$subject)),
+    .sequence = factor(as.character(d_rep$sequence)),
+    .period = factor(as.character(d_rep$period), levels = as.character(1:6)),
+    .trt = stats::relevel(factor(as.character(d_rep$treatment)), ref = "R"),
+    .logval = log(d_rep$PPORRES)
+  )
+  stats::contrasts(ref3$.sequence) <-
+    stats::contr.treatment(levels(ref3$.sequence))
+  stats::contrasts(ref3$.period) <-
+    stats::contr.treatment(levels(ref3$.period))
+  stats::contrasts(ref3$.trt) <-
+    stats::contr.treatment(levels(ref3$.trt))
+  fit3 <- nlme::lme(
+    .logval ~ .sequence + .period + .trt,
+    random = ~ 1 | .subject,
+    weights = nlme::varIdent(form = ~ 1 | .trt),
+    data = ref3,
+    control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
+  )
+  mult3 <- stats::coef(
+    fit3$modelStruct$varStruct,
+    unconstrained = FALSE, allCoef = TRUE
+  )
+  wv3_nlme_all_seq <- be_within_var(
+    d_rep, "PPORRES", "subject", "period", "treatment", "R",
+    model_type = "nlme", sequence = "sequence", comparison = "all_arms"
+  )
+  expect_equal(wv3_nlme_all_seq$swR, fit3$sigma * mult3[["R"]], tolerance = 1e-12)
+  expect_equal(
+    wv3_nlme_all_seq$swT,
+    stats::setNames(fit3$sigma * mult3[c("T1", "T2")], c("T1", "T2")),
+    tolerance = 1e-12
+  )
+  d3_shift <- d_rep
+  first_seq3 <- unique(d3_shift$sequence)[1L]
+  is_s1 <- d3_shift$sequence == first_seq3
+  d3_shift$PPORRES[is_s1] <- d3_shift$PPORRES[is_s1] * exp(1.0)
+  wv3_shift <- be_within_var(
+    d3_shift, "PPORRES", "subject", "period", "treatment", "R",
+    model_type = "nlme", sequence = "sequence", comparison = "all_arms"
+  )
+  expect_equal(wv3_shift$swR, wv3_nlme_all_seq$swR, tolerance = 1e-6)
+  expect_equal(wv3_shift$swT, wv3_nlme_all_seq$swT, tolerance = 1e-6)
   expect_true(any(grepl("Test \\(T1\\): swT =", nlme_all_txt)))
   expect_true(any(grepl("Test \\(T2\\): swT =", nlme_all_txt)))
 

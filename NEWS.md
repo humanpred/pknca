@@ -1794,11 +1794,13 @@ analysis that relied on the generated intervals:
 * `be_within_var()` gains `model_type = "isc"`, the FDA progesterone and
   warfarin guidance estimator (each subject's difference between its two
   administrations of a formulation, centered within sequence, on `n - m`
-  degrees of freedom), and a `sequence` argument for it.  The FDA RSABE, NTID,
-  and HVNTID frameworks in `be_assess()` use it for `swR`, `swT`, and the
-  `swT`/`swR` bound; it equals the EMA ANOVA estimate for `TRTR`/`RTRT` and
-  differs for `TRR`/`RTR`/`RRT`.  `be_extract_param()` reports it in
-  `isc_`-prefixed columns.  (@billdenney)
+  degrees of freedom), and a `sequence` argument used by `model_type = "isc"`
+  and `model_type = "nlme"` (which fits the same mixed model as
+  `be_assess()`, including `sequence` as a fixed effect when supplied).  The
+  FDA RSABE, NTID, and HVNTID frameworks in `be_assess()` use `"isc"` for
+  `swR`, `swT`, and the `swT`/`swR` bound; it equals the EMA ANOVA estimate
+  for `TRTR`/`RTRT` and differs for `TRR`/`RTR`/`RRT`.  `be_extract_param()`
+  reports it in `isc_`-prefixed columns.  (@billdenney)
 
 * The unscaled 80.00-125.00% criterion of the FDA frameworks (RSABE when
   `swR < 0.294`, NTID, and HVNTID) uses the model of `model_type`.  The

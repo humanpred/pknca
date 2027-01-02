@@ -957,9 +957,11 @@ print.be_design <- function(x, ...) {
 #'   bound (default `0.10` gives the 90% upper bound used for narrow therapeutic
 #'   index drugs).
 #' @param sequence The column name of the randomization sequence, used by
-#'   `model_type = "isc"`.  When `NULL`, a subject's sequence is its
-#'   treatment-by-period pattern (derived within each reference-test subset
-#'   under `comparison = "pairwise"`).
+#'   `model_type = "isc"` and `model_type = "nlme"`.  For `"isc"`, when `NULL`,
+#'   a subject's sequence is its treatment-by-period pattern (derived within
+#'   each reference-test subset under `comparison = "pairwise"`).  For
+#'   `"nlme"`, the sequence is included as a fixed effect when given
+#'   (matching [be_assess()]) and omitted when `NULL`.
 #' @param comparison How studies with more than two treatment arms are
 #'   analyzed: `"pairwise"` (the default, matching [be_assess()]) subsets
 #'   `data` to the reference and each test formulation in turn (including
@@ -1024,7 +1026,12 @@ be_within_var <- function(data, value, subject, period, treatment,
 
   work <- data.frame(
     .subject = factor(as.character(data[[subject]])),
-    .sequence = if (is.null(sequence)) NA_character_ else as.character(data[[sequence]]),
+    .sequence =
+      if (is.null(sequence)) {
+        factor(rep(NA_character_, nrow(data)))
+      } else {
+        factor(as.character(data[[sequence]]))
+      },
     .period = per,
     .trt = as.character(data[[treatment]]),
     .val = data[[value]]
@@ -1037,9 +1044,7 @@ be_within_var <- function(data, value, subject, period, treatment,
       class = "pknca_error_be_within_var_ref_not_found"
     )
   }
-  work$.trt <- .be_trt_factor(
-    work$.trt, reference_value, drop = TRUE, contrasts = FALSE
-  )
+  work <- .be_drop_unused_levels(work, reference_value)
 
   # Within-formulation variance on each formulation's replicate rows (see
   # .be_arm_var() and .be_isc_arm_var()).
@@ -1209,31 +1214,18 @@ be_within_var <- function(data, value, subject, period, treatment,
 }
 
 # Mixed model with treatment-specific residual variances (nlme::lme +
-# varIdent).  Returns the within-subject variances for the reference and each
-# test formulation.  nlme is a hard dependency of PKNCA (in Imports).
+# varIdent), reusing be_fit_model_nlme() so the fixed-effects formula
+# (including `.sequence` when supplied) matches be_assess().  Returns the
+# within-subject variances for the reference and each test formulation.
+# nlme is a hard dependency of PKNCA (in Imports).
 .be_within_var_mixed <- function(work, reference_value, test_levels) {
-  work$.trt <- .be_trt_factor(work$.trt, reference_value, drop = TRUE)
-  work$.period <- droplevels(work$.period)
-  work <- .be_set_factor_contrasts(work)
-  model <- tryCatch(
-    nlme::lme(
-      .logval ~ .trt + .period,
-      random = ~ 1 | .subject,
-      weights = nlme::varIdent(form = ~ 1 | .trt),
-      data = work,
-      control = nlme::lmeControl(opt = "optim", returnObject = TRUE)
-    ),
-    error = identity
-  )
-  if (inherits(model, "error")) {
-    .be_abort_model_failed(
-      model, work,
-      model = "The mixed model (nlme::lme())",
-      class = "pknca_error_be_nlme_failed"
-    )
-  }
+  work <- .be_prepare_model_data(work)
+  model <- be_fit_model_nlme(work, scaling = FALSE)$model
   sigma <- model$sigma
-  mult <- stats::coef(model$modelStruct$varStruct, unconstrained = FALSE, allCoef = TRUE)
+  mult <- stats::coef(
+    model$modelStruct$varStruct,
+    unconstrained = FALSE, allCoef = TRUE
+  )
   list(
     s2wR = (sigma * mult[[reference_value]])^2,
     s2wT = stats::setNames((sigma * mult[test_levels])^2, test_levels)

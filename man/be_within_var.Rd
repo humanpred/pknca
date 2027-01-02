@@ -40,9 +40,11 @@ bound (default \code{0.10} gives the 90\% upper bound used for narrow therapeuti
 index drugs).}
 
 \item{sequence}{The column name of the randomization sequence, used by
-\code{model_type = "isc"}.  When \code{NULL}, a subject's sequence is its
-treatment-by-period pattern (derived within each reference-test subset
-under \code{comparison = "pairwise"}).}
+\code{model_type = "isc"} and \code{model_type = "nlme"}.  For \code{"isc"}, when \code{NULL},
+a subject's sequence is its treatment-by-period pattern (derived within
+each reference-test subset under \code{comparison = "pairwise"}).  For
+\code{"nlme"}, the sequence is included as a fixed effect when given
+(matching \code{\link[=be_assess]{be_assess()}}) and omitted when \code{NULL}.}
 
 \item{comparison}{How studies with more than two treatment arms are
 analyzed: \code{"pairwise"} (the default, matching \code{\link[=be_assess]{be_assess()}}) subsets
