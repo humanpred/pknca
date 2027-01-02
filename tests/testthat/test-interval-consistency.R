@@ -929,6 +929,75 @@ test_that("intervals_route_classes handles edge cases and expanded uniform POSIX
   )
 })
 
+test_that("intervals_route_classes pools sparse concentrations and keeps sparse bolus/infusion classes", {
+  # Sparse 2 h IV infusion: ID 1 sampled only at 1 h (<= 2 h), ID 2 at 4 h,
+  # ID 3 at 24 h; pooled last sample is 24 h so the group is iv_infusion
+  d_conc_sp_inf <- data.frame(
+    Trt = "A",
+    ID = c(1, 2, 3),
+    time = c(1, 4, 24),
+    conc = c(50, 30, 5)
+  )
+  d_dose_sp_inf <- data.frame(
+    Trt = "A",
+    ID = 1:3,
+    time = 0,
+    dose = 100
+  )
+  o_conc_sp_inf <- PKNCAconc(d_conc_sp_inf, conc ~ time | Trt + ID, sparse = TRUE)
+  o_dose_sp_inf <- PKNCAdose(
+    d_dose_sp_inf, dose ~ time | Trt + ID,
+    route = "intravascular", duration = 2
+  )
+  iv_sp <- data.frame(Trt = "A", start = 0, end = 24, mrt.iv.last = TRUE)
+  expect_identical(
+    PKNCA:::intervals_route_classes(iv_sp, o_dose_sp_inf, o_conc_sp_inf),
+    "iv_infusion"
+  )
+
+  # Sparse continuous infusion where a late time point has only NA conc:
+  # NA conc rows are excluded from sparse_mean_profile(), so last sample is 2 h
+  d_conc_sp_na <- data.frame(
+    Trt = "A",
+    ID = c(1, 2, 3),
+    time = c(1, 2, 24),
+    conc = c(50, 60, NA_real_)
+  )
+  o_conc_sp_na <- PKNCAconc(d_conc_sp_na, conc ~ time | Trt + ID, sparse = TRUE)
+  expect_identical(
+    PKNCA:::intervals_route_classes(iv_sp, o_dose_sp_inf, o_conc_sp_na),
+    "iv_continuous_infusion"
+  )
+
+  # Sparse IV bolus with per-subject dose rows stays iv_bolus
+  o_dose_sp_b <- PKNCAdose(
+    d_dose_sp_inf, dose ~ time | Trt + ID,
+    route = "intravascular", duration = 0
+  )
+  expect_identical(
+    PKNCA:::intervals_route_classes(iv_sp, o_dose_sp_b, o_conc_sp_inf),
+    "iv_bolus"
+  )
+
+  # Sparse IV subjects with mismatched doses fall back cleanly during
+  # validation rather than aborting PKNCAdata() before pk.nca()
+  d_dose_sp_mis <- d_dose_sp_inf
+  d_dose_sp_mis$dur <- c(0, 2, 2)
+  o_dose_sp_mis <- PKNCAdose(
+    d_dose_sp_mis, dose ~ time | Trt + ID,
+    route = "intravascular", duration = "dur"
+  )
+  expect_identical(
+    PKNCA:::intervals_route_classes(iv_sp, o_dose_sp_mis, o_conc_sp_inf),
+    NA_character_
+  )
+  o_data_sp_mis <- PKNCAdata(o_conc_sp_inf, o_dose_sp_mis, intervals = iv_sp)
+  expect_error(
+    pk.nca(o_data_sp_mis),
+    class = "pknca_error_sparse_dose_mismatch"
+  )
+})
+
 test_that("intervals_route_classes matches integer and double subject IDs across tables", {
   pairs <- list(
     list(dose = c(100000L, 200000L), other = c(100000, 200000)),

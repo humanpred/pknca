@@ -1499,7 +1499,7 @@ spec_has_by_route <- function(spec) {
 
 # Route class for one interval (one of pknca_routes()), delegating to
 # governing_route().  Uses the group's doses when present (matching
-# pknca_cdisc_governing_dose()), falling back to the interval's own dose
+# resolve_interval_governing_doses()), falling back to the interval's own dose
 # arguments in direct pk.nca.interval() calls.
 interval_route_class <- function(route, duration.dose,
                                  time.dose = NULL,

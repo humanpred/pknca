@@ -1187,18 +1187,18 @@ test_that("exclude_nca_tmax_coverage uses the last dose at or before the interva
   cache$dose_route <- c("intravascular", "extravascular", "intravascular")
   cache$dose_duration <- c(0, 0, 0)
   subject_1 <- data.frame(subject = 1)
-  expect_true(exclude_nca_tmax_coverage_start_counts(subject_1, start = 0, tolerance = 1e-8, cache = cache))
-  expect_true(exclude_nca_tmax_coverage_start_counts(subject_1, start = 12, tolerance = 1e-8, cache = cache))
-  expect_false(exclude_nca_tmax_coverage_start_counts(subject_1, start = 24, tolerance = 1e-8, cache = cache))
+  expect_true(exclude_nca_tmax_coverage_start_counts(subject_1, start = 0, cache = cache))
+  expect_true(exclude_nca_tmax_coverage_start_counts(subject_1, start = 12, cache = cache))
+  expect_false(exclude_nca_tmax_coverage_start_counts(subject_1, start = 24, cache = cache))
   # No dose at or before the interval start counts as unknown route
-  expect_true(exclude_nca_tmax_coverage_start_counts(subject_1, start = -1, tolerance = 1e-8, cache = cache))
+  expect_true(exclude_nca_tmax_coverage_start_counts(subject_1, start = -1, cache = cache))
   # No dose for the subject counts as unknown route
-  expect_true(exclude_nca_tmax_coverage_start_counts(data.frame(subject = 3), start = 0, tolerance = 1e-8, cache = cache))
-  expect_true(exclude_nca_tmax_coverage_start_counts(data.frame(subject = 2), start = 0, tolerance = 1e-8, cache = cache))
+  expect_true(exclude_nca_tmax_coverage_start_counts(data.frame(subject = 3), start = 0, cache = cache))
+  expect_true(exclude_nca_tmax_coverage_start_counts(data.frame(subject = 2), start = 0, cache = cache))
   # No dosing data in the results at all
   cache_no_dose <- new.env(parent = emptyenv())
   cache_no_dose$has_dose <- FALSE
-  expect_true(exclude_nca_tmax_coverage_start_counts(subject_1, start = 0, tolerance = 1e-8, cache = cache_no_dose))
+  expect_true(exclude_nca_tmax_coverage_start_counts(subject_1, start = 0, cache = cache_no_dose))
 })
 
 # Concentration data for subjects with identical profiles peaking at the
@@ -2453,6 +2453,90 @@ test_that("exclude_nca_tmax_coverage handles degenerate single-point and NA prof
       exclude(o_na, FUN = exclude_nca_tmax_coverage())
     )$exclude))
   )
+})
+
+test_that("exclude_nca_tmax_coverage_start_counts ignores excluded doses, supports untimed doses, and handles ties and rounding", {
+  d_conc <- data.frame(
+    subject = rep(1:2, each = 3),
+    time = rep(c(0, 1, 2), 2),
+    conc = c(10, 5, 2, 10, 5, 2)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  ivl <- data.frame(start = 0, end = 2, cmax = TRUE, tmax = TRUE)
+
+  # An excluded extravascular dose at t = 0 is ignored, so the route is unknown
+  d_dose_excl <- data.frame(
+    subject = c(1, 2),
+    time = c(0, 0),
+    dose = c(100, 100),
+    route = c("extravascular", "intravascular"),
+    excl = c("Not given", NA_character_)
+  )
+  o_res_excl <- pk.nca(PKNCAdata(
+    o_conc,
+    PKNCAdose(d_dose_excl, dose ~ time | subject, route = "route", exclude = "excl"),
+    intervals = ivl
+  ))
+  cache_excl <- new.env(parent = emptyenv())
+  exclude_nca_tmax_coverage_prepare(o_res_excl, cache_excl)
+  expect_true(
+    exclude_nca_tmax_coverage_start_counts(
+      data.frame(subject = 1), start = 0, cache = cache_excl
+    )
+  )
+  expect_true(
+    exclude_nca_tmax_coverage_start_counts(
+      data.frame(subject = 2), start = 0, cache = cache_excl
+    )
+  )
+
+  # Untimed IV bolus PKNCAdose applies to every interval
+  o_res_untimed <- pk.nca(PKNCAdata(
+    o_conc,
+    PKNCAdose(
+      data.frame(subject = 1:2, dose = 100, route = c("intravascular", "extravascular")),
+      dose ~ . | subject,
+      route = "route"
+    ),
+    intervals = ivl
+  ))
+  cache_untimed <- new.env(parent = emptyenv())
+  exclude_nca_tmax_coverage_prepare(o_res_untimed, cache_untimed)
+  expect_true(
+    exclude_nca_tmax_coverage_start_counts(
+      data.frame(subject = 1), start = 0, cache = cache_untimed
+    )
+  )
+  expect_false(
+    exclude_nca_tmax_coverage_start_counts(
+      data.frame(subject = 2), start = 0, cache = cache_untimed
+    )
+  )
+
+  # Rounding noise at start and tied mixed routes at start
+  cache_rnd <- new.env(parent = emptyenv())
+  cache_rnd$has_dose <- TRUE
+  cache_rnd$dose_key_cols <- "subject"
+  cache_rnd$dose_key <- pknca_interval_group_key(
+    data.frame(subject = c(1, 1, 2, 2)), "subject"
+  )
+  cache_rnd$dose_time <- c(0, 0.1 + 0.2, 0, 0)
+  cache_rnd$dose_route <- c(
+    "extravascular", "intravascular", "intravascular", "extravascular"
+  )
+  cache_rnd$dose_duration <- c(0, 0, 0, 0)
+  expect_true(
+    exclude_nca_tmax_coverage_start_counts(
+      data.frame(subject = 1), start = 0.3, cache = cache_rnd
+    )
+  )
+  expect_warning(
+    res_tie <- exclude_nca_tmax_coverage_start_counts(
+      data.frame(subject = 2), start = 0, cache = cache_rnd
+    ),
+    class = "pknca_warning_multiple_dose_routes"
+  )
+  expect_true(res_tie)
 })
 
 test_that("exclude_nca_tmax_coverage counts time 0 without dosing data and notes predose for extravascular 0 to 0", {

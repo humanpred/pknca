@@ -838,14 +838,33 @@ exclude_nca_tmax_coverage_prepare <- function(object, cache) {
 
   # The doses, to find each subject's route at the interval start
   o_dose <- as_PKNCAdose(object)
-  prepared$has_dose <- !identical(o_dose, NA) && length(o_dose$columns$time) == 1
+  prepared$has_dose <- !is.null(o_dose) && !identical(o_dose, NA)
   if (prepared$has_dose) {
-    dose_data <- as.data.frame(o_dose)
-    prepared$dose_key_cols <- intersect(unlist(o_dose$columns$groups), prepared$conc_group_cols)
-    prepared$dose_key <- pknca_interval_group_key(dose_data, prepared$dose_key_cols)
-    prepared$dose_time <- dose_data[[o_dose$columns$time]]
-    prepared$dose_route <- getAttributeColumn(o_dose, attr_name = "route", warn_missing = character())[[1]]
-    prepared$dose_duration <- getAttributeColumn(o_dose, attr_name = "duration", warn_missing = character())[[1]]
+    keep <- is.na(normalize_exclude(o_dose))
+    dose_data <- as.data.frame(o_dose)[keep, , drop = FALSE]
+    prepared$dose_key_cols <- intersect(
+      unlist(o_dose$columns$groups),
+      prepared$conc_group_cols
+    )
+    prepared$dose_key <- pknca_interval_group_key(
+      dose_data, prepared$dose_key_cols
+    )
+    prepared$dose_time <-
+      if (length(o_dose$columns$time) == 1L) {
+        pknca_interval_bound_number(dose_data[[o_dose$columns$time]])
+      } else {
+        NULL
+      }
+    route_col <- getAttributeColumn(
+      o_dose, attr_name = "route", warn_missing = character()
+    )
+    dur_col <- getAttributeColumn(
+      o_dose, attr_name = "duration", warn_missing = character()
+    )
+    prepared$dose_route <-
+      if (is.null(route_col)) NULL else route_col[[1L]][keep]
+    prepared$dose_duration <-
+      if (is.null(dur_col)) NULL else dur_col[[1L]][keep]
   }
   rm(list = ls(cache), envir = cache)
   list2env(prepared, envir = cache)
@@ -863,23 +882,39 @@ exclude_nca_tmax_coverage_prepare <- function(object, cache) {
 #'
 #' @param subject The subject's Tmax row of the results
 #' @param start The interval start
-#' @param tolerance The tolerance for comparing times
 #' @inheritParams exclude_nca_tmax_coverage_subject
 #' @returns `TRUE` or `FALSE`
 #' @keywords Internal
 #' @noRd
-exclude_nca_tmax_coverage_start_counts <- function(subject, start, tolerance, cache) {
-  if (!cache$has_dose) {
+exclude_nca_tmax_coverage_start_counts <- function(subject, start, cache) {
+  if (!cache$has_dose || is.null(cache$dose_route)) {
     return(TRUE)
   }
   subject_key <- pknca_interval_group_key(subject, cache$dose_key_cols)
-  candidates <- which(cache$dose_key == subject_key & !is.na(cache$dose_time) & cache$dose_time <= start + tolerance)
-  if (length(candidates) == 0) {
+  subject_idx <- which(cache$dose_key == subject_key)
+  if (length(subject_idx) == 0L) {
     return(TRUE)
   }
-  last_dose <- candidates[which.max(cache$dose_time[candidates])]
+  if (is.null(cache$dose_time)) {
+    last_dose <- subject_idx
+  } else {
+    gov <- governing_dose_indices(
+      dose_time = cache$dose_time[subject_idx],
+      start = start,
+      end = NA_real_
+    )
+    if (length(gov) == 0L) {
+      return(TRUE)
+    }
+    last_dose <- subject_idx[gov]
+  }
+  dur <-
+    if (is.null(cache$dose_duration)) NULL else cache$dose_duration[last_dose]
   identical(
-    dose_route_for_intervals(route = cache$dose_route[last_dose], duration = cache$dose_duration[last_dose]),
+    dose_route_for_intervals(
+      route = cache$dose_route[last_dose],
+      duration = dur
+    ),
     "iv_bolus"
   )
 }
@@ -957,7 +992,11 @@ exclude_nca_tmax_coverage_group <- function(current, group_key, settings, cache)
         tmax = peers$PPORRES[idx_peer],
         start = start,
         tolerance = tolerance,
-        start_counts = exclude_nca_tmax_coverage_start_counts(subject = peers[idx_peer, , drop = FALSE], start = start, tolerance = tolerance, cache = cache),
+        start_counts = exclude_nca_tmax_coverage_start_counts(
+          subject = peers[idx_peer, , drop = FALSE],
+          start = start,
+          cache = cache
+        ),
         cache = cache
       )
   }

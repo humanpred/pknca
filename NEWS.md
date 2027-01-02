@@ -2722,6 +2722,16 @@ analysis that relied on the generated intervals:
   interval editing helpers).  `PKNCAdata()` notes that arguments other than
   `data.conc` and `data.dose` must be named only when an argument is unnamed.
 
+* `as.data.frame(<PKNCAresults>, out_format = "cdisc")` now resolves the
+  CDISC route (`PPTESTCD`/`PPTEST`) and time point reference (`PPSTINT`,
+  `PPENINT`, `PPTPTREF`, `PPRFTDTC`) consistently with `pk.nca()` for sparse
+  data, date-time inputs with `difftime` durations, and floating-point
+  interval boundaries; route-specific interval consistency warnings and
+  `exclude_nca_tmax_coverage()` (which now also counts untimed doses and
+  ignores excluded doses) use the same governing-dose rules.  In `pk.nca()`
+  as well, dose times that differ from an interval bound only by rounding
+  count as at that bound when selecting the interval's governing dose.
+
 * `pk.calc.cav()` (and `cav.*` parameters in `pk.nca()`) over an infinite
   interval (such as `end = Inf`) with a finite `auc` still returns `0`, and now
   signals `pknca_warning_cav_infinite_interval` and attaches `"The interval has
