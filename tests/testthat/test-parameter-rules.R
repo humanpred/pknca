@@ -2,12 +2,12 @@
 # rule:  every field that is not the same for all ratios
 ratio_six_expected <-
   rbind(
-    data.frame(base = "cmax", label = "Cmax", pptestcd = "RCMAX"),
-    data.frame(base = "auclast", label = "AUClast", pptestcd = "RAUCLST"),
-    data.frame(base = "aucinf.obs", label = "AUCinf,obs", pptestcd = "RAUCIFO"),
-    data.frame(base = "aucinf.pred", label = "AUCinf,pred", pptestcd = "RAUCIFP"),
-    data.frame(base = "aucint.last", label = "AUCint,last", pptestcd = "RAUCINL"),
-    data.frame(base = "aucint.all", label = "AUCint,all", pptestcd = "RAUCINA")
+    data.frame(base = "cmax", label = "Cmax", pptestcd = "RACMAX", pptest = "Ratio CMAX"),
+    data.frame(base = "auclast", label = "AUClast", pptestcd = "RAAUCLST", pptest = "Ratio AUC to Last Nonzero Conc"),
+    data.frame(base = "aucinf.obs", label = "AUCinf,obs", pptestcd = "RAAUCIFO", pptest = "Ratio AUC Infinity Obs"),
+    data.frame(base = "aucinf.pred", label = "AUCinf,pred", pptestcd = "RAAUCIFP", pptest = "Ratio AUC Infinity Pred"),
+    data.frame(base = "aucint.last", label = "AUCint,last", pptestcd = "RAAUCINT", pptest = "Ratio AUC from T1 to T2"),
+    data.frame(base = "aucint.all", label = "AUCint,all", pptestcd = "RAAUCINT", pptest = "Ratio AUC from T1 to T2")
   )
 
 # The bases of the ratio rule, in registry order
@@ -52,7 +52,7 @@ test_that("the six earlier ratios are made by the rule with their fields unchang
     expect_equal(spec$depends, base, info = base)
     expect_equal(spec$datatype, "interval", info = base)
     expect_equal(spec$pptestcd_cdisc, ratio_six_expected$pptestcd[i], info = base)
-    expect_equal(spec$pptest_cdisc, sprintf("Ratio of %s to Reference", label), info = base)
+    expect_equal(spec$pptest_cdisc, ratio_six_expected$pptest[i], info = base)
     expect_null(spec$formula, info = base)
     expect_null(spec$formula_note, info = base)
     expect_equal(spec$tier, "uncommon", info = base)
@@ -1080,7 +1080,11 @@ test_that("ratio_overrides() and ratio_rule_make() build ratio specifications", 
     base <- ratio_six_expected$base[i]
     expect_equal(
       overrides[[base]],
-      list(label = ratio_six_expected$label[i], pptestcd = ratio_six_expected$pptestcd[i]),
+      list(
+        label = ratio_six_expected$label[i],
+        pptestcd = ratio_six_expected$pptestcd[i],
+        pptest = ratio_six_expected$pptest[i]
+      ),
       info = base
     )
   }
@@ -1094,8 +1098,8 @@ test_that("ratio_overrides() and ratio_rule_make() build ratio specifications", 
   expect_equal(made_cmax$desc, "Ratio of Cmax to reference")
   expect_equal(made_cmax$formalsmap, list(test = "cmax", reference = pknca_ref("cmax")))
   expect_equal(made_cmax$depends, "cmax")
-  expect_equal(made_cmax$pptestcd_cdisc, "RCMAX")
-  expect_equal(made_cmax$pptest_cdisc, "Ratio of Cmax to Reference")
+  expect_equal(made_cmax$pptestcd_cdisc, "RACMAX")
+  expect_equal(made_cmax$pptest_cdisc, "Ratio CMAX")
   expect_equal(made_cmax$selection, list(concept = "parameter_ratio"))
   expect_equal(
     made_cmax$summary,

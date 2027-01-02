@@ -212,17 +212,41 @@ parameter_pattern_match <- function(pattern, all_params) {
 
 # ratio.<base> ####
 
-# The ratios with a controlled-terminology code, with the label used in their
-# wording.  Any other ratio is labelled from its base's pretty name, and its
-# PPTESTCD is its name.
+# The ratios with a controlled-terminology code and text, with the label used
+# in their wording.  Any other ratio is labelled from its base's pretty name,
+# and its PPTESTCD is its name.
 ratio_overrides <- function() {
   list(
-    cmax = list(label = "Cmax", pptestcd = "RCMAX"),
-    auclast = list(label = "AUClast", pptestcd = "RAUCLST"),
-    aucinf.obs = list(label = "AUCinf,obs", pptestcd = "RAUCIFO"),
-    aucinf.pred = list(label = "AUCinf,pred", pptestcd = "RAUCIFP"),
-    aucint.last = list(label = "AUCint,last", pptestcd = "RAUCINL"),
-    aucint.all = list(label = "AUCint,all", pptestcd = "RAUCINA")
+    cmax = list(
+      label = "Cmax",
+      pptestcd = "RACMAX",
+      pptest = "Ratio CMAX"
+    ),
+    auclast = list(
+      label = "AUClast",
+      pptestcd = "RAAUCLST",
+      pptest = "Ratio AUC to Last Nonzero Conc"
+    ),
+    aucinf.obs = list(
+      label = "AUCinf,obs",
+      pptestcd = "RAAUCIFO",
+      pptest = "Ratio AUC Infinity Obs"
+    ),
+    aucinf.pred = list(
+      label = "AUCinf,pred",
+      pptestcd = "RAAUCIFP",
+      pptest = "Ratio AUC Infinity Pred"
+    ),
+    aucint.last = list(
+      label = "AUCint,last",
+      pptestcd = "RAAUCINT",
+      pptest = "Ratio AUC from T1 to T2"
+    ),
+    aucint.all = list(
+      label = "AUCint,all",
+      pptestcd = "RAAUCINT",
+      pptest = "Ratio AUC from T1 to T2"
+    )
   )
 }
 
@@ -285,7 +309,19 @@ rule_desc_fit <- function(candidates) {
 ratio_rule_make <- function(base, spec) {
   override <- ratio_overrides()[[base]]
   label <- if (is.null(override)) spec$pretty_name else override$label
-  pptestcd <- if (is.null(override)) paste0("ratio.", base) else override$pptestcd
+  pptestcd <-
+    if (is.null(override)) paste0("ratio.", base) else override$pptestcd
+  # SDTM limits PPTEST to 40 characters, as for the description
+  pptest <-
+    if (is.null(override)) {
+      rule_desc_fit(c(
+        sprintf("Ratio of %s to Reference", label),
+        sprintf("Ratio of %s to Reference", base),
+        sprintf("Ratio of %s to Ref", base)
+      ))
+    } else {
+      override$pptest
+    }
   list(
     FUN = "pk.calc.ratio",
     values = c(FALSE, TRUE),
@@ -295,13 +331,7 @@ ratio_rule_make <- function(base, spec) {
     formalsmap = list(test = base, reference = pknca_ref(base)),
     depends = base,
     pptestcd_cdisc = pptestcd,
-    # SDTM limits PPTEST to 40 characters, as for the description
-    pptest_cdisc =
-      rule_desc_fit(c(
-        sprintf("Ratio of %s to Reference", label),
-        sprintf("Ratio of %s to Reference", base),
-        sprintf("Ratio of %s to Ref", base)
-      )),
+    pptest_cdisc = pptest,
     selection = rule_member_selection(spec, concept = "parameter_ratio"),
     summary =
       list(

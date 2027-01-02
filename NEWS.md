@@ -50,6 +50,18 @@ the dosing including dose amount and route.
   silently ignoring transformations, dropping duplicates, or picking the wrong
   `subject`) now abort with `pknca_error_formula_structure`.
 
+* The six ratio parameters with CDISC controlled-terminology overrides
+  (`ratio.cmax`, `ratio.auclast`, `ratio.aucinf.obs`, `ratio.aucinf.pred`,
+  `ratio.aucint.last`, and `ratio.aucint.all`) now use published CDISC
+  `PKPARMCD` (`C85839`) and `PKPARM` (`C85493`) terms in `pknca_cdisc_codes()`
+  and `as.data.frame(<PKNCAresults>, out_format = "cdisc")`:  `RACMAX`
+  ("Ratio CMAX"), `RAAUCLST` ("Ratio AUC to Last Nonzero Conc"), `RAAUCIFO`
+  ("Ratio AUC Infinity Obs"), `RAAUCIFP` ("Ratio AUC Infinity Pred"), and
+  `RAAUCINT` ("Ratio AUC from T1 to T2", shared by `ratio.aucint.last` and
+  `ratio.aucint.all`), replacing the non-CT codes `RCMAX`, `RAUCLST`,
+  `RAUCIFO`, `RAUCIFP`, `RAUCINL`, and `RAUCINA` and their generic `PPTEST`
+  text.  Pretty names and descriptions are unchanged.
+
 * `as.data.frame(<PKNCAresults>, out_format = "wide")` now returns one row per
   group and interval even when some parameters are excluded (with
   `filter_excluded = FALSE`), instead of splitting an interval into separate
