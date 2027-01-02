@@ -39,13 +39,15 @@ which runs these stages in order:
     – classify the design (parallel, 2x2x2 crossover, full or partial
     replicate) and report which frameworks it can support.
 3.  **[`be_fit_model_single()`](https://humanpred.github.io/pknca/reference/be_fit_model_single.md)**
-    – fit the average-BE model (this is the only place models are fit),
-    dispatching on the model type to `be_fit_model_lmer()`,
-    `be_fit_model_nlme()`, `be_fit_model_gls()`, or
-    `be_fit_model_anova()`.
+    – fit the primary average-BE model, dispatching on the model type to
+    `be_fit_model_lmer()`, `be_fit_model_nlme()`, `be_fit_model_gls()`,
+    or `be_fit_model_anova()`.
 4.  **[`be_extract_param()`](https://humanpred.github.io/pknca/reference/be_extract_param.md)**
     – extract the geometric means, the GMR and its confidence interval,
-    and the within-formulation standard deviations.
+    and the within-formulation standard deviations (fitting the
+    fixed-subject ANOVA contrast, the `lmer` arm-mean model for
+    repeated-measures `"anova"`/`"isc"`, and the FDA within-formulation
+    variances as needed).
 5.  **[`be_table()`](https://humanpred.github.io/pknca/reference/be_table.md)**
     – apply the regulatory limits or criterion and decide pass/fail
     (using the constants from
@@ -225,11 +227,11 @@ be <- be_assess(
 knitr::kable(as.data.frame(be), digits = 2)
 ```
 
-| endpoint | test | n | design | units | gm_reference | gm_reference_lower | gm_reference_upper | gm_test | gm_test_lower | gm_test_upper | gmr_percent | ci_lower | ci_upper | cvwr_percent | cvwt_percent | swr | rule | limit_lower | limit_upper | criterion | regulator | model_type | pass |
-|:---|:---|---:|:---|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|---:|---:|---:|:---|:---|:---|
-| cmax | T | 24 | 2x2x2 | NA | 1.59 | 1.55 | 1.62 | 1.58 | 1.55 | 1.62 | 99.68 | 97.21 | 102.20 | NA | NA | NA | ABE | 80 | 125 | NA | ABE | lmer | TRUE |
-| auclast | T | 24 | 2x2x2 | NA | 16.90 | 15.86 | 18.00 | 17.55 | 16.47 | 18.69 | 103.83 | 100.83 | 106.93 | NA | NA | NA | ABE | 80 | 125 | NA | ABE | lmer | TRUE |
-| aucinf.obs | T | 24 | 2x2x2 | NA | 18.66 | 17.12 | 20.34 | 19.61 | 17.99 | 21.38 | 105.09 | 101.26 | 109.07 | NA | NA | NA | ABE | 80 | 125 | NA | ABE | lmer | TRUE |
+| endpoint | test | n | design | units | gm_reference | gm_reference_lower | gm_reference_upper | gm_test | gm_test_lower | gm_test_upper | gmr_percent | ci_lower | ci_upper | cvwr_percent | cvwt_percent | swr | rule | limit_lower | limit_upper | criterion | regulator | model_type | comparison | pass |
+|:---|:---|---:|:---|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|---:|---:|---:|:---|:---|:---|:---|
+| cmax | T | 24 | 2x2x2 | NA | 1.59 | 1.55 | 1.62 | 1.58 | 1.55 | 1.62 | 99.68 | 97.21 | 102.20 | NA | NA | NA | ABE | 80 | 125 | NA | ABE | lmer | pairwise | TRUE |
+| auclast | T | 24 | 2x2x2 | NA | 16.90 | 15.86 | 18.00 | 17.55 | 16.47 | 18.69 | 103.83 | 100.83 | 106.93 | NA | NA | NA | ABE | 80 | 125 | NA | ABE | lmer | pairwise | TRUE |
+| aucinf.obs | T | 24 | 2x2x2 | NA | 18.66 | 17.12 | 20.34 | 19.61 | 17.99 | 21.38 | 105.09 | 101.26 | 109.07 | NA | NA | NA | ABE | 80 | 125 | NA | ABE | lmer | pairwise | TRUE |
 
 ## Interpreting the results
 
@@ -373,10 +375,10 @@ ema <- be_assess(rep_data, reference_col = "treatment", reference_value = "R",
 knitr::kable(as.data.frame(ema), digits = 3)
 ```
 
-| endpoint | test | n | design | units | gm_reference | gm_reference_lower | gm_reference_upper | gm_test | gm_test_lower | gm_test_upper | gmr_percent | ci_lower | ci_upper | cvwr_percent | cvwt_percent | swr | rule | limit_lower | limit_upper | criterion | regulator | model_type | pass |
-|:---|:---|---:|:---|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|---:|---:|---:|:---|:---|:---|
-| cmax | T | 24 | full_replicate | NA | 90.856 | 78.058 | 105.753 | 106.277 | 91.306 | 123.702 | 116.973 | 100.474 | 136.181 | 43.749 | 46.227 | 0.418 | ABEL | 72.757 | 137.444 | NA | EMA | lmer | TRUE |
-| auclast | T | 24 | full_replicate | NA | 110.423 | 93.100 | 130.969 | 103.353 | 87.139 | 122.584 | 93.598 | 81.783 | 107.120 | 52.289 | 30.063 | 0.492 | ABE | 80.000 | 125.000 | NA | EMA | lmer | TRUE |
+| endpoint | test | n | design | units | gm_reference | gm_reference_lower | gm_reference_upper | gm_test | gm_test_lower | gm_test_upper | gmr_percent | ci_lower | ci_upper | cvwr_percent | cvwt_percent | swr | rule | limit_lower | limit_upper | criterion | regulator | model_type | comparison | pass |
+|:---|:---|---:|:---|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|---:|---:|---:|:---|:---|:---|:---|
+| cmax | T | 24 | full_replicate | NA | 90.856 | 78.058 | 105.753 | 106.277 | 91.306 | 123.702 | 116.973 | 100.474 | 136.181 | 43.749 | 46.227 | 0.418 | ABEL | 72.757 | 137.444 | NA | EMA | lmer | pairwise | TRUE |
+| auclast | T | 24 | full_replicate | NA | 110.423 | 93.100 | 130.969 | 103.353 | 87.139 | 122.584 | 93.598 | 81.783 | 107.120 | 52.289 | 30.063 | 0.492 | ABE | 80.000 | 125.000 | NA | EMA | lmer | pairwise | TRUE |
 
 For C_(max) the within-reference CV is about 44%, so the EMA limits
 expand from 80.00-125.00% to about 72.8-137.4%, and the confidence
@@ -419,7 +421,7 @@ summary(cmp)
 #>  auclast:T TRUE TRUE TRUE TRUE  TRUE   TRUE
 #>     cmax:T TRUE TRUE TRUE TRUE FALSE  FALSE
 #> 
-#> Caption: Pass/fail by endpoint and regulator.
+#> Caption: Pass/fail by endpoint and regulator (comparison: pairwise).
 ```
 
 The pass/fail decision can differ between frameworks for the same data.
@@ -512,9 +514,9 @@ food <- be_assess(
 knitr::kable(as.data.frame(food), digits = 2)
 ```
 
-| endpoint | test | n | design | units | gm_reference | gm_reference_lower | gm_reference_upper | gm_test | gm_test_lower | gm_test_upper | gmr_percent | ci_lower | ci_upper | cvwr_percent | cvwt_percent | swr | regulator | model_type |
-|:---|:---|---:|:---|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|:---|
-| cmax | Fed | 20 | 2x2x2 | ng/mL | 49.13 | 42.27 | 57.1 | 64.88 | 53.89 | 78.12 | 132.07 | 111.68 | 156.18 | NA | NA | NA | descriptive | nlme |
+| endpoint | test | n | design | units | gm_reference | gm_reference_lower | gm_reference_upper | gm_test | gm_test_lower | gm_test_upper | gmr_percent | ci_lower | ci_upper | cvwr_percent | cvwt_percent | swr | regulator | model_type | comparison |
+|:---|:---|---:|:---|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:---|:---|:---|
+| cmax | Fed | 20 | 2x2x2 | ng/mL | 49.13 | 42.27 | 57.1 | 64.88 | 53.89 | 78.12 | 132.07 | 111.68 | 156.18 | NA | NA | NA | descriptive | nlme | pairwise |
 
 The table has no `limit_lower`, `limit_upper`, `criterion`, or `pass`
 columns. Its caption records the model and states that no decision was
@@ -526,16 +528,107 @@ attr(food, "caption")
 #> [1] "Descriptive treatment comparison (90% CI). Geometric means and the geometric mean ratio are least-squares means from a mixed-effects model with treatment-specific residual variances (nlme::lme); the 90% CI comes from exponentiated least-squares-mean differences (emmeans). No regulatory decision was applied: there are no acceptance limits and no pass/fail. The model includes weight as additive covariate(s); least-squares means are at the mean of numeric covariates and averaged over the levels of factor covariates."
 ```
 
+## Multi-arm studies
+
+When a study has more than two treatment arms (for example, a
+three-period Williams crossover comparing two test formulations `T1` and
+`T2` against one reference `R`, or a three-arm parallel study),
+regulatory guidances recommend analyzing each test-versus-reference
+comparison excluding the data from treatment arms not involved in that
+comparison ([ICH
+M13A](https://database.ich.org/sites/default/files/ICH_M13A_Step4_Final_Guideline_2024_0723.pdf),
+section 2.2.3; [EMA
+guideline](https://www.ema.europa.eu/en/documents/scientific-guideline/guideline-investigation-bioequivalence-rev1_en.pdf),
+CPMP/EWP/QWP/1401/98 Rev. 1). Otherwise, a more variable third arm
+inflates the pooled residual variance and widens the confidence interval
+of the pair being judged.
+
+[`be_assess()`](https://humanpred.github.io/pknca/reference/be_assess.md),
+[`be_compare()`](https://humanpred.github.io/pknca/reference/be_compare.md),
+and
+[`be_fit_models()`](https://humanpred.github.io/pknca/reference/be_fit_models.md)
+control this through the `comparison` argument:
+
+- **`comparison = "pairwise"` (default)**: subsets each endpoint to the
+  reference and one test arm per comparison (dropping unused factor
+  levels) before fitting, for every model type (`"anova"`, `"lmer"`,
+  `"nlme"`, `"gls"`, and `"isc"`). Every reported quantity for a row
+  (`gm_*`, `gmr_percent`, confidence interval, degrees of freedom, and
+  any residual or within-subject variance used by the decision) comes
+  solely from those two arms.
+- **`comparison = "all_arms"`**: fits a single model over all treatment
+  arms for every model type, including fixed-effects ANOVA.
+
+Two-arm studies give identical estimates under both options. The
+`comparison` column and `comparison` attribute of the result record
+which analysis was run.
+
+``` r
+
+simulate_williams <- function(nsub = 18, seed = 20260928) {
+  set.seed(seed)
+  seqs <- list(
+    c("R", "T1", "T2"), c("T1", "T2", "R"), c("T2", "R", "T1"),
+    c("R", "T2", "T1"), c("T1", "R", "T2"), c("T2", "T1", "R")
+  )
+  eff <- c(R = 0, T1 = log(1.05), T2 = log(0.85))
+  sd_trt <- c(R = 0.15, T1 = 0.35, T2 = 0.25)
+  b <- stats::rnorm(nsub, sd = 0.3)
+  rows <- vector("list", nsub)
+  for (i in seq_len(nsub)) {
+    trts <- seqs[[(i - 1L) %% length(seqs) + 1L]]
+    rows[[i]] <- data.frame(
+      subject = i, sequence = paste(trts, collapse = "-"),
+      period = seq_along(trts), treatment = trts,
+      PPTESTCD = "auclast", PPORRESU = "h*ng/mL",
+      PPORRES = exp(
+        log(100) + eff[trts] + b[i] +
+          stats::rnorm(length(trts), sd = sd_trt[trts])
+      )
+    )
+  }
+  do.call(rbind, rows)
+}
+
+williams <- simulate_williams()
+be_pw <- be_assess(
+  williams,
+  reference_col = "treatment", reference_value = "R",
+  endpoints = "auclast", comparison = "pairwise"
+)
+be_all <- be_assess(
+  williams,
+  reference_col = "treatment", reference_value = "R",
+  endpoints = "auclast", comparison = "all_arms"
+)
+knitr::kable(
+  rbind(as.data.frame(be_pw), as.data.frame(be_all))[
+    , c("test", "comparison", "gm_reference", "gm_test",
+        "gmr_percent", "ci_lower", "ci_upper", "pass")
+  ],
+  digits = 2
+)
+```
+
+| test | comparison | gm_reference | gm_test | gmr_percent | ci_lower | ci_upper | pass  |
+|:-----|:-----------|-------------:|--------:|------------:|---------:|---------:|:------|
+| T1   | pairwise   |        98.73 |  104.97 |      106.32 |    93.75 |   120.57 | TRUE  |
+| T2   | pairwise   |        98.73 |   80.17 |       81.20 |    74.32 |    88.70 | FALSE |
+| T1   | all_arms   |        98.73 |  104.97 |      106.32 |    95.86 |   117.91 | TRUE  |
+| T2   | all_arms   |        98.73 |   80.17 |       81.20 |    73.21 |    90.05 | FALSE |
+
 ## Reporting checklist
 
 The assessment table supports common bioequivalence reporting
 requirements:
 
-1.  **Framework and model**: the `regulator` and `model_type` columns
-    record the framework and the average-BE model used, and the table’s
-    `caption` attribute gives a short methods statement (model,
-    confidence-interval method, within-subject variability, the decision
-    rule for each endpoint, and its source guidance).
+1.  **Framework, model, and comparison scope**: the `regulator`,
+    `model_type`, and `comparison` columns record the framework, the
+    average-BE model, and whether multi-arm comparisons were fit
+    pairwise or across all arms; the table’s `caption` attribute gives a
+    short methods statement (model, confidence-interval method,
+    within-subject variability, the decision rule for each endpoint, and
+    its source guidance).
 2.  **%GMR, confidence interval, within-subject CV, limits/criterion,
     and the pass/fail decision**: one row per endpoint and test
     formulation in `as.data.frame(be_assess(...))`.

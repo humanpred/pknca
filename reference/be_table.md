@@ -26,7 +26,8 @@ be_table(
   design = NA_character_,
   model_type = NA_character_,
   widen_endpoints = NULL,
-  widen_default = TRUE
+  widen_default = TRUE,
+  comparison = NA_character_
 )
 ```
 
@@ -48,7 +49,8 @@ be_table(
 
 - design:
 
-  The design label (character) for the `design` column.
+  The design label (character of length 1 or `nrow(params)`) for the
+  `design` column.
 
 - model_type:
 
@@ -79,6 +81,11 @@ be_table(
   error;
   [`be_compare()`](https://humanpred.github.io/pknca/reference/be_compare.md)
   applies it to the expanding-limits frameworks only.
+
+- comparison:
+
+  The multi-arm comparison label for the `comparison` column
+  (`"pairwise"`, `"all_arms"`, or `NA_character_`).
 
 ## Value
 

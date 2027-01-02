@@ -93,7 +93,12 @@ fit.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">be_extract_param</span><span class="op">(</span><span class="va">fit</span>, <span class="va">ds_ep</span>, alpha <span class="op">=</span> <span class="fl">0.1</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">be_extract_param</span><span class="op">(</span></span>
+<span>  <span class="va">fit</span>,</span>
+<span>  <span class="va">ds_ep</span>,</span>
+<span>  alpha <span class="op">=</span> <span class="fl">0.1</span>,</span>
+<span>  comparison <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"pairwise"</span>, <span class="st">"all_arms"</span><span class="op">)</span></span>
+<span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -111,6 +116,14 @@ fit.</p>
 <dt id="arg-alpha">alpha<a class="anchor" aria-label="anchor" href="#arg-alpha"></a></dt>
 <dd><p>The significance level; the confidence interval has level
 <code>1 - alpha</code>.</p></dd>
+
+
+<dt id="arg-comparison">comparison<a class="anchor" aria-label="anchor" href="#arg-comparison"></a></dt>
+<dd><p>How multi-arm endpoints (more than two treatment arms) are
+extracted: <code>"pairwise"</code> (the default) extracts each reference-test pair
+from a pairwise <code>be_fit</code> (<code>fit$pairs</code>); <code>"all_arms"</code> extracts all test
+arms from a single all-arm <code>be_fit</code>.  Must match how <code>fit</code> was created on
+multi-arm data (<code>pknca_error_be_comparison_mismatch</code> otherwise).</p></dd>
 
 </dl></div>
     <div class="section level2">

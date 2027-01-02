@@ -69,9 +69,9 @@ kable(
 | ratio.cmin                 | parameter_ratio  | spot        |
 | ratio.clast.obs            | parameter_ratio  | spot        |
 | ratio.cav.last             | parameter_ratio  | spot        |
+| ratio.cav.all              | parameter_ratio  | spot        |
 | ratio.cav.int.last         | parameter_ratio  | spot        |
 | ratio.cav.int.all          | parameter_ratio  | spot        |
-| ratio.cav.all              | parameter_ratio  | spot        |
 | ratio.cav.ivint.last       | parameter_ratio  | spot        |
 | ratio.cav.ivint.all        | parameter_ratio  | spot        |
 | ratio.ctrough              | parameter_ratio  | spot        |
@@ -105,9 +105,9 @@ kable(
 | mr.cmin                    | metabolite_ratio | spot        |
 | mr.clast.obs               | metabolite_ratio | spot        |
 | mr.cav.last                | metabolite_ratio | spot        |
+| mr.cav.all                 | metabolite_ratio | spot        |
 | mr.cav.int.last            | metabolite_ratio | spot        |
 | mr.cav.int.all             | metabolite_ratio | spot        |
-| mr.cav.all                 | metabolite_ratio | spot        |
 | mr.cav.ivint.last          | metabolite_ratio | spot        |
 | mr.cav.ivint.all           | metabolite_ratio | spot        |
 | mr.ctrough                 | metabolite_ratio | spot        |
@@ -152,8 +152,8 @@ strsplit(pknca_parameter_rules()$bases, split = ", ")[[1]]
 #>  [1] "auclast"              "aucall"               "aucint.last"         
 #>  [4] "aucint.all"           "aucivint.last"        "aucivint.all"        
 #>  [7] "c0"                   "cmax"                 "cmin"                
-#> [10] "clast.obs"            "cav.last"             "cav.int.last"        
-#> [13] "cav.int.all"          "cav.all"              "cav.ivint.last"      
+#> [10] "clast.obs"            "cav.last"             "cav.all"             
+#> [13] "cav.int.last"         "cav.int.all"          "cav.ivint.last"      
 #> [16] "cav.ivint.all"        "ctrough"              "cstart"              
 #> [19] "ceoi"                 "aucabove.predose.all" "aucabove.trough.all" 
 #> [22] "ae"                   "aucivlast"            "aucivall"            

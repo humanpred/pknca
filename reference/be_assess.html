@@ -104,6 +104,7 @@ decision.  It is a thin wrapper over <code><a href="be_fit_models.html">be_fit_m
 <span>  widen_endpoints <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  widen_default <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  min_replicates <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  comparison <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"pairwise"</span>, <span class="st">"all_arms"</span><span class="op">)</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span>
 <span></span>
@@ -125,6 +126,7 @@ decision.  It is a thin wrapper over <code><a href="be_fit_models.html">be_fit_m
 <span>  widen_endpoints <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  widen_default <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  min_replicates <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  comparison <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"pairwise"</span>, <span class="st">"all_arms"</span><span class="op">)</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -244,6 +246,17 @@ replicates stop with <code>pknca_error_be_bootstrap_too_few_replicates</code>.  
 inputs that are not a sparse bootstrap, any value stops with
 <code>pknca_error_be_min_replicates_not_bootstrap</code>.</p></dd>
 
+
+<dt id="arg-comparison">comparison<a class="anchor" aria-label="anchor" href="#arg-comparison"></a></dt>
+<dd><p>How multi-arm studies (more than two treatment arms) are
+analyzed: <code>"pairwise"</code> (the default) subsets each endpoint to the
+reference and one test arm per comparison, excluding other arms per ICH
+M13A section 2.2.3 and the EMA bioequivalence guideline
+(CPMP/EWP/QWP/1401/98 Rev. 1); <code>"all_arms"</code> fits a single model over all
+arms for every model type.  Any other value stops with
+<code>pknca_error_be_comparison_invalid</code>.  For sparse bootstraps, <code>"all_arms"</code>
+stops with <code>pknca_error_be_bootstrap_argument</code>.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -251,7 +264,12 @@ inputs that are not a sparse bootstrap, any value stops with
 (in the order requested) then by test formulation (reference-first), with
 one row per endpoint and test formulation and the columns <code>endpoint</code>,
 <code>test</code>, <code>n</code> (the number of subjects behind the ratio shown; see Details),
-<code>design</code>, <code>units</code> (the endpoint's measurement units, which may differ
+<code>design</code> (the design label from <code><a href="be_design.html">be_design()</a></code>: under
+<code>comparison = "pairwise"</code> when <code>design</code> is not supplied explicitly, each
+row reports the two-arm design of that reference-test pair, matching a
+two-arm-only call; under <code>comparison = "all_arms"</code> or when <code>design</code> is
+supplied explicitly, it reports the whole-study design), <code>units</code> (the
+endpoint's measurement units, which may differ
 between endpoints but must be consistent within each endpoint:  mixed
 units stop with <code>pknca_error_be_units_mixed</code> and partially missing units
 stop with <code>pknca_error_be_units_partial_missing</code>; when units are not
@@ -266,7 +284,8 @@ and <code>emmeans</code>, so <code>gm_test / gm_reference</code> equals <code>gm
 for complete balanced data, while parallel designs keep the subject-free
 <code>lm</code> fit), <code>gmr_percent</code>, <code>ci_lower</code>, <code>ci_upper</code>,
 <code>cvwr_percent</code>, <code>cvwt_percent</code>, <code>swr</code>, <code>rule</code>, <code>limit_lower</code>,
-<code>limit_upper</code>, <code>criterion</code>, <code>regulator</code>, <code>model_type</code>, and <code>pass</code>.  <code>rule</code>
+<code>limit_upper</code>, <code>criterion</code>, <code>regulator</code>, <code>model_type</code>, <code>comparison</code>, and
+<code>pass</code>.  <code>rule</code>
 names the criterion the row's decision used: <code>"ABE"</code> (the confidence
 interval within 80.00-125.00%), <code>"ABEL"</code> (the confidence interval within
 widened limits), <code>"PE"</code> (the point estimate alone within 80.00-125.00%),
@@ -348,6 +367,17 @@ the protocol did not specify widening in advance, which the EMA and the GCC
 require; the endpoints in <code>widen_endpoints</code> still widen.  Health Canada
 judges the Cmax group by its point estimate unless an endpoint is named in
 <code>widen_endpoints</code>.</p>
+<p>In multi-arm studies (more than two treatment arms), <code>comparison = "pairwise"</code> (the default) analyzes each test-versus-reference comparison on
+the data of those two arms only, excluding other treatment arms, as
+recommended by ICH M13A (2024, section 2.2.3) and the EMA bioequivalence
+guideline (CPMP/EWP/QWP/1401/98 Rev. 1).  Every reported quantity for a
+comparison (<code>gm_*</code> for both arms, <code>gmr_percent</code>, confidence interval,
+degrees of freedom, and any residual or within-subject variance used by the
+decision) comes from that two-arm fit.  <code>comparison = "all_arms"</code> fits a
+single model across all arms for every model type (including fixed-effects
+ANOVA).  Two-arm studies give identical estimates under both options.
+Sparse bootstraps have no joint multi-arm model, so only <code>"pairwise"</code> is
+supported for <code>PKNCAresults_sparse_bootstrap</code>.</p>
 <p>For the results of a sparse bootstrap (Shen and Machado 2017; see
 <code><a href="sparse_bootstrap.html">sparse_bootstrap()</a></code>), there is one estimate per treatment, from the sparse
 data, rather than one per subject.  The ratio of the test and reference
@@ -371,7 +401,12 @@ sparse bootstrap (Shen and Machado 2017)</p></li>
 </ul></div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
-    <p>Shen M, Machado SG.  Bioequivalence evaluation of sparse sampling
+    <p>International Council for Harmonisation.  ICH M13A: Bioequivalence for
+immediate-release solid oral dosage forms.  Step 4, 23 July 2024, section
+2.2.3.</p>
+<p>European Medicines Agency.  Guideline on the investigation of
+bioequivalence.  CPMP/EWP/QWP/1401/98 Rev. 1/Corr**, 2010.</p>
+<p>Shen M, Machado SG.  Bioequivalence evaluation of sparse sampling
 pharmacokinetics data using bootstrap resampling method.  Journal of
 Biopharmaceutical Statistics.  2017;27(2):257-264.
 doi:10.1080/10543406.2016.1265543</p>
@@ -414,7 +449,7 @@ doi:10.1080/10543406.2016.1265543</p>
 <span class="r-in"><span>          endpoints <span class="op">=</span> <span class="st">"cmax"</span>, regulator <span class="op">=</span> <span class="st">"EMA"</span><span class="op">)</span></span></span>
 <span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>Units were not found in the data; `units` is `NA`. Supply units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Bioequivalence assessment: EMA (model_type lmer, 90% CI)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Design: full_replicate</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Design: full_replicate, comparison: pairwise</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  endpoint test  n         design units gm_reference gm_reference_lower</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>      cmax    T 24 full_replicate  &lt;NA&gt;       114.44              95.46</span>
@@ -422,8 +457,8 @@ doi:10.1080/10543406.2016.1265543</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>               137.2  112.15         93.55        134.46          98    85.72</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  ci_upper cvwr_percent cvwt_percent  swr rule limit_lower limit_upper criterion</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>    112.04        34.11        47.67 0.33 ABEL       77.71      128.68        NA</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  regulator model_type pass</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>        EMA       lmer TRUE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  regulator model_type comparison pass</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>        EMA       lmer   pairwise TRUE</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Caption: EMA bioequivalence assessment (90% CI). Geometric means and the geometric mean ratio are least-squares means from a mixed-effects model (lmerTest::lmer, Satterthwaite degrees of freedom); the 90% CI comes from exponentiated least-squares-mean differences (emmeans). The confidence-interval limits of cmax widen with the within-reference variability (ABEL) when CVwR exceeds 30%, capped per the regulator. Source: EMA Guideline on the Investigation of Bioequivalence (CPMP/EWP/QWP/1401/98 Rev. 1), sections 4.1.8 and 4.1.10. Within-formulation variances (swR, swT) are estimated by ANOVA on each formulation's replicates.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>

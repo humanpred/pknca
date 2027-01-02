@@ -30,7 +30,8 @@ be_compare(
   heteroscedastic = FALSE,
   widen_endpoints = NULL,
   widen_default = TRUE,
-  min_replicates = NULL
+  min_replicates = NULL,
+  comparison = c("pairwise", "all_arms")
 )
 ```
 
@@ -148,6 +149,17 @@ be_compare(
   For inputs that are not a sparse bootstrap, any value stops with
   `pknca_error_be_min_replicates_not_bootstrap`.
 
+- comparison:
+
+  How multi-arm studies (more than two treatment arms) are analyzed:
+  `"pairwise"` (the default) subsets each endpoint to the reference and
+  one test arm per comparison, excluding other arms per ICH M13A section
+  2.2.3 and the EMA bioequivalence guideline (CPMP/EWP/QWP/1401/98 Rev.
+  1); `"all_arms"` fits a single model over all arms for every model
+  type. Any other value stops with `pknca_error_be_comparison_invalid`.
+  For sparse bootstraps, `"all_arms"` stops with
+  `pknca_error_be_bootstrap_argument`.
+
 ## Value
 
 An object of class `be_compare` (a data.frame) with the
@@ -189,7 +201,7 @@ d <- do.call(rbind, lapply(seq_len(nsub), function(i) {
 be_compare(d, reference_col = "treatment", reference_value = "R",
            endpoints = "auclast", regulators = c("EMA", "HC", "GCC", "FDA"))
 #> Warning: Units were not found in the data; `units` is `NA`. Supply units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.
-#> Bioequivalence comparison across EMA, HC, GCC, FDA (90% CI)
+#> Bioequivalence comparison across EMA, HC, GCC, FDA (90% CI, comparison: pairwise)
 #> 
 #>  regulator endpoint test gmr_percent ci_lower ci_upper cvwr_percent  rule
 #>        EMA  auclast    T          98    85.72   112.04        34.11   ABE

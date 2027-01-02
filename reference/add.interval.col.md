@@ -68,6 +68,8 @@ add.interval.col(
 - depends:
 
   Character vector of columns that must be run before this column.
+  Circular dependencies (including a parameter depending on itself)
+  raise `pknca_error_interval_cols_dependency_cycle`.
 
 - desc:
 

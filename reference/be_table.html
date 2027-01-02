@@ -103,7 +103,8 @@ keeps 80.00-125.00% with a warning unless it is named in <code>widen_endpoints</
 <span>  design <span class="op">=</span> <span class="cn">NA_character_</span>,</span>
 <span>  model_type <span class="op">=</span> <span class="cn">NA_character_</span>,</span>
 <span>  widen_endpoints <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  widen_default <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span>  widen_default <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  comparison <span class="op">=</span> <span class="cn">NA_character_</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -125,7 +126,8 @@ keeps 80.00-125.00% with a warning unless it is named in <code>widen_endpoints</
 
 
 <dt id="arg-design">design<a class="anchor" aria-label="anchor" href="#arg-design"></a></dt>
-<dd><p>The design label (character) for the <code>design</code> column.</p></dd>
+<dd><p>The design label (character of length 1 or <code>nrow(params)</code>) for
+the <code>design</code> column.</p></dd>
 
 
 <dt id="arg-model-type">model_type<a class="anchor" aria-label="anchor" href="#arg-model-type"></a></dt>
@@ -151,6 +153,11 @@ framework's own choice of endpoints widens (the default, <code>TRUE</code>).  Wi
 the protocol did not specify widening in advance; Health Canada still judges
 Cmax by its point estimate.  <code>FALSE</code> for another framework is an error;
 <code><a href="be_compare.html">be_compare()</a></code> applies it to the expanding-limits frameworks only.</p></dd>
+
+
+<dt id="arg-comparison">comparison<a class="anchor" aria-label="anchor" href="#arg-comparison"></a></dt>
+<dd><p>The multi-arm comparison label for the <code>comparison</code> column
+(<code>"pairwise"</code>, <code>"all_arms"</code>, or <code>NA_character_</code>).</p></dd>
 
 </dl></div>
     <div class="section level2">

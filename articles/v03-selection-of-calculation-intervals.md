@@ -711,43 +711,43 @@ information about the parameter, see the documentation for the function.
 | aumclast_se | $`SE(AUMC_{\text{last}}) = \sqrt{\sum_{i,j} w_i w_j \hat{\sigma}_{ij} / n}`$ | Variance from the weighted covariance of the moment curve across subjects | aumc | SE of AUMClast (sparse PK only) | See the parameter name: aumclast |
 | aumclast.dn | $`AUMC_{\text{last},dn} = \frac{AUMC_{\text{last}}}{Dose}`$ |  | aumc_dosenorm | Dose-normalized aumclast | pk.calc.dn |
 | c0 | $`C_0 = \text{if measured and above } C_1\text{, } C_{t=0}; \text{ else, } C_0 = C_1 \exp\left(-\frac{\ln(C_2) - \ln(C_1)}{t_2-t_1} (t_1 - t_{\text{dose}})\right)`$ | Methods are tried in order: c0_above_c1, logslope, c1, cmin, set0; the formula shows c0_above_c1 and logslope | conc | Initial conc after IV bolus | pk.calc.c0 |
-| cav | $`C_{av,\text{last}} = \frac{AUC_{\text{last}}}{t_{end} - t_{start}}`$ |  | conc | Avg conc in interval (AUClast) | pk.calc.cav |
-| cav.all | $`C_{av,\text{all}} = \frac{AUC_{\text{all}}}{t_{end} - t_{start}}`$ |  | conc | Avg conc in interval (AUCall) | pk.calc.cav |
+| cav | $`C_{av,\text{last}} = \frac{AUC_{\text{last}}}{t_{\text{end}} - t_{\text{start}}}`$ |  | conc | Cav (AUClast) | pk.calc.cav |
+| cav.all | $`C_{av,\text{all}} = \frac{AUC_{\text{all}}}{t_{\text{end}} - t_{\text{start}}}`$ |  | conc | Cav (AUCall) | pk.calc.cav |
 | cav.dn | $`C_{av,\text{last},dn} = \frac{C_{av,\text{last}}}{Dose}`$ |  | conc_dosenorm | Dose-normalized cav.last | pk.calc.dn |
-| cav.int.all | $`C_{av,\text{int,all}} = \frac{AUC_{\text{int,all}}}{t_{end} - t_{start}}`$ |  | conc | Avg conc in interval (AUCint,all) | pk.calc.cav |
-| cav.int.inf.obs | $`C_{av,\text{int,}\infty\text{,obs}} = \frac{AUC_{\text{int,}\infty\text{,obs}}}{t_{end} - t_{start}}`$ |  | conc | Avg conc in interval (AUCint,inf,obs) | pk.calc.cav |
-| cav.int.inf.pred | $`C_{av,\text{int,}\infty\text{,pred}} = \frac{AUC_{\text{int,}\infty\text{,pred}}}{t_{end} - t_{start}}`$ |  | conc | Avg conc in interval (AUCint,inf,pred) | pk.calc.cav |
-| cav.int.last | $`C_{av,\text{int,last}} = \frac{AUC_{\text{int,last}}}{t_{end} - t_{start}}`$ |  | conc | Avg conc in interval (AUCint,last) | pk.calc.cav |
-| cav.iv.all | $`C_{av,\text{iv,all}} = \frac{AUC_{\text{iv,all}}}{t_{end} - t_{start}}`$ |  | conc | Avg conc in interval (IV AUCall) | pk.calc.cav |
-| cav.iv.last | $`C_{av,\text{iv,last}} = \frac{AUC_{\text{iv,last}}}{t_{end} - t_{start}}`$ |  | conc | Avg conc in interval (IV AUClast) | pk.calc.cav |
-| cav.ivint.all | $`C_{av,\text{ivint,all}} = \frac{AUC_{\text{ivint,all}}}{t_{end} - t_{start}}`$ |  | conc | Avg conc in interval (IV AUCint,all) | pk.calc.cav |
-| cav.ivint.inf.obs | $`C_{av,\text{ivint,}\infty\text{,obs}} = \frac{AUC_{\text{ivint,}\infty\text{,obs}}}{t_{end} - t_{start}}`$ |  | conc | Avg conc in intvl (IV AUCint,inf,obs) | pk.calc.cav |
-| cav.ivint.inf.pred | $`C_{av,\text{ivint,}\infty\text{,pred}} = \frac{AUC_{\text{ivint,}\infty\text{,pred}}}{t_{end} - t_{start}}`$ |  | conc | Avg conc in intvl (IV AUCint,inf,pred) | pk.calc.cav |
-| cav.ivint.last | $`C_{av,\text{ivint,last}} = \frac{AUC_{\text{ivint,last}}}{t_{end} - t_{start}}`$ |  | conc | Avg conc in interval (IV AUCint,last) | pk.calc.cav |
-| cav.last | $`C_{av,\text{last}} = \frac{AUC_{\text{last}}}{t_{end} - t_{start}}`$ |  | conc | Avg conc in interval (AUClast) | pk.calc.cav |
+| cav.int.all | $`C_{av,\text{int},\text{all}} = \frac{AUC_{\text{int},\text{all}}}{t_{\text{end}} - t_{\text{start}}}`$ |  | conc | Cav (AUCint,all) | pk.calc.cav |
+| cav.int.inf.obs | $`C_{av,\text{int},\infty,\text{obs}} = \frac{AUC_{\text{int},\infty,\text{obs}}}{t_{\text{end}} - t_{\text{start}}}`$ |  | conc | Cav (AUCint,inf,obs) | pk.calc.cav |
+| cav.int.inf.pred | $`C_{av,\text{int},\infty,\text{pred}} = \frac{AUC_{\text{int},\infty,\text{pred}}}{t_{\text{end}} - t_{\text{start}}}`$ |  | conc | Cav (AUCint,inf,pred) | pk.calc.cav |
+| cav.int.last | $`C_{av,\text{int},\text{last}} = \frac{AUC_{\text{int},\text{last}}}{t_{\text{end}} - t_{\text{start}}}`$ |  | conc | Cav (AUCint,last) | pk.calc.cav |
+| cav.iv.all | $`C_{av,\text{iv},\text{all}} = \frac{AUC_{\text{iv},\text{all}}}{t_{\text{end}} - t_{\text{start}}}`$ |  | conc | Cav (IV, AUCall) | pk.calc.cav |
+| cav.iv.last | $`C_{av,\text{iv},\text{last}} = \frac{AUC_{\text{iv},\text{last}}}{t_{\text{end}} - t_{\text{start}}}`$ |  | conc | Cav (IV, AUClast) | pk.calc.cav |
+| cav.ivint.all | $`C_{av,\text{iv},\text{int},\text{all}} = \frac{AUC_{\text{iv},\text{int},\text{all}}}{t_{\text{end}} - t_{\text{start}}}`$ |  | conc | Cav (IV, AUCint,all) | pk.calc.cav |
+| cav.ivint.inf.obs | $`C_{av,\text{iv},\text{int},\infty,\text{obs}} = \frac{AUC_{\text{iv},\text{int},\infty,\text{obs}}}{t_{\text{end}} - t_{\text{start}}}`$ |  | conc | Cav (IV, AUCint,inf,obs) | pk.calc.cav |
+| cav.ivint.inf.pred | $`C_{av,\text{iv},\text{int},\infty,\text{pred}} = \frac{AUC_{\text{iv},\text{int},\infty,\text{pred}}}{t_{\text{end}} - t_{\text{start}}}`$ |  | conc | Cav (IV, AUCint,inf,pred) | pk.calc.cav |
+| cav.ivint.last | $`C_{av,\text{iv},\text{int},\text{last}} = \frac{AUC_{\text{iv},\text{int},\text{last}}}{t_{\text{end}} - t_{\text{start}}}`$ |  | conc | Cav (IV, AUCint,last) | pk.calc.cav |
+| cav.last | $`C_{av,\text{last}} = \frac{AUC_{\text{last}}}{t_{\text{end}} - t_{\text{start}}}`$ |  | conc | Cav (AUClast) | pk.calc.cav |
 | cav.last.dn | $`C_{av,\text{last},dn} = \frac{C_{av,\text{last}}}{Dose}`$ |  | conc_dosenorm | Dose-normalized cav.last | pk.calc.dn |
 | ceoi | $`C_{\text{eoi}} = C(t = T_{\text{inf}})`$ |  | conc | Concentration at the end of infusion | pk.calc.ceoi |
-| cl.all | $`CL_{\text{all}} = \frac{Dose}{AUC_{\text{all}}}`$ |  | clearance | Clearance, AUCall | pk.calc.cl |
-| cl.inf.obs | $`CL_{\text{obs}} = \frac{Dose}{AUC_{\infty,\text{obs}}}`$ |  | clearance | Clearance, observed Clast | pk.calc.cl |
-| cl.inf.pred | $`CL_{\text{pred}} = \frac{Dose}{AUC_{\infty,\text{pred}}}`$ |  | clearance | Clearance, predicted Clast | pk.calc.cl |
-| cl.int.all | $`CL_{\text{int,all}} = \frac{Dose}{AUC_{\text{int,all}}}`$ |  | clearance | Clearance, AUCint,all | pk.calc.cl |
-| cl.int.inf.obs | $`CL_{\text{int,}\infty\text{,obs}} = \frac{Dose}{AUC_{\text{int,}\infty\text{,obs}}}`$ |  | clearance | Clearance, AUCint,inf,obs | pk.calc.cl |
-| cl.int.inf.pred | $`CL_{\text{int,}\infty\text{,pred}} = \frac{Dose}{AUC_{\text{int,}\infty\text{,pred}}}`$ |  | clearance | Clearance, AUCint,inf,pred | pk.calc.cl |
-| cl.int.last | $`CL_{\text{int,last}} = \frac{Dose}{AUC_{\text{int,last}}}`$ |  | clearance | Clearance, AUCint,last | pk.calc.cl |
-| cl.iv.all | $`CL_{\text{iv,all}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv,all}}}`$ |  | clearance | IV clearance, AUCall | pk.calc.cl |
-| cl.iv.inf.obs | $`CL_{\text{iv,obs}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv,}\infty\text{,obs}}}`$ |  | clearance | IV clearance, AUCinf,obs | pk.calc.cl |
-| cl.iv.inf.pred | $`CL_{\text{iv,pred}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv,}\infty\text{,pred}}}`$ |  | clearance | IV clearance, AUCinf,pred | pk.calc.cl |
-| cl.iv.last | $`CL_{\text{iv,last}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv,last}}}`$ |  | clearance | IV clearance, AUClast | pk.calc.cl |
-| cl.iv.obs | $`CL_{\text{iv,obs}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv,}\infty\text{,obs}}}`$ |  | clearance | IV clearance, AUCinf,obs | pk.calc.cl |
-| cl.iv.pred | $`CL_{\text{iv,pred}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv,}\infty\text{,pred}}}`$ |  | clearance | IV clearance, AUCinf,pred | pk.calc.cl |
-| cl.ivint.all | $`CL_{\text{iv,int,all}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv,int,all}}}`$ |  | clearance | IV clearance, AUCint,all | pk.calc.cl |
-| cl.ivint.inf.obs | $`CL_{\text{iv,int,inf,obs}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv,int,inf,obs}}}`$ |  | clearance | IV clearance, AUCint,inf,obs | pk.calc.cl |
-| cl.ivint.inf.pred | $`CL_{\text{iv,int,inf,pred}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv,int,inf,pred}}}`$ |  | clearance | IV clearance, AUCint,inf,pred | pk.calc.cl |
-| cl.ivint.last | $`CL_{\text{iv,int,last}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv,int,last}}}`$ |  | clearance | IV clearance, AUCint,last | pk.calc.cl |
-| cl.last | $`CL_{\text{last}} = \frac{Dose}{AUC_{\text{last}}}`$ |  | clearance | Clearance, AUClast | pk.calc.cl |
-| cl.obs | $`CL_{\text{obs}} = \frac{Dose}{AUC_{\infty,\text{obs}}}`$ |  | clearance | Clearance, observed Clast | pk.calc.cl |
-| cl.pred | $`CL_{\text{pred}} = \frac{Dose}{AUC_{\infty,\text{pred}}}`$ |  | clearance | Clearance, predicted Clast | pk.calc.cl |
-| cl.sparse.last | $`CL_{\text{sparse,last}} = \frac{Dose}{AUC_{\text{sparse,last}}}`$ |  | clearance | Clearance, sparse AUClast | pk.calc.cl |
+| cl.all | $`CL_{\text{all}} = \frac{Dose}{AUC_{\text{all}}}`$ |  | clearance | CL (AUCall) | pk.calc.cl |
+| cl.inf.obs | $`CL_{\infty,\text{obs}} = \frac{Dose}{AUC_{\infty,\text{obs}}}`$ |  | clearance | CL (AUCinf,obs) | pk.calc.cl |
+| cl.inf.pred | $`CL_{\infty,\text{pred}} = \frac{Dose}{AUC_{\infty,\text{pred}}}`$ |  | clearance | CL (AUCinf,pred) | pk.calc.cl |
+| cl.int.all | $`CL_{\text{int},\text{all}} = \frac{Dose}{AUC_{\text{int},\text{all}}}`$ |  | clearance | CL (AUCint,all) | pk.calc.cl |
+| cl.int.inf.obs | $`CL_{\text{int},\infty,\text{obs}} = \frac{Dose}{AUC_{\text{int},\infty,\text{obs}}}`$ |  | clearance | CL (AUCint,inf,obs) | pk.calc.cl |
+| cl.int.inf.pred | $`CL_{\text{int},\infty,\text{pred}} = \frac{Dose}{AUC_{\text{int},\infty,\text{pred}}}`$ |  | clearance | CL (AUCint,inf,pred) | pk.calc.cl |
+| cl.int.last | $`CL_{\text{int},\text{last}} = \frac{Dose}{AUC_{\text{int},\text{last}}}`$ |  | clearance | CL (AUCint,last) | pk.calc.cl |
+| cl.iv.all | $`CL_{\text{iv},\text{all}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv},\text{all}}}`$ |  | clearance | CL (IV, AUCall) | pk.calc.cl |
+| cl.iv.inf.obs | $`CL_{\text{iv},\infty,\text{obs}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv},\infty,\text{obs}}}`$ |  | clearance | CL (IV, AUCinf,obs) | pk.calc.cl |
+| cl.iv.inf.pred | $`CL_{\text{iv},\infty,\text{pred}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv},\infty,\text{pred}}}`$ |  | clearance | CL (IV, AUCinf,pred) | pk.calc.cl |
+| cl.iv.last | $`CL_{\text{iv},\text{last}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv},\text{last}}}`$ |  | clearance | CL (IV, AUClast) | pk.calc.cl |
+| cl.iv.obs | $`CL_{\text{iv},\infty,\text{obs}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv},\infty,\text{obs}}}`$ |  | clearance | CL (IV, AUCinf,obs) | pk.calc.cl |
+| cl.iv.pred | $`CL_{\text{iv},\infty,\text{pred}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv},\infty,\text{pred}}}`$ |  | clearance | CL (IV, AUCinf,pred) | pk.calc.cl |
+| cl.ivint.all | $`CL_{\text{iv},\text{int},\text{all}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv},\text{int},\text{all}}}`$ |  | clearance | CL (IV, AUCint,all) | pk.calc.cl |
+| cl.ivint.inf.obs | $`CL_{\text{iv},\text{int},\infty,\text{obs}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv},\text{int},\infty,\text{obs}}}`$ |  | clearance | CL (IV, AUCint,inf,obs) | pk.calc.cl |
+| cl.ivint.inf.pred | $`CL_{\text{iv},\text{int},\infty,\text{pred}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv},\text{int},\infty,\text{pred}}}`$ |  | clearance | CL (IV, AUCint,inf,pred) | pk.calc.cl |
+| cl.ivint.last | $`CL_{\text{iv},\text{int},\text{last}} = \frac{Dose_{\text{iv}}}{AUC_{\text{iv},\text{int},\text{last}}}`$ |  | clearance | CL (IV, AUCint,last) | pk.calc.cl |
+| cl.last | $`CL_{\text{last}} = \frac{Dose}{AUC_{\text{last}}}`$ |  | clearance | CL (AUClast) | pk.calc.cl |
+| cl.obs | $`CL_{\infty,\text{obs}} = \frac{Dose}{AUC_{\infty,\text{obs}}}`$ |  | clearance | CL (AUCinf,obs) | pk.calc.cl |
+| cl.pred | $`CL_{\infty,\text{pred}} = \frac{Dose}{AUC_{\infty,\text{pred}}}`$ |  | clearance | CL (AUCinf,pred) | pk.calc.cl |
+| cl.sparse.last | $`CL_{\text{sparse},\text{last}} = \frac{Dose}{AUC_{\text{sparse},\text{last}}}`$ |  | clearance | CL (sparse, AUClast) | pk.calc.cl |
 | clast.obs | $`C_{\text{last,obs}} = C_{i: t_i = T_{\text{last}}}`$ |  | conc | Last conc observed above LOQ | pk.calc.clast.obs |
 | clast.obs.dn | $`C_{\text{last,obs},dn} = \frac{C_{\text{last,obs}}}{Dose}`$ |  | conc_dosenorm | Dose-normalized clast.obs | pk.calc.dn |
 | clast.pred | $`C_{\text{last,pred}} = e^{\text{intercept} - \lambda_z \cdot t_{\text{last}}}`$ |  | conc | Predicted Clast from half-life | See the parameter name: half.life |
@@ -779,41 +779,41 @@ information about the parameter, see the documentation for the function.
 | ermax | $`ER_{\max} = \max_i \left( \frac{C_i V_i}{d_i} \right)`$ |  | amount_time | Maximum excretion rate | pk.calc.ermax |
 | ertlst | $`T_{\text{last,ER}} = t_{\text{mid},i: ER_i > 0, i = \max}`$ |  | time | Midpoint time of last excr rate | pk.calc.ertlst |
 | ertmax | $`T_{\max,ER} = t_{\text{mid},i: ER_i = ER_{\max}}`$ |  | time | Midpoint time of max excr rate | pk.calc.ertmax |
-| f.all | $`F = \frac{AUC_{all,2} / Dose_2}{AUC_{all,1} / Dose_1}`$ |  | fraction | Bioavailability from AUCall | pk.calc.f |
-| f.inf.obs | $`F = \frac{AUC_{\infty,obs,2} / Dose_2}{AUC_{\infty,obs,1} / Dose_1}`$ |  | fraction | Bioavailability from AUCinf,obs | pk.calc.f |
-| f.inf.pred | $`F = \frac{AUC_{\infty,pred,2} / Dose_2}{AUC_{\infty,pred,1} / Dose_1}`$ |  | fraction | Bioavailability from AUCinf,pred | pk.calc.f |
-| f.int.all | $`F = \frac{AUC_{int,all,2} / Dose_2}{AUC_{int,all,1} / Dose_1}`$ |  | fraction | Bioavailability from AUCint,all | pk.calc.f |
-| f.int.inf.obs | $`F = \frac{AUC_{int,\infty,obs,2} / Dose_2}{AUC_{int,\infty,obs,1} / Dose_1}`$ |  | fraction | Bioavailability from AUCint,inf,obs | pk.calc.f |
-| f.int.inf.pred | $`F = \frac{AUC_{int,\infty,pred,2} / Dose_2}{AUC_{int,\infty,pred,1} / Dose_1}`$ |  | fraction | Bioavailability from AUCint,inf,pred | pk.calc.f |
-| f.int.last | $`F = \frac{AUC_{int,last,2} / Dose_2}{AUC_{int,last,1} / Dose_1}`$ |  | fraction | Bioavailability from AUCint,last | pk.calc.f |
-| f.int.obs | $`F = \frac{AUC_{int,\infty,obs,2} / Dose_2}{AUC_{int,\infty,obs,1} / Dose_1}`$ |  | fraction | Bioavailability from AUCint,inf,obs | pk.calc.f |
-| f.int.pred | $`F = \frac{AUC_{int,\infty,pred,2} / Dose_2}{AUC_{int,\infty,pred,1} / Dose_1}`$ |  | fraction | Bioavailability from AUCint,inf,pred | pk.calc.f |
-| f.last | $`F = \frac{AUC_{last,2} / Dose_2}{AUC_{last,1} / Dose_1}`$ |  | fraction | Bioavailability from AUClast | pk.calc.f |
-| f.obs | $`F = \frac{AUC_{\infty,obs,2} / Dose_2}{AUC_{\infty,obs,1} / Dose_1}`$ |  | fraction | Bioavailability from AUCinf,obs | pk.calc.f |
-| f.pred | $`F = \frac{AUC_{\infty,pred,2} / Dose_2}{AUC_{\infty,pred,1} / Dose_1}`$ |  | fraction | Bioavailability from AUCinf,pred | pk.calc.f |
+| f.all | $`F_{\text{all}} = \frac{AUC_{\text{all},2} / Dose_2}{AUC_{\text{all},1} / Dose_1}`$ |  | fraction | Bioavailability (AUCall) | pk.calc.f |
+| f.inf.obs | $`F_{\infty,\text{obs}} = \frac{AUC_{\infty,\text{obs},2} / Dose_2}{AUC_{\infty,\text{obs},1} / Dose_1}`$ |  | fraction | Bioavailability (AUCinf,obs) | pk.calc.f |
+| f.inf.pred | $`F_{\infty,\text{pred}} = \frac{AUC_{\infty,\text{pred},2} / Dose_2}{AUC_{\infty,\text{pred},1} / Dose_1}`$ |  | fraction | Bioavailability (AUCinf,pred) | pk.calc.f |
+| f.int.all | $`F_{\text{int},\text{all}} = \frac{AUC_{\text{int},\text{all},2} / Dose_2}{AUC_{\text{int},\text{all},1} / Dose_1}`$ |  | fraction | Bioavailability (AUCint,all) | pk.calc.f |
+| f.int.inf.obs | $`F_{\text{int},\infty,\text{obs}} = \frac{AUC_{\text{int},\infty,\text{obs},2} / Dose_2}{AUC_{\text{int},\infty,\text{obs},1} / Dose_1}`$ |  | fraction | Bioavailability (AUCint,inf,obs) | pk.calc.f |
+| f.int.inf.pred | $`F_{\text{int},\infty,\text{pred}} = \frac{AUC_{\text{int},\infty,\text{pred},2} / Dose_2}{AUC_{\text{int},\infty,\text{pred},1} / Dose_1}`$ |  | fraction | Bioavailability (AUCint,inf,pred) | pk.calc.f |
+| f.int.last | $`F_{\text{int},\text{last}} = \frac{AUC_{\text{int},\text{last},2} / Dose_2}{AUC_{\text{int},\text{last},1} / Dose_1}`$ |  | fraction | Bioavailability (AUCint,last) | pk.calc.f |
+| f.int.obs | $`F_{\text{int},\infty,\text{obs}} = \frac{AUC_{\text{int},\infty,\text{obs},2} / Dose_2}{AUC_{\text{int},\infty,\text{obs},1} / Dose_1}`$ |  | fraction | Bioavailability (AUCint,inf,obs) | pk.calc.f |
+| f.int.pred | $`F_{\text{int},\infty,\text{pred}} = \frac{AUC_{\text{int},\infty,\text{pred},2} / Dose_2}{AUC_{\text{int},\infty,\text{pred},1} / Dose_1}`$ |  | fraction | Bioavailability (AUCint,inf,pred) | pk.calc.f |
+| f.last | $`F_{\text{last}} = \frac{AUC_{\text{last},2} / Dose_2}{AUC_{\text{last},1} / Dose_1}`$ |  | fraction | Bioavailability (AUClast) | pk.calc.f |
+| f.obs | $`F_{\infty,\text{obs}} = \frac{AUC_{\infty,\text{obs},2} / Dose_2}{AUC_{\infty,\text{obs},1} / Dose_1}`$ |  | fraction | Bioavailability (AUCinf,obs) | pk.calc.f |
+| f.pred | $`F_{\infty,\text{pred}} = \frac{AUC_{\infty,\text{pred},2} / Dose_2}{AUC_{\infty,\text{pred},1} / Dose_1}`$ |  | fraction | Bioavailability (AUCinf,pred) | pk.calc.f |
 | fe | $`f_e = \frac{AE}{Dose}`$ |  | amount_dose | Fraction of dose excreted | pk.calc.fe |
 | half.life | $`t_{1/2} = \frac{\ln(2)}{\lambda_z}`$ |  | time | The (terminal) half-life | pk.calc.half.life |
-| kel.all | $`k_{el,\text{all}} = \frac{1}{MRT_{\text{all}}}`$ |  | inverse_time | Elim rate, MRTall | pk.calc.kel |
-| kel.inf.obs | $`k_{el,\text{obs}} = \frac{1}{MRT_{\text{obs}}}`$ |  | inverse_time | Elim rate, MRT w/ obs Clast | pk.calc.kel |
-| kel.inf.pred | $`k_{el,\text{pred}} = \frac{1}{MRT_{\text{pred}}}`$ |  | inverse_time | Elim rate, MRT w/ pred Clast | pk.calc.kel |
-| kel.int.all | $`k_{el,\text{int,all}} = \frac{1}{MRT_{\text{int,all}}}`$ |  | inverse_time | Elim rate, MRTint,all | pk.calc.kel |
-| kel.int.inf.obs | $`k_{el,\text{int,}\infty\text{,obs}} = \frac{1}{MRT_{\text{int,}\infty\text{,obs}}}`$ |  | inverse_time | Elim rate, MRTint,inf,obs | pk.calc.kel |
-| kel.int.inf.pred | $`k_{el,\text{int,}\infty\text{,pred}} = \frac{1}{MRT_{\text{int,}\infty\text{,pred}}}`$ |  | inverse_time | Elim rate, MRTint,inf,pred | pk.calc.kel |
-| kel.int.last | $`k_{el,\text{int,last}} = \frac{1}{MRT_{\text{int,last}}}`$ |  | inverse_time | Elim rate, MRTint,last | pk.calc.kel |
-| kel.iv.all |  |  | inverse_time | Elim rate, IV MRTall | pk.calc.kel |
-| kel.iv.inf.obs | $`k_{el,\text{iv,obs}} = \frac{1}{MRT_{\text{iv,obs}}}`$ |  | inverse_time | Elim rate, IV MRTobs | pk.calc.kel |
-| kel.iv.inf.pred | $`k_{el,\text{iv,pred}} = \frac{1}{MRT_{\text{iv,pred}}}`$ |  | inverse_time | Elim rate, IV MRTpred | pk.calc.kel |
-| kel.iv.last | $`k_{el,\text{iv,last}} = \frac{1}{MRT_{\text{iv,last}}}`$ |  | inverse_time | Elim rate, IV MRTlast | pk.calc.kel |
-| kel.iv.obs | $`k_{el,\text{iv,obs}} = \frac{1}{MRT_{\text{iv,obs}}}`$ |  | inverse_time | Elim rate, IV MRTobs | pk.calc.kel |
-| kel.iv.pred | $`k_{el,\text{iv,pred}} = \frac{1}{MRT_{\text{iv,pred}}}`$ |  | inverse_time | Elim rate, IV MRTpred | pk.calc.kel |
-| kel.ivint.all |  |  | inverse_time | Elim rate, IV MRTint,all | pk.calc.kel |
-| kel.ivint.inf.obs |  |  | inverse_time | Elim rate, IV MRTint,inf,obs | pk.calc.kel |
-| kel.ivint.inf.pred |  |  | inverse_time | Elim rate, IV MRTint,inf,pred | pk.calc.kel |
-| kel.ivint.last |  |  | inverse_time | Elim rate, IV MRTint,last | pk.calc.kel |
-| kel.last | $`k_{el,\text{last}} = \frac{1}{MRT_{\text{last}}}`$ |  | inverse_time | Elim rate, MRT via AUClast | pk.calc.kel |
-| kel.obs | $`k_{el,\text{obs}} = \frac{1}{MRT_{\text{obs}}}`$ |  | inverse_time | Elim rate, MRT w/ obs Clast | pk.calc.kel |
-| kel.pred | $`k_{el,\text{pred}} = \frac{1}{MRT_{\text{pred}}}`$ |  | inverse_time | Elim rate, MRT w/ pred Clast | pk.calc.kel |
-| kel.sparse.last |  |  | inverse_time | Elim rate, sparse MRTlast | pk.calc.kel |
+| kel.all | $`k_{el,\text{all}} = \frac{1}{MRT_{\text{all}}}`$ |  | inverse_time | Kel (AUCall) | pk.calc.kel |
+| kel.inf.obs | $`k_{el,\infty,\text{obs}} = \frac{1}{MRT_{\infty,\text{obs}}}`$ |  | inverse_time | Kel (AUCinf,obs) | pk.calc.kel |
+| kel.inf.pred | $`k_{el,\infty,\text{pred}} = \frac{1}{MRT_{\infty,\text{pred}}}`$ |  | inverse_time | Kel (AUCinf,pred) | pk.calc.kel |
+| kel.int.all | $`k_{el,\text{int},\text{all}} = \frac{1}{MRT_{\text{int},\text{all}}}`$ |  | inverse_time | Kel (AUCint,all) | pk.calc.kel |
+| kel.int.inf.obs | $`k_{el,\text{int},\infty,\text{obs}} = \frac{1}{MRT_{\text{int},\infty,\text{obs}}}`$ |  | inverse_time | Kel (AUCint,inf,obs) | pk.calc.kel |
+| kel.int.inf.pred | $`k_{el,\text{int},\infty,\text{pred}} = \frac{1}{MRT_{\text{int},\infty,\text{pred}}}`$ |  | inverse_time | Kel (AUCint,inf,pred) | pk.calc.kel |
+| kel.int.last | $`k_{el,\text{int},\text{last}} = \frac{1}{MRT_{\text{int},\text{last}}}`$ |  | inverse_time | Kel (AUCint,last) | pk.calc.kel |
+| kel.iv.all | $`k_{el,\text{iv},\text{all}} = \frac{1}{MRT_{\text{iv},\text{all}}}`$ |  | inverse_time | Kel (IV, AUCall) | pk.calc.kel |
+| kel.iv.inf.obs | $`k_{el,\text{iv},\infty,\text{obs}} = \frac{1}{MRT_{\text{iv},\infty,\text{obs}}}`$ |  | inverse_time | Kel (IV, AUCinf,obs) | pk.calc.kel |
+| kel.iv.inf.pred | $`k_{el,\text{iv},\infty,\text{pred}} = \frac{1}{MRT_{\text{iv},\infty,\text{pred}}}`$ |  | inverse_time | Kel (IV, AUCinf,pred) | pk.calc.kel |
+| kel.iv.last | $`k_{el,\text{iv},\text{last}} = \frac{1}{MRT_{\text{iv},\text{last}}}`$ |  | inverse_time | Kel (IV, AUClast) | pk.calc.kel |
+| kel.iv.obs | $`k_{el,\text{iv},\infty,\text{obs}} = \frac{1}{MRT_{\text{iv},\infty,\text{obs}}}`$ |  | inverse_time | Kel (IV, AUCinf,obs) | pk.calc.kel |
+| kel.iv.pred | $`k_{el,\text{iv},\infty,\text{pred}} = \frac{1}{MRT_{\text{iv},\infty,\text{pred}}}`$ |  | inverse_time | Kel (IV, AUCinf,pred) | pk.calc.kel |
+| kel.ivint.all | $`k_{el,\text{iv},\text{int},\text{all}} = \frac{1}{MRT_{\text{iv},\text{int},\text{all}}}`$ |  | inverse_time | Kel (IV, AUCint,all) | pk.calc.kel |
+| kel.ivint.inf.obs | $`k_{el,\text{iv},\text{int},\infty,\text{obs}} = \frac{1}{MRT_{\text{iv},\text{int},\infty,\text{obs}}}`$ |  | inverse_time | Kel (IV, AUCint,inf,obs) | pk.calc.kel |
+| kel.ivint.inf.pred | $`k_{el,\text{iv},\text{int},\infty,\text{pred}} = \frac{1}{MRT_{\text{iv},\text{int},\infty,\text{pred}}}`$ |  | inverse_time | Kel (IV, AUCint,inf,pred) | pk.calc.kel |
+| kel.ivint.last | $`k_{el,\text{iv},\text{int},\text{last}} = \frac{1}{MRT_{\text{iv},\text{int},\text{last}}}`$ |  | inverse_time | Kel (IV, AUCint,last) | pk.calc.kel |
+| kel.last | $`k_{el,\text{last}} = \frac{1}{MRT_{\text{last}}}`$ |  | inverse_time | Kel (AUClast) | pk.calc.kel |
+| kel.obs | $`k_{el,\infty,\text{obs}} = \frac{1}{MRT_{\infty,\text{obs}}}`$ |  | inverse_time | Kel (AUCinf,obs) | pk.calc.kel |
+| kel.pred | $`k_{el,\infty,\text{pred}} = \frac{1}{MRT_{\infty,\text{pred}}}`$ |  | inverse_time | Kel (AUCinf,pred) | pk.calc.kel |
+| kel.sparse.last | $`k_{el,\text{sparse},\text{last}} = \frac{1}{MRT_{\text{sparse},\text{last}}}`$ |  | inverse_time | Kel (sparse, AUClast) | pk.calc.kel |
 | lambda.z | $`\lambda_z = -\text{slope of } \log(C) \text{ vs } t`$ |  | inverse_time | Terminal elim rate (lambda.z) | See the parameter name: half.life |
 | lambda.z.corrxy | $`r_{t,\log C} = \text{cor}(t_{\lambda_z}, \log C_{\lambda_z})`$ |  | unitless | Corr(time,log-conc) for lambda.z | See the parameter name: half.life |
 | lambda.z.n.points | \$n\_{\lambda_z} = \left&#124; t\_{\lambda_z} \right&#124;\$ |  | count | Number of points used, lambda.z | See the parameter name: half.life |
@@ -859,35 +859,35 @@ information about the parameter, see the documentation for the function.
 | mr.cmin |  |  | unitless | Metabolite to parent ratio of Cmin | pk.calc.ratio |
 | mr.cstart |  |  | unitless | Metabolite to parent ratio of Cstart | pk.calc.ratio |
 | mr.ctrough |  |  | unitless | Metabolite to parent ratio of Ctrough | pk.calc.ratio |
-| mrt.all | $`MRT_{\text{all}} = \frac{AUMC_{\text{all}}}{AUC_{\text{all}}}`$ |  | time | MRT, AUCall/AUMCall | pk.calc.mrt |
-| mrt.inf.obs | $`MRT_{\text{obs}} = \frac{AUMC_{\infty,\text{obs}}}{AUC_{\infty,\text{obs}}}`$ |  | time | MRT to inf, observed Clast | pk.calc.mrt |
-| mrt.inf.pred | $`MRT_{\text{pred}} = \frac{AUMC_{\infty,\text{pred}}}{AUC_{\infty,\text{pred}}}`$ |  | time | MRT to inf, predicted Clast | pk.calc.mrt |
-| mrt.int.all | $`MRT_{\text{int,all}} = \frac{AUMC_{\text{int,all}}}{AUC_{\text{int,all}}}`$ |  | time | MRT, interval AUCall/AUMCall | pk.calc.mrt |
-| mrt.int.inf.obs | $`MRT_{\text{int,}\infty\text{,obs}} = \frac{AUMC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}}`$ |  | time | MRT, interval AUCinf,obs/AUMCinf,obs | pk.calc.mrt |
-| mrt.int.inf.pred | $`MRT_{\text{int,}\infty\text{,pred}} = \frac{AUMC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}}`$ |  | time | MRT, interval AUCinf,pred/AUMCinf,pred | pk.calc.mrt |
-| mrt.int.last | $`MRT_{\text{int,last}} = \frac{AUMC_{\text{int,last}}}{AUC_{\text{int,last}}}`$ |  | time | MRT, interval AUClast/AUMClast | pk.calc.mrt |
-| mrt.iv.all |  |  | time | IV MRT, AUCall/AUMCall | pk.calc.mrt.iv |
-| mrt.iv.inf.obs | $`MRT_{\text{iv,obs}} = \frac{AUMC_{\infty,\text{obs}}}{AUC_{\infty,\text{obs}}} - \text{MIT}`$ |  | time | IV MRT, AUCinf,obs/AUMCinf,obs | pk.calc.mrt.iv |
-| mrt.iv.inf.pred | $`MRT_{\text{iv,pred}} = \frac{AUMC_{\infty,\text{pred}}}{AUC_{\infty,\text{pred}}} - \text{MIT}`$ |  | time | IV MRT, AUCinf,pred/AUMCinf,pred | pk.calc.mrt.iv |
-| mrt.iv.last | $`MRT_{\text{iv,last}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} - \text{MIT}`$ |  | time | IV MRT, AUClast/AUMClast | pk.calc.mrt.iv |
-| mrt.iv.obs | $`MRT_{\text{iv,obs}} = \frac{AUMC_{\infty,\text{obs}}}{AUC_{\infty,\text{obs}}} - \text{MIT}`$ |  | time | IV MRT, AUCinf,obs/AUMCinf,obs | pk.calc.mrt.iv |
-| mrt.iv.pred | $`MRT_{\text{iv,pred}} = \frac{AUMC_{\infty,\text{pred}}}{AUC_{\infty,\text{pred}}} - \text{MIT}`$ |  | time | IV MRT, AUCinf,pred/AUMCinf,pred | pk.calc.mrt.iv |
-| mrt.ivint.all |  |  | time | IV MRT, interval AUCall/AUMCall | pk.calc.mrt.iv |
-| mrt.ivint.inf.obs |  |  | time | IV MRT, AUCint/AUMCint,inf,obs | pk.calc.mrt.iv |
-| mrt.ivint.inf.pred |  |  | time | IV MRT, AUCint/AUMCint,inf,pred | pk.calc.mrt.iv |
-| mrt.ivint.last |  |  | time | IV MRT, interval AUClast/AUMClast | pk.calc.mrt.iv |
-| mrt.ivmd.inf.obs | $`MRT_{\text{ivmd,obs}} = \frac{AUMC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} - \text{MIT}`$ |  | time | IV MRT, multi-dose, AUCinf,obs | pk.calc.mrt.md.iv |
-| mrt.ivmd.inf.pred | $`MRT_{\text{ivmd,pred}} = \frac{AUMC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} - \text{MIT}`$ |  | time | IV MRT, multi-dose, AUCinf,pred | pk.calc.mrt.md.iv |
-| mrt.ivmd.obs | $`MRT_{\text{ivmd,obs}} = \frac{AUMC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} - \text{MIT}`$ |  | time | IV MRT, multi-dose, AUCinf,obs | pk.calc.mrt.md.iv |
-| mrt.ivmd.pred | $`MRT_{\text{ivmd,pred}} = \frac{AUMC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} - \text{MIT}`$ |  | time | IV MRT, multi-dose, AUCinf,pred | pk.calc.mrt.md.iv |
-| mrt.last | $`MRT_{\text{last}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}}`$ |  | time | MRT, AUClast/AUMClast | pk.calc.mrt |
-| mrt.md.inf.obs | $`MRT_{\text{md,obs}} = \frac{AUMC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}}`$ |  | time | MRT, multi-dose AUCinf,obs/AUMCinf,obs | pk.calc.mrt.md |
-| mrt.md.inf.pred | $`MRT_{\text{md,pred}} = \frac{AUMC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}}`$ |  | time | MRT, multi-dose AUCinf,pred/AUMCinf,pred | pk.calc.mrt.md |
-| mrt.md.obs | $`MRT_{\text{md,obs}} = \frac{AUMC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{int,}\infty\text{,obs}}}{AUC_{\text{int,}\infty\text{,obs}}}`$ |  | time | MRT, multi-dose AUCinf,obs/AUMCinf,obs | pk.calc.mrt.md |
-| mrt.md.pred | $`MRT_{\text{md,pred}} = \frac{AUMC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{int,}\infty\text{,pred}}}{AUC_{\text{int,}\infty\text{,pred}}}`$ |  | time | MRT, multi-dose AUCinf,pred/AUMCinf,pred | pk.calc.mrt.md |
-| mrt.obs | $`MRT_{\text{obs}} = \frac{AUMC_{\infty,\text{obs}}}{AUC_{\infty,\text{obs}}}`$ |  | time | MRT to inf, observed Clast | pk.calc.mrt |
-| mrt.pred | $`MRT_{\text{pred}} = \frac{AUMC_{\infty,\text{pred}}}{AUC_{\infty,\text{pred}}}`$ |  | time | MRT to inf, predicted Clast | pk.calc.mrt |
-| mrt.sparse.last |  |  | time | MRT, sparse AUClast/AUMClast | pk.calc.mrt |
+| mrt.all | $`MRT_{\text{all}} = \frac{AUMC_{\text{all}}}{AUC_{\text{all}}}`$ |  | time | MRT (AUCall) | pk.calc.mrt |
+| mrt.inf.obs | $`MRT_{\infty,\text{obs}} = \frac{AUMC_{\infty,\text{obs}}}{AUC_{\infty,\text{obs}}}`$ |  | time | MRT (AUCinf,obs) | pk.calc.mrt |
+| mrt.inf.pred | $`MRT_{\infty,\text{pred}} = \frac{AUMC_{\infty,\text{pred}}}{AUC_{\infty,\text{pred}}}`$ |  | time | MRT (AUCinf,pred) | pk.calc.mrt |
+| mrt.int.all | $`MRT_{\text{int},\text{all}} = \frac{AUMC_{\text{int},\text{all}}}{AUC_{\text{int},\text{all}}}`$ |  | time | MRT (AUCint,all) | pk.calc.mrt |
+| mrt.int.inf.obs | $`MRT_{\text{int},\infty,\text{obs}} = \frac{AUMC_{\text{int},\infty,\text{obs}}}{AUC_{\text{int},\infty,\text{obs}}}`$ |  | time | MRT (AUCint,inf,obs) | pk.calc.mrt |
+| mrt.int.inf.pred | $`MRT_{\text{int},\infty,\text{pred}} = \frac{AUMC_{\text{int},\infty,\text{pred}}}{AUC_{\text{int},\infty,\text{pred}}}`$ |  | time | MRT (AUCint,inf,pred) | pk.calc.mrt |
+| mrt.int.last | $`MRT_{\text{int},\text{last}} = \frac{AUMC_{\text{int},\text{last}}}{AUC_{\text{int},\text{last}}}`$ |  | time | MRT (AUCint,last) | pk.calc.mrt |
+| mrt.iv.all | $`MRT_{\text{iv},\text{all}} = \frac{AUMC_{\text{iv},\text{all}}}{AUC_{\text{iv},\text{all}}} - \text{MIT}`$ |  | time | MRT (IV, AUCall) | pk.calc.mrt.iv |
+| mrt.iv.inf.obs | $`MRT_{\text{iv},\infty,\text{obs}} = \frac{AUMC_{\infty,\text{obs}}}{AUC_{\infty,\text{obs}}} - \text{MIT}`$ |  | time | MRT (IV, AUCinf,obs) | pk.calc.mrt.iv |
+| mrt.iv.inf.pred | $`MRT_{\text{iv},\infty,\text{pred}} = \frac{AUMC_{\infty,\text{pred}}}{AUC_{\infty,\text{pred}}} - \text{MIT}`$ |  | time | MRT (IV, AUCinf,pred) | pk.calc.mrt.iv |
+| mrt.iv.last | $`MRT_{\text{iv},\text{last}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}} - \text{MIT}`$ |  | time | MRT (IV, AUClast) | pk.calc.mrt.iv |
+| mrt.iv.obs | $`MRT_{\text{iv},\infty,\text{obs}} = \frac{AUMC_{\infty,\text{obs}}}{AUC_{\infty,\text{obs}}} - \text{MIT}`$ |  | time | MRT (IV, AUCinf,obs) | pk.calc.mrt.iv |
+| mrt.iv.pred | $`MRT_{\text{iv},\infty,\text{pred}} = \frac{AUMC_{\infty,\text{pred}}}{AUC_{\infty,\text{pred}}} - \text{MIT}`$ |  | time | MRT (IV, AUCinf,pred) | pk.calc.mrt.iv |
+| mrt.ivint.all | $`MRT_{\text{iv},\text{int},\text{all}} = \frac{AUMC_{\text{iv},\text{int},\text{all}}}{AUC_{\text{iv},\text{int},\text{all}}} - \text{MIT}`$ |  | time | MRT (IV, AUCint,all) | pk.calc.mrt.iv |
+| mrt.ivint.inf.obs | $`MRT_{\text{iv},\text{int},\infty,\text{obs}} = \frac{AUMC_{\text{iv},\text{int},\infty,\text{obs}}}{AUC_{\text{iv},\text{int},\infty,\text{obs}}} - \text{MIT}`$ |  | time | MRT (IV, AUCint,inf,obs) | pk.calc.mrt.iv |
+| mrt.ivint.inf.pred | $`MRT_{\text{iv},\text{int},\infty,\text{pred}} = \frac{AUMC_{\text{iv},\text{int},\infty,\text{pred}}}{AUC_{\text{iv},\text{int},\infty,\text{pred}}} - \text{MIT}`$ |  | time | MRT (IV, AUCint,inf,pred) | pk.calc.mrt.iv |
+| mrt.ivint.last | $`MRT_{\text{iv},\text{int},\text{last}} = \frac{AUMC_{\text{iv},\text{int},\text{last}}}{AUC_{\text{iv},\text{int},\text{last}}} - \text{MIT}`$ |  | time | MRT (IV, AUCint,last) | pk.calc.mrt.iv |
+| mrt.ivmd.inf.obs | $`MRT_{\text{iv},\text{md},\infty,\text{obs}} = \frac{AUMC_{\text{int},\infty,\text{obs}}}{AUC_{\text{int},\infty,\text{obs}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{int},\infty,\text{obs}}}{AUC_{\text{int},\infty,\text{obs}}} - \text{MIT}`$ |  | time | MRT (IV, multi-dose, AUCinf,obs) | pk.calc.mrt.md.iv |
+| mrt.ivmd.inf.pred | $`MRT_{\text{iv},\text{md},\infty,\text{pred}} = \frac{AUMC_{\text{int},\infty,\text{pred}}}{AUC_{\text{int},\infty,\text{pred}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{int},\infty,\text{pred}}}{AUC_{\text{int},\infty,\text{pred}}} - \text{MIT}`$ |  | time | MRT (IV, multi-dose, AUCinf,pred) | pk.calc.mrt.md.iv |
+| mrt.ivmd.obs | $`MRT_{\text{iv},\text{md},\infty,\text{obs}} = \frac{AUMC_{\text{int},\infty,\text{obs}}}{AUC_{\text{int},\infty,\text{obs}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{int},\infty,\text{obs}}}{AUC_{\text{int},\infty,\text{obs}}} - \text{MIT}`$ |  | time | MRT (IV, multi-dose, AUCinf,obs) | pk.calc.mrt.md.iv |
+| mrt.ivmd.pred | $`MRT_{\text{iv},\text{md},\infty,\text{pred}} = \frac{AUMC_{\text{int},\infty,\text{pred}}}{AUC_{\text{int},\infty,\text{pred}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{int},\infty,\text{pred}}}{AUC_{\text{int},\infty,\text{pred}}} - \text{MIT}`$ |  | time | MRT (IV, multi-dose, AUCinf,pred) | pk.calc.mrt.md.iv |
+| mrt.last | $`MRT_{\text{last}} = \frac{AUMC_{\text{last}}}{AUC_{\text{last}}}`$ |  | time | MRT (AUClast) | pk.calc.mrt |
+| mrt.md.inf.obs | $`MRT_{\text{md},\infty,\text{obs}} = \frac{AUMC_{\text{int},\infty,\text{obs}}}{AUC_{\text{int},\infty,\text{obs}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{int},\infty,\text{obs}}}{AUC_{\text{int},\infty,\text{obs}}}`$ |  | time | MRT (multi-dose, AUCinf,obs) | pk.calc.mrt.md |
+| mrt.md.inf.pred | $`MRT_{\text{md},\infty,\text{pred}} = \frac{AUMC_{\text{int},\infty,\text{pred}}}{AUC_{\text{int},\infty,\text{pred}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{int},\infty,\text{pred}}}{AUC_{\text{int},\infty,\text{pred}}}`$ |  | time | MRT (multi-dose, AUCinf,pred) | pk.calc.mrt.md |
+| mrt.md.obs | $`MRT_{\text{md},\infty,\text{obs}} = \frac{AUMC_{\text{int},\infty,\text{obs}}}{AUC_{\text{int},\infty,\text{obs}}} + \tau \cdot \frac{AUC_{\infty,\text{obs}} - AUC_{\text{int},\infty,\text{obs}}}{AUC_{\text{int},\infty,\text{obs}}}`$ |  | time | MRT (multi-dose, AUCinf,obs) | pk.calc.mrt.md |
+| mrt.md.pred | $`MRT_{\text{md},\infty,\text{pred}} = \frac{AUMC_{\text{int},\infty,\text{pred}}}{AUC_{\text{int},\infty,\text{pred}}} + \tau \cdot \frac{AUC_{\infty,\text{pred}} - AUC_{\text{int},\infty,\text{pred}}}{AUC_{\text{int},\infty,\text{pred}}}`$ |  | time | MRT (multi-dose, AUCinf,pred) | pk.calc.mrt.md |
+| mrt.obs | $`MRT_{\infty,\text{obs}} = \frac{AUMC_{\infty,\text{obs}}}{AUC_{\infty,\text{obs}}}`$ |  | time | MRT (AUCinf,obs) | pk.calc.mrt |
+| mrt.pred | $`MRT_{\infty,\text{pred}} = \frac{AUMC_{\infty,\text{pred}}}{AUC_{\infty,\text{pred}}}`$ |  | time | MRT (AUCinf,pred) | pk.calc.mrt |
+| mrt.sparse.last | $`MRT_{\text{sparse},\text{last}} = \frac{AUMC_{\text{sparse},\text{last}}}{AUC_{\text{sparse},\text{last}}}`$ |  | time | MRT (sparse, AUClast) | pk.calc.mrt |
 | ptr | $`PTR = \frac{C_{\max}}{C_{\text{trough}}}`$ |  | unitless | Peak-to-trough ratio | pk.calc.ptr |
 | r.squared | $`r^2 = 1 - \frac{\sum_{i \in \lambda_z} (y_i - \hat{y}_i)^2}{\sum_{i \in \lambda_z} (y_i - \bar{y})^2}`$ | Regression of $`y = \log C`$ on time over the terminal points | unitless | R-squared of half-life fit | See the parameter name: half.life |
 | ratio.ae |  |  | unitless | Ratio of Amount excreted to reference | pk.calc.ratio |
@@ -937,26 +937,26 @@ information about the parameter, see the documentation for the function.
 | sparse_aumclast |  |  | aumc | Sparse AUMC to last conc above LOQ | pk.calc.sparse_aumclast |
 | swing | $`Swing = 100 \cdot \frac{C_{\max} - C_{\min}}{C_{\min}}`$ |  | % | Swing relative to Cmin | pk.calc.swing |
 | tfirst | $`T_{\text{first}} = t_{i: C_i > 0, i = \min}`$ |  | time | Time of first conc above LOQ | pk.calc.tfirst |
-| thalf.eff.all | $`t_{1/2,\text{eff,all}} = \ln(2) \cdot MRT_{\text{all}}`$ |  | time | Effective half-life, MRTall | pk.calc.thalf.eff |
-| thalf.eff.inf.obs | $`t_{1/2,\text{eff,obs}} = \ln(2) \cdot MRT_{\text{obs}}`$ |  | time | Effective half-life, MRTobs | pk.calc.thalf.eff |
-| thalf.eff.inf.pred | $`t_{1/2,\text{eff,pred}} = \ln(2) \cdot MRT_{\text{pred}}`$ |  | time | Effective half-life, MRTpred | pk.calc.thalf.eff |
-| thalf.eff.int.all | $`t_{1/2,\text{eff,int,all}} = \ln(2) \cdot MRT_{\text{int,all}}`$ |  | time | Effective half-life, MRTint,all | pk.calc.thalf.eff |
-| thalf.eff.int.inf.obs | $`t_{1/2,\text{eff,int,inf,obs}} = \ln(2) \cdot MRT_{\text{int,inf,obs}}`$ |  | time | Effective half-life, MRTint,inf,obs | pk.calc.thalf.eff |
-| thalf.eff.int.inf.pred | $`t_{1/2,\text{eff,int,inf,pred}} = \ln(2) \cdot MRT_{\text{int,inf,pred}}`$ |  | time | Effective half-life, MRTint,inf,pred | pk.calc.thalf.eff |
-| thalf.eff.int.last | $`t_{1/2,\text{eff,int,last}} = \ln(2) \cdot MRT_{\text{int,last}}`$ |  | time | Effective half-life, MRTint,last | pk.calc.thalf.eff |
-| thalf.eff.iv.all | $`t_{1/2,\text{eff,iv,all}} = \ln(2) \cdot MRT_{\text{iv,all}}`$ |  | time | Effective half-life, IV MRTall | pk.calc.thalf.eff |
-| thalf.eff.iv.inf.obs | $`t_{1/2,\text{eff,iv,obs}} = \ln(2) \cdot MRT_{\text{iv,obs}}`$ |  | time | Effective half-life, IV MRTobs | pk.calc.thalf.eff |
-| thalf.eff.iv.inf.pred | $`t_{1/2,\text{eff,iv,pred}} = \ln(2) \cdot MRT_{\text{iv,pred}}`$ |  | time | Effective half-life, IV MRTpred | pk.calc.thalf.eff |
-| thalf.eff.iv.last | $`t_{1/2,\text{eff,iv,last}} = \ln(2) \cdot MRT_{\text{iv,last}}`$ |  | time | Effective half-life, IV MRTlast | pk.calc.thalf.eff |
-| thalf.eff.iv.obs | $`t_{1/2,\text{eff,iv,obs}} = \ln(2) \cdot MRT_{\text{iv,obs}}`$ |  | time | Effective half-life, IV MRTobs | pk.calc.thalf.eff |
-| thalf.eff.iv.pred | $`t_{1/2,\text{eff,iv,pred}} = \ln(2) \cdot MRT_{\text{iv,pred}}`$ |  | time | Effective half-life, IV MRTpred | pk.calc.thalf.eff |
-| thalf.eff.ivint.all | $`t_{1/2,\text{eff,iv,int,all}} = \ln(2) \cdot MRT_{\text{iv,int,all}}`$ |  | time | Effective half-life, IV MRTint,all | pk.calc.thalf.eff |
-| thalf.eff.ivint.inf.obs | $`t_{1/2,\text{eff,iv,int,inf,obs}} = \ln(2) \cdot MRT_{\text{iv,int,inf,obs}}`$ |  | time | Effective half-life, IV MRTint,inf,obs | pk.calc.thalf.eff |
-| thalf.eff.ivint.inf.pred | $`t_{1/2,\text{eff,iv,int,inf,pred}} = \ln(2) \cdot MRT_{\text{iv,int,inf,pred}}`$ |  | time | Effective half-life, IV MRTint,inf,pred | pk.calc.thalf.eff |
-| thalf.eff.ivint.last | $`t_{1/2,\text{eff,iv,int,last}} = \ln(2) \cdot MRT_{\text{iv,int,last}}`$ |  | time | Effective half-life, IV MRTint,last | pk.calc.thalf.eff |
-| thalf.eff.last | $`t_{1/2,\text{eff,last}} = \ln(2) \cdot MRT_{\text{last}}`$ |  | time | Effective half-life, MRTlast | pk.calc.thalf.eff |
-| thalf.eff.obs | $`t_{1/2,\text{eff,obs}} = \ln(2) \cdot MRT_{\text{obs}}`$ |  | time | Effective half-life, MRTobs | pk.calc.thalf.eff |
-| thalf.eff.pred | $`t_{1/2,\text{eff,pred}} = \ln(2) \cdot MRT_{\text{pred}}`$ |  | time | Effective half-life, MRTpred | pk.calc.thalf.eff |
+| thalf.eff.all | $`t_{1/2,\text{eff},\text{all}} = \ln(2) \cdot MRT_{\text{all}}`$ |  | time | Effective HL (AUCall) | pk.calc.thalf.eff |
+| thalf.eff.inf.obs | $`t_{1/2,\text{eff},\infty,\text{obs}} = \ln(2) \cdot MRT_{\infty,\text{obs}}`$ |  | time | Effective HL (AUCinf,obs) | pk.calc.thalf.eff |
+| thalf.eff.inf.pred | $`t_{1/2,\text{eff},\infty,\text{pred}} = \ln(2) \cdot MRT_{\infty,\text{pred}}`$ |  | time | Effective HL (AUCinf,pred) | pk.calc.thalf.eff |
+| thalf.eff.int.all | $`t_{1/2,\text{eff},\text{int},\text{all}} = \ln(2) \cdot MRT_{\text{int},\text{all}}`$ |  | time | Effective HL (AUCint,all) | pk.calc.thalf.eff |
+| thalf.eff.int.inf.obs | $`t_{1/2,\text{eff},\text{int},\infty,\text{obs}} = \ln(2) \cdot MRT_{\text{int},\infty,\text{obs}}`$ |  | time | Effective HL (AUCint,inf,obs) | pk.calc.thalf.eff |
+| thalf.eff.int.inf.pred | $`t_{1/2,\text{eff},\text{int},\infty,\text{pred}} = \ln(2) \cdot MRT_{\text{int},\infty,\text{pred}}`$ |  | time | Effective HL (AUCint,inf,pred) | pk.calc.thalf.eff |
+| thalf.eff.int.last | $`t_{1/2,\text{eff},\text{int},\text{last}} = \ln(2) \cdot MRT_{\text{int},\text{last}}`$ |  | time | Effective HL (AUCint,last) | pk.calc.thalf.eff |
+| thalf.eff.iv.all | $`t_{1/2,\text{eff},\text{iv},\text{all}} = \ln(2) \cdot MRT_{\text{iv},\text{all}}`$ |  | time | Effective HL (IV, AUCall) | pk.calc.thalf.eff |
+| thalf.eff.iv.inf.obs | $`t_{1/2,\text{eff},\text{iv},\infty,\text{obs}} = \ln(2) \cdot MRT_{\text{iv},\infty,\text{obs}}`$ |  | time | Effective HL (IV, AUCinf,obs) | pk.calc.thalf.eff |
+| thalf.eff.iv.inf.pred | $`t_{1/2,\text{eff},\text{iv},\infty,\text{pred}} = \ln(2) \cdot MRT_{\text{iv},\infty,\text{pred}}`$ |  | time | Effective HL (IV, AUCinf,pred) | pk.calc.thalf.eff |
+| thalf.eff.iv.last | $`t_{1/2,\text{eff},\text{iv},\text{last}} = \ln(2) \cdot MRT_{\text{iv},\text{last}}`$ |  | time | Effective HL (IV, AUClast) | pk.calc.thalf.eff |
+| thalf.eff.iv.obs | $`t_{1/2,\text{eff},\text{iv},\infty,\text{obs}} = \ln(2) \cdot MRT_{\text{iv},\infty,\text{obs}}`$ |  | time | Effective HL (IV, AUCinf,obs) | pk.calc.thalf.eff |
+| thalf.eff.iv.pred | $`t_{1/2,\text{eff},\text{iv},\infty,\text{pred}} = \ln(2) \cdot MRT_{\text{iv},\infty,\text{pred}}`$ |  | time | Effective HL (IV, AUCinf,pred) | pk.calc.thalf.eff |
+| thalf.eff.ivint.all | $`t_{1/2,\text{eff},\text{iv},\text{int},\text{all}} = \ln(2) \cdot MRT_{\text{iv},\text{int},\text{all}}`$ |  | time | Effective HL (IV, AUCint,all) | pk.calc.thalf.eff |
+| thalf.eff.ivint.inf.obs | $`t_{1/2,\text{eff},\text{iv},\text{int},\infty,\text{obs}} = \ln(2) \cdot MRT_{\text{iv},\text{int},\infty,\text{obs}}`$ |  | time | Effective HL (IV, AUCint,inf,obs) | pk.calc.thalf.eff |
+| thalf.eff.ivint.inf.pred | $`t_{1/2,\text{eff},\text{iv},\text{int},\infty,\text{pred}} = \ln(2) \cdot MRT_{\text{iv},\text{int},\infty,\text{pred}}`$ |  | time | Effective HL (IV, AUCint,inf,pred) | pk.calc.thalf.eff |
+| thalf.eff.ivint.last | $`t_{1/2,\text{eff},\text{iv},\text{int},\text{last}} = \ln(2) \cdot MRT_{\text{iv},\text{int},\text{last}}`$ |  | time | Effective HL (IV, AUCint,last) | pk.calc.thalf.eff |
+| thalf.eff.last | $`t_{1/2,\text{eff},\text{last}} = \ln(2) \cdot MRT_{\text{last}}`$ |  | time | Effective HL (AUClast) | pk.calc.thalf.eff |
+| thalf.eff.obs | $`t_{1/2,\text{eff},\infty,\text{obs}} = \ln(2) \cdot MRT_{\infty,\text{obs}}`$ |  | time | Effective HL (AUCinf,obs) | pk.calc.thalf.eff |
+| thalf.eff.pred | $`t_{1/2,\text{eff},\infty,\text{pred}} = \ln(2) \cdot MRT_{\infty,\text{pred}}`$ |  | time | Effective HL (AUCinf,pred) | pk.calc.thalf.eff |
 | time_above | $`T_{\text{above}} = \sum \Delta t_{i: C_i \geq C_{\text{ref}}}`$ | Crossing times interpolated using the AUC method (linear or log-linear) | time | Time above a given concentration | pk.calc.time_above |
 | time.above | $`T_{\text{above}} = \sum \Delta t_{i: C_i \geq C_{\text{ref}}}`$ | Crossing times interpolated using the AUC method (linear or log-linear) | time | Time above a given concentration | pk.calc.time_above |
 | tlag | $`T_{\text{lag}} = t_{i: C_{i+1} > C_i, i = \min}`$ |  | time | Lag time | pk.calc.tlag |
@@ -967,53 +967,53 @@ information about the parameter, see the documentation for the function.
 | tobit.residual | $`\hat{\sigma}_{\text{Tobit}}`$ | Maximum-likelihood residual standard deviation of $`\log C`$ vs time from the censored Tobit regression | unitless | Tobit fit residual SD, log-conc | See the parameter name: half.life |
 | totdose | $`Dose_{\text{total}} = \sum_i Dose_i`$ |  | dose | Total dose given in interval | pk.calc.totdose |
 | volpk | $`V_{\text{urine}} = \sum_i V_i`$ |  | collected_volume | Sum of urine volumes for interval | pk.calc.volpk |
-| vss.all | $`V_{ss,\text{all}} = CL_{\text{all}} \cdot MRT_{\text{all}}`$ |  | volume | Vss, calc from AUCall | pk.calc.vss |
-| vss.inf.obs | $`V_{ss,\text{obs}} = CL_{\text{obs}} \cdot MRT_{\text{obs}}`$ |  | volume | Vss, observed Clast | pk.calc.vss |
-| vss.inf.pred | $`V_{ss,\text{pred}} = CL_{\text{pred}} \cdot MRT_{\text{pred}}`$ |  | volume | Vss, predicted Clast | pk.calc.vss |
-| vss.int.all | $`V_{ss,\text{int,all}} = CL_{\text{int,all}} \cdot MRT_{\text{int,all}}`$ |  | volume | Vss, calc from interval AUCint,all | pk.calc.vss |
-| vss.int.inf.obs | $`V_{ss,\text{int,}\infty\text{,obs}} = CL_{\text{int,}\infty\text{,obs}} \cdot MRT_{\text{int,}\infty\text{,obs}}`$ |  | volume | Vss, calc from interval AUCint,inf,obs | pk.calc.vss |
-| vss.int.inf.pred | $`V_{ss,\text{int,}\infty\text{,pred}} = CL_{\text{int,}\infty\text{,pred}} \cdot MRT_{\text{int,}\infty\text{,pred}}`$ |  | volume | Vss, calc from interval AUCint,inf,pred | pk.calc.vss |
-| vss.int.last | $`V_{ss,\text{int,last}} = CL_{\text{int,last}} \cdot MRT_{\text{int,last}}`$ |  | volume | Vss, calc from interval AUCint,last | pk.calc.vss |
-| vss.iv.all |  |  | volume | IV Vss, calc from AUCall | pk.calc.vss |
-| vss.iv.inf.obs | $`V_{ss,\text{iv,obs}} = CL_{\text{obs}} \cdot MRT_{\text{iv,obs}}`$ |  | volume | IV Vss, observed Clast | pk.calc.vss |
-| vss.iv.inf.pred | $`V_{ss,\text{iv,pred}} = CL_{\text{pred}} \cdot MRT_{\text{iv,pred}}`$ |  | volume | IV Vss, predicted Clast | pk.calc.vss |
-| vss.iv.last | $`V_{ss,\text{iv,last}} = CL_{\text{last}} \cdot MRT_{\text{iv,last}}`$ |  | volume | IV Vss, calc from AUClast | pk.calc.vss |
-| vss.iv.obs | $`V_{ss,\text{iv,obs}} = CL_{\text{obs}} \cdot MRT_{\text{iv,obs}}`$ |  | volume | IV Vss, observed Clast | pk.calc.vss |
-| vss.iv.pred | $`V_{ss,\text{iv,pred}} = CL_{\text{pred}} \cdot MRT_{\text{iv,pred}}`$ |  | volume | IV Vss, predicted Clast | pk.calc.vss |
-| vss.ivint.all |  |  | volume | IV Vss, calc from interval AUCint,all | pk.calc.vss |
-| vss.ivint.inf.obs |  |  | volume | IV Vss, from AUCint,inf,obs | pk.calc.vss |
-| vss.ivint.inf.pred |  |  | volume | IV Vss, from AUCint,inf,pred | pk.calc.vss |
-| vss.ivint.last |  |  | volume | IV Vss, calc from interval AUCint,last | pk.calc.vss |
-| vss.ivmd.inf.obs | $`V_{ss,\text{ivmd,obs}} = CL_{\text{int,}\infty\text{,obs}} \cdot MRT_{\text{ivmd,obs}}`$ |  | volume | IV Vss, multi-dose, obs | pk.calc.vss |
-| vss.ivmd.inf.pred | $`V_{ss,\text{ivmd,pred}} = CL_{\text{int,}\infty\text{,pred}} \cdot MRT_{\text{ivmd,pred}}`$ |  | volume | IV Vss, multi-dose, pred | pk.calc.vss |
-| vss.ivmd.obs | $`V_{ss,\text{ivmd,obs}} = CL_{\text{int,}\infty\text{,obs}} \cdot MRT_{\text{ivmd,obs}}`$ |  | volume | IV Vss, multi-dose, obs | pk.calc.vss |
-| vss.ivmd.pred | $`V_{ss,\text{ivmd,pred}} = CL_{\text{int,}\infty\text{,pred}} \cdot MRT_{\text{ivmd,pred}}`$ |  | volume | IV Vss, multi-dose, pred | pk.calc.vss |
-| vss.last | $`V_{ss,\text{last}} = CL_{\text{last}} \cdot MRT_{\text{last}}`$ |  | volume | Vss, calc from AUClast | pk.calc.vss |
-| vss.md.inf.obs | $`V_{ss,\text{md,obs}} = CL_{\text{int,}\infty\text{,obs}} \cdot MRT_{\text{md,obs}}`$ |  | volume | Vss, multi-dose, obs | pk.calc.vss |
-| vss.md.inf.pred | $`V_{ss,\text{md,pred}} = CL_{\text{int,}\infty\text{,pred}} \cdot MRT_{\text{md,pred}}`$ |  | volume | Vss, multi-dose, pred | pk.calc.vss |
-| vss.md.obs | $`V_{ss,\text{md,obs}} = CL_{\text{int,}\infty\text{,obs}} \cdot MRT_{\text{md,obs}}`$ |  | volume | Vss, multi-dose, obs | pk.calc.vss |
-| vss.md.pred | $`V_{ss,\text{md,pred}} = CL_{\text{int,}\infty\text{,pred}} \cdot MRT_{\text{md,pred}}`$ |  | volume | Vss, multi-dose, pred | pk.calc.vss |
-| vss.obs | $`V_{ss,\text{obs}} = CL_{\text{obs}} \cdot MRT_{\text{obs}}`$ |  | volume | Vss, observed Clast | pk.calc.vss |
-| vss.pred | $`V_{ss,\text{pred}} = CL_{\text{pred}} \cdot MRT_{\text{pred}}`$ |  | volume | Vss, predicted Clast | pk.calc.vss |
-| vss.sparse.last |  |  | volume | Vss, calc from sparse AUClast | pk.calc.vss |
-| vz.all | $`V_{z,\text{all}} = \frac{CL_{\text{all}}}{\lambda_z}`$ |  | volume | Vz, AUCall-based CL | pk.calc.vz |
-| vz.inf.obs | $`V_{z,\text{obs}} = \frac{CL_{\text{obs}}}{\lambda_z}`$ |  | volume | Vz, observed Clast | pk.calc.vz |
-| vz.inf.pred | $`V_{z,\text{pred}} = \frac{CL_{\text{pred}}}{\lambda_z}`$ |  | volume | Vz, predicted Clast | pk.calc.vz |
-| vz.int.all | $`V_{z,\text{int,all}} = \frac{CL_{\text{int,all}}}{\lambda_z}`$ |  | volume | Vz, interval AUCint,all | pk.calc.vz |
-| vz.int.inf.obs | $`V_{z,\text{int,}\infty\text{,obs}} = \frac{CL_{\text{int,}\infty\text{,obs}}}{\lambda_z}`$ |  | volume | Vz, interval AUCint,inf,obs | pk.calc.vz |
-| vz.int.inf.pred | $`V_{z,\text{int,}\infty\text{,pred}} = \frac{CL_{\text{int,}\infty\text{,pred}}}{\lambda_z}`$ |  | volume | Vz, interval AUCint,inf,pred | pk.calc.vz |
-| vz.int.last | $`V_{z,\text{int,last}} = \frac{CL_{\text{int,last}}}{\lambda_z}`$ |  | volume | Vz, interval AUCint,last | pk.calc.vz |
-| vz.iv.all | $`V_{z,\text{iv,all}} = \frac{CL_{\text{iv,all}}}{\lambda_z}`$ |  | volume | IV Vz, AUCall | pk.calc.vz |
-| vz.iv.inf.obs | $`V_{z,\text{iv,obs}} = \frac{CL_{\text{iv,obs}}}{\lambda_z}`$ |  | volume | IV Vz, observed AUCinf | pk.calc.vz |
-| vz.iv.inf.pred | $`V_{z,\text{iv,pred}} = \frac{CL_{\text{iv,pred}}}{\lambda_z}`$ |  | volume | IV Vz, predicted AUCinf | pk.calc.vz |
-| vz.iv.last | $`V_{z,\text{iv,last}} = \frac{CL_{\text{iv,last}}}{\lambda_z}`$ |  | volume | IV Vz, AUClast | pk.calc.vz |
-| vz.iv.obs | $`V_{z,\text{iv,obs}} = \frac{CL_{\text{iv,obs}}}{\lambda_z}`$ |  | volume | IV Vz, observed AUCinf | pk.calc.vz |
-| vz.iv.pred | $`V_{z,\text{iv,pred}} = \frac{CL_{\text{iv,pred}}}{\lambda_z}`$ |  | volume | IV Vz, predicted AUCinf | pk.calc.vz |
-| vz.ivint.all | $`V_{z,\text{iv,int,all}} = \frac{CL_{\text{iv,int,all}}}{\lambda_z}`$ |  | volume | IV Vz, interval AUCint,all | pk.calc.vz |
-| vz.ivint.inf.obs | $`V_{z,\text{iv,int,inf,obs}} = \frac{CL_{\text{iv,int,inf,obs}}}{\lambda_z}`$ |  | volume | IV Vz, interval AUCint,inf,obs | pk.calc.vz |
-| vz.ivint.inf.pred | $`V_{z,\text{iv,int,inf,pred}} = \frac{CL_{\text{iv,int,inf,pred}}}{\lambda_z}`$ |  | volume | IV Vz, interval AUCint,inf,pred | pk.calc.vz |
-| vz.ivint.last | $`V_{z,\text{iv,int,last}} = \frac{CL_{\text{iv,int,last}}}{\lambda_z}`$ |  | volume | IV Vz, interval AUCint,last | pk.calc.vz |
-| vz.last | $`V_{z,\text{last}} = \frac{CL_{\text{last}}}{\lambda_z}`$ |  | volume | Vz, AUClast-based CL | pk.calc.vz |
-| vz.obs | $`V_{z,\text{obs}} = \frac{CL_{\text{obs}}}{\lambda_z}`$ |  | volume | Vz, observed Clast | pk.calc.vz |
-| vz.pred | $`V_{z,\text{pred}} = \frac{CL_{\text{pred}}}{\lambda_z}`$ |  | volume | Vz, predicted Clast | pk.calc.vz |
-| vz.sparse.last | $`V_{z,\text{sparse,last}} = \frac{CL_{\text{sparse,last}}}{\lambda_z}`$ |  | volume | Vz from sparse sampling | pk.calc.vz |
+| vss.all | $`V_{ss,\text{all}} = CL_{\text{all}} \cdot MRT_{\text{all}}`$ |  | volume | Vss (AUCall) | pk.calc.vss |
+| vss.inf.obs | $`V_{ss,\infty,\text{obs}} = CL_{\infty,\text{obs}} \cdot MRT_{\infty,\text{obs}}`$ |  | volume | Vss (AUCinf,obs) | pk.calc.vss |
+| vss.inf.pred | $`V_{ss,\infty,\text{pred}} = CL_{\infty,\text{pred}} \cdot MRT_{\infty,\text{pred}}`$ |  | volume | Vss (AUCinf,pred) | pk.calc.vss |
+| vss.int.all | $`V_{ss,\text{int},\text{all}} = CL_{\text{int},\text{all}} \cdot MRT_{\text{int},\text{all}}`$ |  | volume | Vss (AUCint,all) | pk.calc.vss |
+| vss.int.inf.obs | $`V_{ss,\text{int},\infty,\text{obs}} = CL_{\text{int},\infty,\text{obs}} \cdot MRT_{\text{int},\infty,\text{obs}}`$ |  | volume | Vss (AUCint,inf,obs) | pk.calc.vss |
+| vss.int.inf.pred | $`V_{ss,\text{int},\infty,\text{pred}} = CL_{\text{int},\infty,\text{pred}} \cdot MRT_{\text{int},\infty,\text{pred}}`$ |  | volume | Vss (AUCint,inf,pred) | pk.calc.vss |
+| vss.int.last | $`V_{ss,\text{int},\text{last}} = CL_{\text{int},\text{last}} \cdot MRT_{\text{int},\text{last}}`$ |  | volume | Vss (AUCint,last) | pk.calc.vss |
+| vss.iv.all | $`V_{ss,\text{iv},\text{all}} = CL_{\text{iv},\text{all}} \cdot MRT_{\text{iv},\text{all}}`$ |  | volume | Vss (IV, AUCall) | pk.calc.vss |
+| vss.iv.inf.obs | $`V_{ss,\text{iv},\infty,\text{obs}} = CL_{\infty,\text{obs}} \cdot MRT_{\text{iv},\infty,\text{obs}}`$ |  | volume | Vss (IV, AUCinf,obs) | pk.calc.vss |
+| vss.iv.inf.pred | $`V_{ss,\text{iv},\infty,\text{pred}} = CL_{\infty,\text{pred}} \cdot MRT_{\text{iv},\infty,\text{pred}}`$ |  | volume | Vss (IV, AUCinf,pred) | pk.calc.vss |
+| vss.iv.last | $`V_{ss,\text{iv},\text{last}} = CL_{\text{last}} \cdot MRT_{\text{iv},\text{last}}`$ |  | volume | Vss (IV, AUClast) | pk.calc.vss |
+| vss.iv.obs | $`V_{ss,\text{iv},\infty,\text{obs}} = CL_{\infty,\text{obs}} \cdot MRT_{\text{iv},\infty,\text{obs}}`$ |  | volume | Vss (IV, AUCinf,obs) | pk.calc.vss |
+| vss.iv.pred | $`V_{ss,\text{iv},\infty,\text{pred}} = CL_{\infty,\text{pred}} \cdot MRT_{\text{iv},\infty,\text{pred}}`$ |  | volume | Vss (IV, AUCinf,pred) | pk.calc.vss |
+| vss.ivint.all | $`V_{ss,\text{iv},\text{int},\text{all}} = CL_{\text{iv},\text{int},\text{all}} \cdot MRT_{\text{iv},\text{int},\text{all}}`$ |  | volume | Vss (IV, AUCint,all) | pk.calc.vss |
+| vss.ivint.inf.obs | $`V_{ss,\text{iv},\text{int},\infty,\text{obs}} = CL_{\text{iv},\text{int},\infty,\text{obs}} \cdot MRT_{\text{iv},\text{int},\infty,\text{obs}}`$ |  | volume | Vss (IV, AUCint,inf,obs) | pk.calc.vss |
+| vss.ivint.inf.pred | $`V_{ss,\text{iv},\text{int},\infty,\text{pred}} = CL_{\text{iv},\text{int},\infty,\text{pred}} \cdot MRT_{\text{iv},\text{int},\infty,\text{pred}}`$ |  | volume | Vss (IV, AUCint,inf,pred) | pk.calc.vss |
+| vss.ivint.last | $`V_{ss,\text{iv},\text{int},\text{last}} = CL_{\text{iv},\text{int},\text{last}} \cdot MRT_{\text{iv},\text{int},\text{last}}`$ |  | volume | Vss (IV, AUCint,last) | pk.calc.vss |
+| vss.ivmd.inf.obs | $`V_{ss,\text{iv},\text{md},\infty,\text{obs}} = CL_{\text{int},\infty,\text{obs}} \cdot MRT_{\text{iv},\text{md},\infty,\text{obs}}`$ |  | volume | Vss (IV, multi-dose, AUCinf,obs) | pk.calc.vss |
+| vss.ivmd.inf.pred | $`V_{ss,\text{iv},\text{md},\infty,\text{pred}} = CL_{\text{int},\infty,\text{pred}} \cdot MRT_{\text{iv},\text{md},\infty,\text{pred}}`$ |  | volume | Vss (IV, multi-dose, AUCinf,pred) | pk.calc.vss |
+| vss.ivmd.obs | $`V_{ss,\text{iv},\text{md},\infty,\text{obs}} = CL_{\text{int},\infty,\text{obs}} \cdot MRT_{\text{iv},\text{md},\infty,\text{obs}}`$ |  | volume | Vss (IV, multi-dose, AUCinf,obs) | pk.calc.vss |
+| vss.ivmd.pred | $`V_{ss,\text{iv},\text{md},\infty,\text{pred}} = CL_{\text{int},\infty,\text{pred}} \cdot MRT_{\text{iv},\text{md},\infty,\text{pred}}`$ |  | volume | Vss (IV, multi-dose, AUCinf,pred) | pk.calc.vss |
+| vss.last | $`V_{ss,\text{last}} = CL_{\text{last}} \cdot MRT_{\text{last}}`$ |  | volume | Vss (AUClast) | pk.calc.vss |
+| vss.md.inf.obs | $`V_{ss,\text{md},\infty,\text{obs}} = CL_{\text{int},\infty,\text{obs}} \cdot MRT_{\text{md},\infty,\text{obs}}`$ |  | volume | Vss (multi-dose, AUCinf,obs) | pk.calc.vss |
+| vss.md.inf.pred | $`V_{ss,\text{md},\infty,\text{pred}} = CL_{\text{int},\infty,\text{pred}} \cdot MRT_{\text{md},\infty,\text{pred}}`$ |  | volume | Vss (multi-dose, AUCinf,pred) | pk.calc.vss |
+| vss.md.obs | $`V_{ss,\text{md},\infty,\text{obs}} = CL_{\text{int},\infty,\text{obs}} \cdot MRT_{\text{md},\infty,\text{obs}}`$ |  | volume | Vss (multi-dose, AUCinf,obs) | pk.calc.vss |
+| vss.md.pred | $`V_{ss,\text{md},\infty,\text{pred}} = CL_{\text{int},\infty,\text{pred}} \cdot MRT_{\text{md},\infty,\text{pred}}`$ |  | volume | Vss (multi-dose, AUCinf,pred) | pk.calc.vss |
+| vss.obs | $`V_{ss,\infty,\text{obs}} = CL_{\infty,\text{obs}} \cdot MRT_{\infty,\text{obs}}`$ |  | volume | Vss (AUCinf,obs) | pk.calc.vss |
+| vss.pred | $`V_{ss,\infty,\text{pred}} = CL_{\infty,\text{pred}} \cdot MRT_{\infty,\text{pred}}`$ |  | volume | Vss (AUCinf,pred) | pk.calc.vss |
+| vss.sparse.last | $`V_{ss,\text{sparse},\text{last}} = CL_{\text{sparse},\text{last}} \cdot MRT_{\text{sparse},\text{last}}`$ |  | volume | Vss (sparse, AUClast) | pk.calc.vss |
+| vz.all | $`V_{z,\text{all}} = \frac{CL_{\text{all}}}{\lambda_z}`$ |  | volume | Vz (AUCall) | pk.calc.vz |
+| vz.inf.obs | $`V_{z,\infty,\text{obs}} = \frac{CL_{\infty,\text{obs}}}{\lambda_z}`$ |  | volume | Vz (AUCinf,obs) | pk.calc.vz |
+| vz.inf.pred | $`V_{z,\infty,\text{pred}} = \frac{CL_{\infty,\text{pred}}}{\lambda_z}`$ |  | volume | Vz (AUCinf,pred) | pk.calc.vz |
+| vz.int.all | $`V_{z,\text{int},\text{all}} = \frac{CL_{\text{int},\text{all}}}{\lambda_z}`$ |  | volume | Vz (AUCint,all) | pk.calc.vz |
+| vz.int.inf.obs | $`V_{z,\text{int},\infty,\text{obs}} = \frac{CL_{\text{int},\infty,\text{obs}}}{\lambda_z}`$ |  | volume | Vz (AUCint,inf,obs) | pk.calc.vz |
+| vz.int.inf.pred | $`V_{z,\text{int},\infty,\text{pred}} = \frac{CL_{\text{int},\infty,\text{pred}}}{\lambda_z}`$ |  | volume | Vz (AUCint,inf,pred) | pk.calc.vz |
+| vz.int.last | $`V_{z,\text{int},\text{last}} = \frac{CL_{\text{int},\text{last}}}{\lambda_z}`$ |  | volume | Vz (AUCint,last) | pk.calc.vz |
+| vz.iv.all | $`V_{z,\text{iv},\text{all}} = \frac{CL_{\text{iv},\text{all}}}{\lambda_z}`$ |  | volume | Vz (IV, AUCall) | pk.calc.vz |
+| vz.iv.inf.obs | $`V_{z,\text{iv},\infty,\text{obs}} = \frac{CL_{\text{iv},\infty,\text{obs}}}{\lambda_z}`$ |  | volume | Vz (IV, AUCinf,obs) | pk.calc.vz |
+| vz.iv.inf.pred | $`V_{z,\text{iv},\infty,\text{pred}} = \frac{CL_{\text{iv},\infty,\text{pred}}}{\lambda_z}`$ |  | volume | Vz (IV, AUCinf,pred) | pk.calc.vz |
+| vz.iv.last | $`V_{z,\text{iv},\text{last}} = \frac{CL_{\text{iv},\text{last}}}{\lambda_z}`$ |  | volume | Vz (IV, AUClast) | pk.calc.vz |
+| vz.iv.obs | $`V_{z,\text{iv},\infty,\text{obs}} = \frac{CL_{\text{iv},\infty,\text{obs}}}{\lambda_z}`$ |  | volume | Vz (IV, AUCinf,obs) | pk.calc.vz |
+| vz.iv.pred | $`V_{z,\text{iv},\infty,\text{pred}} = \frac{CL_{\text{iv},\infty,\text{pred}}}{\lambda_z}`$ |  | volume | Vz (IV, AUCinf,pred) | pk.calc.vz |
+| vz.ivint.all | $`V_{z,\text{iv},\text{int},\text{all}} = \frac{CL_{\text{iv},\text{int},\text{all}}}{\lambda_z}`$ |  | volume | Vz (IV, AUCint,all) | pk.calc.vz |
+| vz.ivint.inf.obs | $`V_{z,\text{iv},\text{int},\infty,\text{obs}} = \frac{CL_{\text{iv},\text{int},\infty,\text{obs}}}{\lambda_z}`$ |  | volume | Vz (IV, AUCint,inf,obs) | pk.calc.vz |
+| vz.ivint.inf.pred | $`V_{z,\text{iv},\text{int},\infty,\text{pred}} = \frac{CL_{\text{iv},\text{int},\infty,\text{pred}}}{\lambda_z}`$ |  | volume | Vz (IV, AUCint,inf,pred) | pk.calc.vz |
+| vz.ivint.last | $`V_{z,\text{iv},\text{int},\text{last}} = \frac{CL_{\text{iv},\text{int},\text{last}}}{\lambda_z}`$ |  | volume | Vz (IV, AUCint,last) | pk.calc.vz |
+| vz.last | $`V_{z,\text{last}} = \frac{CL_{\text{last}}}{\lambda_z}`$ |  | volume | Vz (AUClast) | pk.calc.vz |
+| vz.obs | $`V_{z,\infty,\text{obs}} = \frac{CL_{\infty,\text{obs}}}{\lambda_z}`$ |  | volume | Vz (AUCinf,obs) | pk.calc.vz |
+| vz.pred | $`V_{z,\infty,\text{pred}} = \frac{CL_{\infty,\text{pred}}}{\lambda_z}`$ |  | volume | Vz (AUCinf,pred) | pk.calc.vz |
+| vz.sparse.last | $`V_{z,\text{sparse},\text{last}} = \frac{CL_{\text{sparse},\text{last}}}{\lambda_z}`$ |  | volume | Vz (sparse, AUClast) | pk.calc.vz |

@@ -397,7 +397,7 @@ be_assess(
 ```
 
     ## Bioequivalence assessment: ABE (model_type bootstrap, 90% CI)
-    ## Design: parallel
+    ## Design: parallel, comparison: pairwise
     ## 
     ##  endpoint test  n   design    units gm_reference gm_reference_lower
     ##   auclast test 18 parallel hr*ng/mL        39.47              30.51
@@ -408,9 +408,9 @@ be_assess(
     ##  ci_upper cvwr_percent cvwt_percent swr rule limit_lower limit_upper criterion
     ##    133.54           NA           NA  NA  ABE          80         125        NA
     ##    126.14           NA           NA  NA  ABE          80         125        NA
-    ##  regulator model_type  pass
-    ##        ABE  bootstrap FALSE
-    ##        ABE  bootstrap FALSE
+    ##  regulator model_type comparison  pass
+    ##        ABE  bootstrap   pairwise FALSE
+    ##        ABE  bootstrap   pairwise FALSE
     ## 
     ## Caption: ABE bioequivalence assessment (90% CI). The estimates and their ratio come from the sparse data of each treatment; each 90% CI is the percentile interval of 200 of 200 replicates of a stratified nonparametric bootstrap (Shen and Machado 2017). Bioequivalence requires the confidence interval within 80.00-125.00%. Source: ICH M13A (2024), section 2.2.4.
 

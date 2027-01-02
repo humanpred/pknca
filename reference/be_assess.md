@@ -34,6 +34,7 @@ be_assess(
   widen_endpoints = NULL,
   widen_default = TRUE,
   min_replicates = NULL,
+  comparison = c("pairwise", "all_arms"),
   ...
 )
 
@@ -55,6 +56,7 @@ be_assess(
   widen_endpoints = NULL,
   widen_default = TRUE,
   min_replicates = NULL,
+  comparison = c("pairwise", "all_arms"),
   ...
 )
 ```
@@ -181,17 +183,34 @@ be_assess(
   For inputs that are not a sparse bootstrap, any value stops with
   `pknca_error_be_min_replicates_not_bootstrap`.
 
+- comparison:
+
+  How multi-arm studies (more than two treatment arms) are analyzed:
+  `"pairwise"` (the default) subsets each endpoint to the reference and
+  one test arm per comparison, excluding other arms per ICH M13A section
+  2.2.3 and the EMA bioequivalence guideline (CPMP/EWP/QWP/1401/98 Rev.
+  1); `"all_arms"` fits a single model over all arms for every model
+  type. Any other value stops with `pknca_error_be_comparison_invalid`.
+  For sparse bootstraps, `"all_arms"` stops with
+  `pknca_error_be_bootstrap_argument`.
+
 ## Value
 
 An object of class `be_assess` (a data.frame), ordered by endpoint (in
 the order requested) then by test formulation (reference-first), with
 one row per endpoint and test formulation and the columns `endpoint`,
 `test`, `n` (the number of subjects behind the ratio shown; see
-Details), `design`, `units` (the endpoint's measurement units, which may
-differ between endpoints but must be consistent within each endpoint:
-mixed units stop with `pknca_error_be_units_mixed` and partially missing
-units stop with `pknca_error_be_units_partial_missing`; when units are
-not provided or all `NA`, the column is `NA` and a
+Details), `design` (the design label from
+[`be_design()`](https://humanpred.github.io/pknca/reference/be_design.md):
+under `comparison = "pairwise"` when `design` is not supplied
+explicitly, each row reports the two-arm design of that reference-test
+pair, matching a two-arm-only call; under `comparison = "all_arms"` or
+when `design` is supplied explicitly, it reports the whole-study
+design), `units` (the endpoint's measurement units, which may differ
+between endpoints but must be consistent within each endpoint: mixed
+units stop with `pknca_error_be_units_mixed` and partially missing units
+stop with `pknca_error_be_units_partial_missing`; when units are not
+provided or all `NA`, the column is `NA` and a
 `pknca_warning_be_units_missing` warning is signaled), the reference and
 test geometric means with their 90% confidence intervals on the
 measurement scale (`gm_reference`, `gm_reference_lower`,
@@ -203,16 +222,17 @@ effect, requiring `lme4`, `lmerTest`, and `emmeans`, so
 balanced data, while parallel designs keep the subject-free `lm` fit),
 `gmr_percent`, `ci_lower`, `ci_upper`, `cvwr_percent`, `cvwt_percent`,
 `swr`, `rule`, `limit_lower`, `limit_upper`, `criterion`, `regulator`,
-`model_type`, and `pass`. `rule` names the criterion the row's decision
-used: `"ABE"` (the confidence interval within 80.00-125.00%), `"ABEL"`
-(the confidence interval within widened limits), `"PE"` (the point
-estimate alone within 80.00-125.00%), `"RSABE"` (the reference-scaled
-bound), `"NTID"`, or `"HVNTID"`. `limit_*` are `NA` for the RSABE
-criterion and `criterion` is `NA` for the limit-based frameworks. For
-`regulator = "descriptive"` the `rule`, `limit_lower`, `limit_upper`,
-`criterion`, and `pass` columns are omitted. A `caption` attribute
-documents the model, the decision rule for each endpoint, and its source
-guidance, or states that no regulatory decision was applied.
+`model_type`, `comparison`, and `pass`. `rule` names the criterion the
+row's decision used: `"ABE"` (the confidence interval within
+80.00-125.00%), `"ABEL"` (the confidence interval within widened
+limits), `"PE"` (the point estimate alone within 80.00-125.00%),
+`"RSABE"` (the reference-scaled bound), `"NTID"`, or `"HVNTID"`.
+`limit_*` are `NA` for the RSABE criterion and `criterion` is `NA` for
+the limit-based frameworks. For `regulator = "descriptive"` the `rule`,
+`limit_lower`, `limit_upper`, `criterion`, and `pass` columns are
+omitted. A `caption` attribute documents the model, the decision rule
+for each endpoint, and its source guidance, or states that no regulatory
+decision was applied.
 
 ## Details
 
@@ -297,6 +317,20 @@ the GCC require; the endpoints in `widen_endpoints` still widen. Health
 Canada judges the Cmax group by its point estimate unless an endpoint is
 named in `widen_endpoints`.
 
+In multi-arm studies (more than two treatment arms),
+`comparison = "pairwise"` (the default) analyzes each
+test-versus-reference comparison on the data of those two arms only,
+excluding other treatment arms, as recommended by ICH M13A (2024,
+section 2.2.3) and the EMA bioequivalence guideline
+(CPMP/EWP/QWP/1401/98 Rev. 1). Every reported quantity for a comparison
+(`gm_*` for both arms, `gmr_percent`, confidence interval, degrees of
+freedom, and any residual or within-subject variance used by the
+decision) comes from that two-arm fit. `comparison = "all_arms"` fits a
+single model across all arms for every model type (including
+fixed-effects ANOVA). Two-arm studies give identical estimates under
+both options. Sparse bootstraps have no joint multi-arm model, so only
+`"pairwise"` is supported for `PKNCAresults_sparse_bootstrap`.
+
 For the results of a sparse bootstrap (Shen and Machado 2017; see
 [`sparse_bootstrap()`](https://humanpred.github.io/pknca/reference/sparse_bootstrap.md)),
 there is one estimate per treatment, from the sparse data, rather than
@@ -321,6 +355,13 @@ surviving replicate count out of `n_boot`.
   percentile intervals of a sparse bootstrap (Shen and Machado 2017)
 
 ## References
+
+International Council for Harmonisation. ICH M13A: Bioequivalence for
+immediate-release solid oral dosage forms. Step 4, 23 July 2024, section
+2.2.3.
+
+European Medicines Agency. Guideline on the investigation of
+bioequivalence. CPMP/EWP/QWP/1401/98 Rev. 1/Corr\*\*, 2010.
 
 Shen M, Machado SG. Bioequivalence evaluation of sparse sampling
 pharmacokinetics data using bootstrap resampling method. Journal of
@@ -369,7 +410,7 @@ be_assess(d, reference_col = "treatment", reference_value = "R",
           endpoints = "cmax", regulator = "EMA")
 #> Warning: Units were not found in the data; `units` is `NA`. Supply units via a PKNCAresults object or `PPSTRESU`/`PPORRESU` columns.
 #> Bioequivalence assessment: EMA (model_type lmer, 90% CI)
-#> Design: full_replicate
+#> Design: full_replicate, comparison: pairwise
 #> 
 #>  endpoint test  n         design units gm_reference gm_reference_lower
 #>      cmax    T 24 full_replicate  <NA>       114.44              95.46
@@ -377,8 +418,8 @@ be_assess(d, reference_col = "treatment", reference_value = "R",
 #>               137.2  112.15         93.55        134.46          98    85.72
 #>  ci_upper cvwr_percent cvwt_percent  swr rule limit_lower limit_upper criterion
 #>    112.04        34.11        47.67 0.33 ABEL       77.71      128.68        NA
-#>  regulator model_type pass
-#>        EMA       lmer TRUE
+#>  regulator model_type comparison pass
+#>        EMA       lmer   pairwise TRUE
 #> 
 #> Caption: EMA bioequivalence assessment (90% CI). Geometric means and the geometric mean ratio are least-squares means from a mixed-effects model (lmerTest::lmer, Satterthwaite degrees of freedom); the 90% CI comes from exponentiated least-squares-mean differences (emmeans). The confidence-interval limits of cmax widen with the within-reference variability (ABEL) when CVwR exceeds 30%, capped per the regulator. Source: EMA Guideline on the Investigation of Bioequivalence (CPMP/EWP/QWP/1401/98 Rev. 1), sections 4.1.8 and 4.1.10. Within-formulation variances (swR, swT) are estimated by ANOVA on each formulation's replicates.
 #> 

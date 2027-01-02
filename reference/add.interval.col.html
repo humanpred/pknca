@@ -130,7 +130,8 @@ name is used.)</p></dd>
 
 <dt id="arg-depends">depends<a class="anchor" aria-label="anchor" href="#arg-depends"></a></dt>
 <dd><p>Character vector of columns that must be run before this
-column.</p></dd>
+column.  Circular dependencies (including a parameter depending on itself)
+raise <code>pknca_error_interval_cols_dependency_cycle</code>.</p></dd>
 
 
 <dt id="arg-desc">desc<a class="anchor" aria-label="anchor" href="#arg-desc"></a></dt>

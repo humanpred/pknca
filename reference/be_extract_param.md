@@ -15,7 +15,12 @@ and `emmeans`), while parallel designs use the subject-free `lm` fit.
 ## Usage
 
 ``` r
-be_extract_param(fit, ds_ep, alpha = 0.1)
+be_extract_param(
+  fit,
+  ds_ep,
+  alpha = 0.1,
+  comparison = c("pairwise", "all_arms")
+)
 ```
 
 ## Arguments
@@ -33,6 +38,14 @@ be_extract_param(fit, ds_ep, alpha = 0.1)
 - alpha:
 
   The significance level; the confidence interval has level `1 - alpha`.
+
+- comparison:
+
+  How multi-arm endpoints (more than two treatment arms) are extracted:
+  `"pairwise"` (the default) extracts each reference-test pair from a
+  pairwise `be_fit` (`fit$pairs`); `"all_arms"` extracts all test arms
+  from a single all-arm `be_fit`. Must match how `fit` was created on
+  multi-arm data (`pknca_error_be_comparison_mismatch` otherwise).
 
 ## Value
 

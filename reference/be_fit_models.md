@@ -37,7 +37,8 @@ be_fit_models(
   covariates = NULL,
   heteroscedastic = FALSE,
   widen_endpoints = NULL,
-  widen_default = TRUE
+  widen_default = TRUE,
+  comparison = c("pairwise", "all_arms")
 )
 ```
 
@@ -145,6 +146,17 @@ be_fit_models(
   error;
   [`be_compare()`](https://humanpred.github.io/pknca/reference/be_compare.md)
   applies it to the expanding-limits frameworks only.
+
+- comparison:
+
+  How multi-arm studies (more than two treatment arms) are analyzed:
+  `"pairwise"` (the default) subsets each endpoint to the reference and
+  one test arm per comparison, excluding other arms per ICH M13A section
+  2.2.3 and the EMA bioequivalence guideline (CPMP/EWP/QWP/1401/98 Rev.
+  1); `"all_arms"` fits a single model over all arms for every model
+  type. Any other value stops with `pknca_error_be_comparison_invalid`.
+  For sparse bootstraps, `"all_arms"` stops with
+  `pknca_error_be_bootstrap_argument`.
 
 ## Value
 

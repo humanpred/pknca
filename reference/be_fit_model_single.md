@@ -1,15 +1,25 @@
 # Fit the bioequivalence model(s) for one endpoint
 
-`be_fit_model_single()` fits the average-BE model for a single endpoint
-and dispatches on `model_type` to `be_fit_model_lmer()`,
+`be_fit_model_single()` fits the primary average-BE model for a single
+endpoint and dispatches on `model_type` to `be_fit_model_lmer()`,
 `be_fit_model_nlme()`, `be_fit_model_gls()`, or `be_fit_model_anova()`.
-This is the only place model fitting happens. For the `"lmer"`,
-`"anova"`, and `"isc"` types the within-formulation ANOVA variances are
-also fit here; for `"nlme"` they come from the single mixed model. The
-`"isc"` type, the FDA path, also fits the FDA mixed-effects model for
-the unscaled ratio (treatment-specific between- and within-subject
-variances, Satterthwaite degrees of freedom, as in the FDA progesterone
-and warfarin guidance SAS code). Covariate columns carried by
+In multi-arm studies (more than two treatment arms),
+`comparison = "pairwise"` (the default) subsets `ds_ep` to each
+reference-test pair and fits one model per pair (stored in `$pairs`,
+keyed by test arm), matching
+[`be_assess()`](https://humanpred.github.io/pknca/reference/be_assess.md);
+`comparison = "all_arms"` fits a single model over all arms. For the
+`"lmer"`, `"anova"`, and `"isc"` types the within-formulation ANOVA
+variances are also fit here; for `"nlme"` they come from the single
+mixed model. The `"isc"` type, the FDA path, also fits the FDA
+mixed-effects model for the unscaled ratio (treatment-specific between-
+and within-subject variances, Satterthwaite degrees of freedom, as in
+the FDA progesterone and warfarin guidance SAS code). For
+repeated-measures `"anova"` and `"isc"`,
+[`be_extract_param()`](https://humanpred.github.io/pknca/reference/be_extract_param.md)
+additionally fits the fixed-subject ANOVA contrast model, the `"lmer"`
+arm-mean model, and the FDA within-formulation variances. Covariate
+columns carried by
 [`be_dataset()`](https://humanpred.github.io/pknca/reference/be_dataset.md)
 (`.cov_<name>`) enter every model as additive fixed effects.
 
@@ -19,7 +29,8 @@ and warfarin guidance SAS code). Covariate columns carried by
 be_fit_model_single(
   ds_ep,
   model_type = c("lmer", "nlme", "anova", "isc", "gls"),
-  scaling = TRUE
+  scaling = TRUE,
+  comparison = c("pairwise", "all_arms")
 )
 ```
 
@@ -45,13 +56,24 @@ be_fit_model_single(
   Logical; whether reference scaling is needed (controls whether the
   within-formulation variances are estimated).
 
+- comparison:
+
+  How multi-arm endpoints (more than two treatment arms) are fit:
+  `"pairwise"` (the default) fits a separate two-arm model for each
+  reference-test pair; `"all_arms"` fits one model over all arms.
+  Two-arm endpoints give identical fits under both options.
+
 ## Value
 
-An object of class `be_fit`: a list with `model_type`, the fitted
-`model`, (for lmer/anova/isc) `ref_var`/`test_var` within-formulation
-ANOVA variances, and (for isc with repeated measures) `fda`, the FDA
-mixed-model estimates. The endpoint's measurement units are attached as
-a `units` attribute (`NA_character_` when not provided); an endpoint
+An object of class `be_fit`. For two-arm endpoints or
+`comparison = "all_arms"`, it is a list with `model_type`, the fitted
+`model`, (for lmer/anova/isc) `ref_var`/`test_var`/`test_vars`
+within-formulation ANOVA variances, and (for isc with repeated measures)
+`fda`, the FDA mixed-model estimates. For multi-arm endpoints under
+`comparison = "pairwise"`, it is a list with `model_type` and `pairs`, a
+named list of two-arm `be_fit` objects keyed by test formulation. The
+endpoint's measurement units and `comparison` choice are attached as
+attributes (`units` is `NA_character_` when not provided); an endpoint
 whose rows have more than one unit, or a unit on some rows only, stops
 with `pknca_error_be_units_mixed`. An endpoint with fewer than two
 subjects, or without values for both the reference and a test
