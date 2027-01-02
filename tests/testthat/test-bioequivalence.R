@@ -1765,3 +1765,42 @@ test_that(".be_abort_lmer_failed re-signals pknca_error_* conditions with rlang:
   expect_s3_class(err_wrap, "pknca_error_be_not_estimable")
   expect_identical(err_wrap$parent, cnd_other)
 })
+
+test_that(".be_format_table rounds numeric columns and formats criterion", {
+  d <- data.frame(
+    endpoint = c("auclast", "cmax"),
+    n = c(24L, 24L),
+    gm_reference = c(100.126, NA_real_),
+    gmr_percent = c(102.2195, 98.7654),
+    ci_lower = c(95.1234, 91.1111),
+    ci_upper = c(109.8765, 107.2222),
+    swr = c(0.34567, NA_real_),
+    criterion = c(-0.0123456, NA_real_),
+    pass = c(TRUE, FALSE),
+    stringsAsFactors = FALSE
+  )
+  fmt_default <- PKNCA:::.be_format_table(d)
+  expect_identical(fmt_default$endpoint, c("auclast", "cmax"))
+  expect_identical(fmt_default$n, c(24L, 24L))
+  expect_identical(fmt_default$pass, c(TRUE, FALSE))
+  expect_equal(fmt_default$gm_reference, c(100.13, NA_real_))
+  expect_equal(fmt_default$gmr_percent, c(102.22, 98.77))
+  expect_equal(fmt_default$ci_lower, c(95.12, 91.11))
+  expect_equal(fmt_default$ci_upper, c(109.88, 107.22))
+  expect_equal(fmt_default$swr, c(0.35, NA_real_))
+  expect_equal(fmt_default$criterion, c(-0.01235, NA_real_))
+
+  fmt_three <- PKNCA:::.be_format_table(d, digits = 3)
+  expect_equal(fmt_three$swr, c(0.346, NA_real_))
+  expect_equal(fmt_three$criterion, c(-0.01235, NA_real_))
+
+  d_no_crit <- d[1L, c("endpoint", "gmr_percent")]
+  fmt_no_crit <- PKNCA:::.be_format_table(d_no_crit)
+  expect_identical(names(fmt_no_crit), c("endpoint", "gmr_percent"))
+  expect_equal(fmt_no_crit$gmr_percent, 102.22)
+
+  d_empty <- d[0L, ]
+  fmt_empty <- PKNCA:::.be_format_table(d_empty)
+  expect_identical(nrow(fmt_empty), 0L)
+  expect_identical(names(fmt_empty), names(d))
+})

@@ -356,17 +356,6 @@ pknca_units_table_build <- function(concu = NULL, doseu = NULL,
     } # nocov end
     # PPSTRESU may be duplicated because some differing original units may
     # converge (e.g. f.obs and deg.fluc)
-    allowed_cols <- c("PPTESTCD", "PPORRESU", "PPSTRESU", "conversion_factor")
-    if (length(setdiff(names(conversions), allowed_cols)) != 0L) { # nocov start
-      rlang::abort(
-        paste0(
-          "conversions must only have columns named 'PPTESTCD', 'PPORRESU', ",
-          "'PPSTRESU', and 'conversion_factor'"
-        ),
-        class = "pknca_error_units_conversions_extra_cols",
-        call = call
-      )
-    } # nocov end
     conversions <- pknca_units_fill_conversion_factors(
       conversions = conversions,
       call = call

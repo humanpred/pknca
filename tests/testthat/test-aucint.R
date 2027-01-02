@@ -1768,7 +1768,7 @@ aucint_impute_params <- function(d_conc, d_dose, intervals, route = "extravascul
       } else {
         PKNCAdata(o_conc, PKNCAdose(d_dose, dose ~ time | id, route = route), intervals = intervals)
       },
-      pknca_warning_interval_inconsistent_parameters = muffle_warning_condition
+      pknca_warning_interval_inconsistent_parameters = rlang::cnd_muffle
     )
   res <- suppressWarnings(as.data.frame(pk.nca(o_data)))
   stats::setNames(res$PPORRES, res$PPTESTCD)
@@ -1942,13 +1942,13 @@ test_that("the IV interval forms under each start imputation after an earlier IV
           PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
           intervals = aucint_iv_intervals(current_impute, requested)
         ),
-        pknca_warning_interval_inconsistent_parameters = muffle_warning_condition
+        pknca_warning_interval_inconsistent_parameters = rlang::cnd_muffle
       )
     expect_no_warning(
       res <-
         withCallingHandlers(
           as.data.frame(pk.nca(o_data)),
-          pknca_warning_interval_inconsistent_parameters = muffle_warning_condition
+          pknca_warning_interval_inconsistent_parameters = rlang::cnd_muffle
         )
     )
     expect_identical(

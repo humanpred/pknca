@@ -21,9 +21,8 @@ dose_interval_nominal_hours <- function() {
 # leaves nothing to match, and the intervals come from the data.
 regimen_candidates <- function(tau.choices, timeu) {
   if (!identical(tau.choices, NA)) {
-    values <- sort(tau.choices[tau.choices > 0])
-    keep <- c(TRUE, !time_same(values[-1], values[-length(values)]))[seq_along(values)]
-    return(list(values = values[keep], explicit = TRUE))
+    values <- sort_unique_time(tau.choices[tau.choices > 0])
+    return(list(values = values, explicit = TRUE))
   }
   if (is.null(timeu)) {
     return(list(values = dose_interval_nominal_hours(), explicit = FALSE))

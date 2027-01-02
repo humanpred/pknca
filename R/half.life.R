@@ -246,12 +246,10 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
     PKNCA.choose.option(name="max.hl.points", value=max.hl.points, options=options)
   min.hl.start.time <-
     PKNCA.choose.option(name="min.hl.start.time", value=min.hl.start.time, options=options)
-  if (!manual_selection && max.hl.points <= min.hl.points) {
-    rlang::abort(
-      sprintf(
-        "max.hl.points (%g) must be more than min.hl.points (%g)",
-        max.hl.points, min.hl.points
-      ),
+  if (!manual_selection) {
+    assert_hl_points_order(
+      min.hl.points = min.hl.points,
+      max.hl.points = max.hl.points,
       class = "pknca_error_max_hl_points_not_above_min"
     )
   }

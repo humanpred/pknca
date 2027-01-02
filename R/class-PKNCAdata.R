@@ -431,10 +431,7 @@ pknca_group_warning_prefix <- function(group) {
   if (ncol(group) == 0) {
     return("")
   }
-  paste0(
-    paste(names(group), unlist(lapply(group, as.character)), sep="=", collapse="; "),
-    ": "
-  )
+  paste0(name_value_text(group, collapse = "; "), ": ")
 }
 
 #' Warn when the default single-dose intervals are used with a time unit that is

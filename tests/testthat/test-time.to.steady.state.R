@@ -2932,3 +2932,111 @@ test_that("min.points requires a finite whole number >= 3 with pknca_error_tss_m
     class = "pknca_warning_min_points_length"
   )
 })
+
+test_that("tss_gnls_messages formats non-missing entries for any fit field", {
+  fits <- list(
+    groups = data.frame(treatment = c("A", "B", "C"), subject = c("1", "2", "3")),
+    failure = c(NA_character_, "did not converge", NA_character_),
+    insufficient = c("2 trough(s)", NA_character_, "1 trough(s)")
+  )
+  expect_identical(
+    tss_gnls_messages(fits, output = "individual", field = "failure"),
+    "individual (treatment B, subject 2): did not converge"
+  )
+  expect_identical(
+    tss_gnls_messages(fits, output = "individual", field = "insufficient"),
+    c(
+      "individual (treatment A, subject 1): 2 trough(s)",
+      "individual (treatment C, subject 3): 1 trough(s)"
+    )
+  )
+
+  # Single group with no grouping columns
+  fits_one <- list(
+    groups = data.frame(row.names = 1L),
+    failure = "singular gradient",
+    insufficient = NA_character_
+  )
+  expect_identical(
+    tss_gnls_messages(fits_one, output = "single", field = "failure"),
+    "single: singular gradient"
+  )
+  expect_identical(
+    tss_gnls_messages(fits_one, output = "single", field = "insufficient"),
+    character(0)
+  )
+
+  # Degenerate: empty groups and all-NA field
+  fits_empty <- list(
+    groups = data.frame(subject = character(0)),
+    failure = character(0),
+    insufficient = character(0)
+  )
+  expect_identical(
+    tss_gnls_messages(fits_empty, output = "individual", field = "failure"),
+    character(0)
+  )
+})
+
+test_that("tss_check_unit_interval validates scalar (0, 1) arguments", {
+  expect_identical(
+    tss_check_unit_interval(
+      x = 0.95,
+      name = "level",
+      multiple_class = "pknca_warning_tss_level_multiple",
+      range_class = "pknca_error_tss_level_range"
+    ),
+    0.95
+  )
+  expect_warning(
+    val <- tss_check_unit_interval(
+      x = c(0.9, 0.8),
+      name = "level",
+      multiple_class = "pknca_warning_tss_level_multiple",
+      range_class = "pknca_error_tss_level_range"
+    ),
+    regexp = "Only first value of level is being used",
+    class = "pknca_warning_tss_level_multiple"
+  )
+  expect_identical(val, 0.9)
+
+  # Degenerate and invalid inputs
+  expect_error(
+    tss_check_unit_interval(
+      x = numeric(0),
+      name = "level",
+      multiple_class = "pknca_warning_tss_level_multiple",
+      range_class = "pknca_error_tss_level_range"
+    ),
+    class = "pknca_error_tss_argument_invalid"
+  )
+  expect_error(
+    tss_check_unit_interval(
+      x = NA_real_,
+      name = "tss.fraction",
+      multiple_class = "pknca_warning_tss_fraction_multiple",
+      range_class = "pknca_error_tss_fraction_range"
+    ),
+    class = "pknca_error_tss_argument_invalid"
+  )
+  expect_error(
+    tss_check_unit_interval(
+      x = 0,
+      name = "tss.fraction",
+      multiple_class = "pknca_warning_tss_fraction_multiple",
+      range_class = "pknca_error_tss_fraction_range"
+    ),
+    regexp = "tss.fraction must be between 0 and 1, exclusive",
+    class = "pknca_error_tss_fraction_range"
+  )
+  expect_error(
+    tss_check_unit_interval(
+      x = 1,
+      name = "level",
+      multiple_class = "pknca_warning_tss_level_multiple",
+      range_class = "pknca_error_tss_level_range"
+    ),
+    regexp = "level must be between 0 and 1, exclusive",
+    class = "pknca_error_tss_level_range"
+  )
+})

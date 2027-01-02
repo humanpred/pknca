@@ -3053,7 +3053,7 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
 # model's own contrasts on the next step).
 .be_muffle_contrasts_dropped <- function(w) {
   if (startsWith(conditionMessage(w), "contrasts dropped from factor ")) {
-    invokeRestart("muffleWarning")
+    rlang::cnd_muffle(w)
   }
 }
 
@@ -3828,16 +3828,9 @@ be_fit_models <- function(object, reference_col, reference_value,
   }
 }
 
-# Muffle `pknca_warning_be_few_replicated_subjects` when classifying a
-# reference-test pair's design label after the whole-study design check.
-.be_muffle_few_replicated <- function(w) {
-  if (inherits(w, "pknca_warning_be_few_replicated_subjects")) {
-    invokeRestart("muffleWarning")
-  }
-}
-
 # Two-arm design label for the `(reference, test_level)` pair from
-# `ds$design_rows`.
+# `ds$design_rows`.  Muffles `pknca_warning_be_few_replicated_subjects` after
+# the whole-study design check.
 .be_pair_design_label <- function(test_level, ds) {
   trt_col <- ds$columns$treatment
   keep <- as.character(ds$design_rows[[trt_col]]) %in%
@@ -3848,7 +3841,7 @@ be_fit_models <- function(object, reference_col, reference_value,
       pair_rows, ds$columns$subject, ds$columns$sequence,
       ds$columns$period, trt_col, ds$reference_value
     )$design,
-    warning = .be_muffle_few_replicated
+    pknca_warning_be_few_replicated_subjects = rlang::cnd_muffle
   )
 }
 
@@ -4524,9 +4517,9 @@ as.data.frame.be_assess <- function(x, ...) {
   x
 }
 
-#' @export
-format.be_assess <- function(x, digits = 2, ...) {
-  d <- as.data.frame(x)
+# Round the numeric estimate/limit columns and format the RSABE criterion for
+# display in bioequivalence tables.
+.be_format_table <- function(d, digits = 2) {
   round_cols <- c(
     "gm_reference", "gm_reference_lower", "gm_reference_upper",
     "gm_test", "gm_test_lower", "gm_test_upper",
@@ -4540,6 +4533,11 @@ format.be_assess <- function(x, digits = 2, ...) {
     d$criterion <- signif(d$criterion, 4)
   }
   d
+}
+
+#' @export
+format.be_assess <- function(x, digits = 2, ...) {
+  .be_format_table(as.data.frame(x), digits = digits)
 }
 
 #' @export
@@ -4785,13 +4783,7 @@ print.be_compare <- function(x, ...) {
     "regulator", "endpoint", "test", "gmr_percent", "ci_lower", "ci_upper",
     "cvwr_percent", "rule", "limit_lower", "limit_upper", "criterion", "pass"
   )
-  d <- d[, intersect(show, names(d)), drop = FALSE]
-  for (cc in intersect(c("gmr_percent", "ci_lower", "ci_upper", "cvwr_percent", "limit_lower", "limit_upper"), names(d))) {
-    d[[cc]] <- round(d[[cc]], 2)
-  }
-  if ("criterion" %in% names(d)) {
-    d$criterion <- signif(d$criterion, 4)
-  }
+  d <- .be_format_table(d[, intersect(show, names(d)), drop = FALSE])
   print.data.frame(d, row.names = FALSE, ...)
   invisible(x)
 }
