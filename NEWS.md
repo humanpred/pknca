@@ -81,17 +81,25 @@ the dosing including dose amount and route.
   silently ignoring transformations, dropping duplicates, or picking the wrong
   `subject`) now abort with `pknca_error_formula_structure`.
 
-* The six ratio parameters with CDISC controlled-terminology overrides
-  (`ratio.cmax`, `ratio.auclast`, `ratio.aucinf.obs`, `ratio.aucinf.pred`,
-  `ratio.aucint.last`, and `ratio.aucint.all`) now use published CDISC
-  `PKPARMCD` (`C85839`) and `PKPARM` (`C85493`) terms in `pknca_cdisc_codes()`
-  and `as.data.frame(<PKNCAresults>, out_format = "cdisc")`:  `RACMAX`
-  ("Ratio CMAX"), `RAAUCLST` ("Ratio AUC to Last Nonzero Conc"), `RAAUCIFO`
-  ("Ratio AUC Infinity Obs"), `RAAUCIFP` ("Ratio AUC Infinity Pred"), and
-  `RAAUCINT` ("Ratio AUC from T1 to T2", shared by `ratio.aucint.last` and
-  `ratio.aucint.all`), replacing the non-CT codes `RCMAX`, `RAUCLST`,
-  `RAUCIFO`, `RAUCIFP`, `RAUCINL`, and `RAUCINA` and their generic `PPTEST`
-  text.  Pretty names and descriptions are unchanged.
+* Ratio (`ratio.*`) and metabolite-to-parent ratio (`mr.*`) parameters whose
+  base has a matching CDISC controlled-terminology term now use published
+  CDISC `PKPARMCD` (`C85839`) and `PKPARM` (`C85493`) terms in
+  `pknca_cdisc_codes()` and
+  `as.data.frame(<PKNCAresults>, out_format = "cdisc")`:  `RACMAX` ("Ratio
+  CMAX") for `cmax`; `RACMIN` ("Ratio Min Conc") for `cmin`; `RACTRGH` ("Ratio
+  Conc Trough") for `ctrough`; `RACAVG` ("Ratio Average Concentration") for
+  every `cav.*` variant; `RARECINT` ("Ratio Amt Rec from T1 to T2") for `ae`;
+  `RAAUCLST` ("Ratio AUC to Last Nonzero Conc") for `auclast` and `aucivlast`;
+  `RAAUCALL` ("Ratio AUC All") for `aucall` and `aucivall`; `RAAUCIFO` ("Ratio
+  AUC Infinity Obs") for `aucinf.obs` and `aucivinf.obs`; `RAAUCIFP` ("Ratio
+  AUC Infinity Pred") for `aucinf.pred` and `aucivinf.pred`; and `RAAUCINT`
+  ("Ratio AUC from T1 to T2") for every `aucint.*` and `aucivint.*` variant
+  (32 bases, 64 parameters across `ratio.*` and `mr.*`), replacing the non-CT
+  codes `RCMAX`, `RAUCLST`, `RAUCIFO`, `RAUCIFP`, `RAUCINL`, and `RAUCINA`,
+  the unmapped parameter-name codes, and their generic `PPTEST` text.  The six
+  bases without a specific CDISC ratio term (`c0`, `clast.obs`, `cstart`,
+  `ceoi`, `aucabove.predose.all`, and `aucabove.trough.all`) keep their
+  parameter name as `PPTESTCD`.  Pretty names and descriptions are unchanged.
 
 * `as.data.frame(<PKNCAresults>, out_format = "wide")` now returns one row per
   group and interval even when some parameters are excluded (with

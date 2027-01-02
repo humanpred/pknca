@@ -212,41 +212,81 @@ parameter_pattern_match <- function(pattern, all_params) {
 
 # ratio.<base> ####
 
-# The ratios with a controlled-terminology code and text, with the label used
-# in their wording.  Any other ratio is labelled from its base's pretty name,
-# and its PPTESTCD is its name.
-ratio_overrides <- function() {
-  list(
-    cmax = list(
-      label = "Cmax",
-      pptestcd = "RACMAX",
-      pptest = "Ratio CMAX"
+# The six ratios registered early in R/secondary-parameters.R to preserve their
+# places in the registry, with the short label used in their pretty names and
+# descriptions.  Any other ratio is labelled from its base's pretty name.
+ratio_label_overrides <- function() {
+  c(
+    cmax = "Cmax",
+    auclast = "AUClast",
+    aucinf.obs = "AUCinf,obs",
+    aucinf.pred = "AUCinf,pred",
+    aucint.last = "AUCint,last",
+    aucint.all = "AUCint,all"
+  )
+}
+
+# Map each base in `bases` to a single CDISC PPTESTCD/PPTEST pair.
+ratio_cdisc_entry <- function(bases, pptestcd, pptest) {
+  checkmate::assert_character(bases, min.len = 1L, any.missing = FALSE)
+  checkmate::assert_string(pptestcd, min.chars = 1L, na.ok = FALSE)
+  checkmate::assert_string(pptest, min.chars = 1L, na.ok = FALSE)
+  entry <- list(pptestcd = pptestcd, pptest = pptest)
+  stats::setNames(rep(list(entry), length(bases)), bases)
+}
+
+# Published CDISC PKPARMCD (C85839) and PKPARM (C85493) terms for ratios of two
+# values of a base parameter, shared by `ratio.<base>` and `mr.<base>`.  In
+# CDISC SDTM PP, `RA*` codes cover interval ratios and metabolite-to-parent
+# ratios (with the reference relationship in `PPANMETH`), and IV-bolus
+# C0-back-extrapolated variants share the codes of their plain counterparts.
+# Bases absent from this map have no matching CT term and keep their PKNCA
+# parameter name as `pptestcd_cdisc`.
+ratio_cdisc_overrides <- function() {
+  c(
+    ratio_cdisc_entry(
+      c("auclast", "aucivlast"),
+      "RAAUCLST",
+      "Ratio AUC to Last Nonzero Conc"
     ),
-    auclast = list(
-      label = "AUClast",
-      pptestcd = "RAAUCLST",
-      pptest = "Ratio AUC to Last Nonzero Conc"
+    ratio_cdisc_entry(
+      c("aucall", "aucivall"),
+      "RAAUCALL",
+      "Ratio AUC All"
     ),
-    aucinf.obs = list(
-      label = "AUCinf,obs",
-      pptestcd = "RAAUCIFO",
-      pptest = "Ratio AUC Infinity Obs"
+    ratio_cdisc_entry(
+      c("aucinf.obs", "aucivinf.obs"),
+      "RAAUCIFO",
+      "Ratio AUC Infinity Obs"
     ),
-    aucinf.pred = list(
-      label = "AUCinf,pred",
-      pptestcd = "RAAUCIFP",
-      pptest = "Ratio AUC Infinity Pred"
+    ratio_cdisc_entry(
+      c("aucinf.pred", "aucivinf.pred"),
+      "RAAUCIFP",
+      "Ratio AUC Infinity Pred"
     ),
-    aucint.last = list(
-      label = "AUCint,last",
-      pptestcd = "RAAUCINT",
-      pptest = "Ratio AUC from T1 to T2"
+    ratio_cdisc_entry(
+      c(
+        "aucint.last", "aucint.all", "aucint.inf.obs", "aucint.inf.pred",
+        "aucivint.last", "aucivint.all", "aucivint.inf.obs",
+        "aucivint.inf.pred"
+      ),
+      "RAAUCINT",
+      "Ratio AUC from T1 to T2"
     ),
-    aucint.all = list(
-      label = "AUCint,all",
-      pptestcd = "RAAUCINT",
-      pptest = "Ratio AUC from T1 to T2"
-    )
+    ratio_cdisc_entry("cmax", "RACMAX", "Ratio CMAX"),
+    ratio_cdisc_entry("cmin", "RACMIN", "Ratio Min Conc"),
+    ratio_cdisc_entry(
+      c(
+        "cav.last", "cav.all", "cav.int.last", "cav.int.all",
+        "cav.int.inf.obs", "cav.int.inf.pred",
+        "cav.iv.last", "cav.iv.all", "cav.ivint.last", "cav.ivint.all",
+        "cav.ivint.inf.obs", "cav.ivint.inf.pred"
+      ),
+      "RACAVG",
+      "Ratio Average Concentration"
+    ),
+    ratio_cdisc_entry("ctrough", "RACTRGH", "Ratio Conc Trough"),
+    ratio_cdisc_entry("ae", "RARECINT", "Ratio Amt Rec from T1 to T2")
   )
 }
 
@@ -307,21 +347,24 @@ rule_desc_fit <- function(candidates) {
 }
 
 ratio_rule_make <- function(base, spec) {
-  override <- ratio_overrides()[[base]]
-  label <- if (is.null(override)) spec$pretty_name else override$label
-  pptestcd <-
-    if (is.null(override)) paste0("ratio.", base) else override$pptestcd
+  label_override <- ratio_label_overrides()[base]
+  label <- if (is.na(label_override)) {
+    spec$pretty_name
+  } else {
+    unname(label_override)
+  }
+  cdisc <- ratio_cdisc_overrides()[[base]]
+  pptestcd <- if (is.null(cdisc)) paste0("ratio.", base) else cdisc$pptestcd
   # SDTM limits PPTEST to 40 characters, as for the description
-  pptest <-
-    if (is.null(override)) {
-      rule_desc_fit(c(
-        sprintf("Ratio of %s to Reference", label),
-        sprintf("Ratio of %s to Reference", base),
-        sprintf("Ratio of %s to Ref", base)
-      ))
-    } else {
-      override$pptest
-    }
+  pptest <- if (is.null(cdisc)) {
+    rule_desc_fit(c(
+      sprintf("Ratio of %s to Reference", label),
+      sprintf("Ratio of %s to Reference", base),
+      sprintf("Ratio of %s to Ref", base)
+    ))
+  } else {
+    cdisc$pptest
+  }
   list(
     FUN = "pk.calc.ratio",
     values = c(FALSE, TRUE),
@@ -362,6 +405,9 @@ mr_rule_make <- function(base, spec) {
       sprintf("Metabolite to parent ratio of %s", base),
       sprintf("Met/parent ratio of %s", base)
     ))
+  cdisc <- ratio_cdisc_overrides()[[base]]
+  pptestcd <- if (is.null(cdisc)) paste0("mr.", base) else cdisc$pptestcd
+  pptest <- if (is.null(cdisc)) desc else cdisc$pptest
   list(
     FUN = "pk.calc.ratio",
     values = c(FALSE, TRUE),
@@ -370,8 +416,8 @@ mr_rule_make <- function(base, spec) {
     desc = desc,
     formalsmap = list(test = base, reference = pknca_ref(base)),
     depends = base,
-    pptestcd_cdisc = paste0("mr.", base),
-    pptest_cdisc = desc,
+    pptestcd_cdisc = pptestcd,
+    pptest_cdisc = pptest,
     selection = rule_member_selection(spec, concept = "metabolite_ratio"),
     summary =
       list(

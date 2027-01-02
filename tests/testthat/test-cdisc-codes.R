@@ -69,13 +69,15 @@ test_that("every registered CDISC PPTESTCD is <=8 characters and PPTEST is <=40 
       function(i) paste0(rules$prefix[i], ".", strsplit(rules$bases[i], split = ", ", fixed = TRUE)[[1]])
     ))
   no_confirmed_code <- to_check$parameter %in% rule_members & to_check$pptestcd_cdisc == to_check$parameter
-  # Every rule member but the six ratios that have codes
+  # Only the six bases with no specific CDISC ratio term keep their parameter
+  # name as PPTESTCD (for both ratio.* and mr.*)
+  unmapped_ratio_bases <- c(
+    "c0", "clast.obs", "cstart", "ceoi",
+    "aucabove.predose.all", "aucabove.trough.all"
+  )
   expect_setequal(
     unique(to_check$parameter[no_confirmed_code]),
-    setdiff(
-      rule_members,
-      paste0("ratio.", c("cmax", "auclast", "aucinf.obs", "aucinf.pred", "aucint.last", "aucint.all"))
-    )
+    c(paste0("ratio.", unmapped_ratio_bases), paste0("mr.", unmapped_ratio_bases))
   )
 
   over_code <- to_check[nchar(to_check$pptestcd_cdisc) > 8 & !no_confirmed_code, c("parameter", "variant", "pptestcd_cdisc")]
@@ -204,31 +206,170 @@ test_that("aumciv and vz.iv shared CDISC codes match cdiscdata CT decode text", 
   expect_equal(unname(decode[shared$pptestcd_cdisc]), shared$pptest_cdisc)
 })
 
-test_that("ratio_overrides() CDISC codes and texts are matching pairs in cdiscdata CT", {
-  skip_if_not_installed("cdiscdata")
+expected_ratio_cdisc_table <- function() {
+  data.frame(
+    base = c(
+      "auclast", "aucivlast",
+      "aucall", "aucivall",
+      "aucinf.obs", "aucivinf.obs",
+      "aucinf.pred", "aucivinf.pred",
+      "aucint.last", "aucint.all", "aucint.inf.obs", "aucint.inf.pred",
+      "aucivint.last", "aucivint.all", "aucivint.inf.obs", "aucivint.inf.pred",
+      "cmax", "cmin",
+      "cav.last", "cav.all", "cav.int.last", "cav.int.all",
+      "cav.int.inf.obs", "cav.int.inf.pred",
+      "cav.iv.last", "cav.iv.all", "cav.ivint.last", "cav.ivint.all",
+      "cav.ivint.inf.obs", "cav.ivint.inf.pred",
+      "ctrough", "ae"
+    ),
+    pptestcd = c(
+      rep("RAAUCLST", 2L),
+      rep("RAAUCALL", 2L),
+      rep("RAAUCIFO", 2L),
+      rep("RAAUCIFP", 2L),
+      rep("RAAUCINT", 8L),
+      "RACMAX", "RACMIN",
+      rep("RACAVG", 12L),
+      "RACTRGH", "RARECINT"
+    ),
+    pptest = c(
+      rep("Ratio AUC to Last Nonzero Conc", 2L),
+      rep("Ratio AUC All", 2L),
+      rep("Ratio AUC Infinity Obs", 2L),
+      rep("Ratio AUC Infinity Pred", 2L),
+      rep("Ratio AUC from T1 to T2", 8L),
+      "Ratio CMAX", "Ratio Min Conc",
+      rep("Ratio Average Concentration", 12L),
+      "Ratio Conc Trough", "Ratio Amt Rec from T1 to T2"
+    ),
+    stringsAsFactors = FALSE
+  )
+}
 
-  decode <- cdisc_pkparm_decode()
-  overrides <- PKNCA:::ratio_overrides()
+test_that("every ratio.* and mr.* CDISC mapping is enumerated and matches cdiscdata CT", {
+  expected <- expected_ratio_cdisc_table()
+  unmapped_bases <- c(
+    "c0", "clast.obs", "cstart", "ceoi",
+    "aucabove.predose.all", "aucabove.trough.all"
+  )
+
+  # All 38 rule bases are accounted for, with no overlap
+  rules <- pknca_parameter_rules()
+  all_bases <- strsplit(rules$bases[rules$prefix == "ratio"], ", ", fixed = TRUE)[[1L]]
+  expect_setequal(c(expected$base, unmapped_bases), all_bases)
+  expect_equal(intersect(expected$base, unmapped_bases), character(0))
+
+  overrides <- PKNCA:::ratio_cdisc_overrides()
+  expect_equal(names(overrides), expected$base)
   override_codes <- vapply(overrides, FUN = "[[", "pptestcd", FUN.VALUE = "")
   override_tests <- vapply(overrides, FUN = "[[", "pptest", FUN.VALUE = "")
-
-  expect_true(length(overrides) > 0L)
-  expect_true(
-    all(override_codes %in% names(decode)),
-    info = paste(
-      "Not in the CDISC PKPARMCD codelist:",
-      paste(setdiff(override_codes, names(decode)), collapse = ", ")
-    )
-  )
-  expect_equal(unname(decode[override_codes]), unname(override_tests))
+  expect_equal(unname(override_codes), expected$pptestcd)
+  expect_equal(unname(override_tests), expected$pptest)
   expect_true(all(nchar(override_codes) <= 8L))
   expect_true(all(nchar(override_tests) <= 40L))
 
-  codes <- pknca_cdisc_codes()
-  ratio_rows <- codes[match(paste0("ratio.", names(overrides)), codes$parameter), ]
-  expect_equal(ratio_rows$pptestcd_cdisc, unname(override_codes))
-  expect_equal(ratio_rows$pptest_cdisc, unname(override_tests))
-  expect_true(all(ratio_rows$in_ct))
+  codes <- suppressMessages(pknca_cdisc_codes())
+  for (prefix in c("ratio.", "mr.")) {
+    mapped_params <- paste0(prefix, expected$base)
+    mapped_rows <- codes[match(mapped_params, codes$parameter), ]
+    expect_equal(mapped_rows$pptestcd_cdisc, expected$pptestcd, info = prefix)
+    expect_equal(mapped_rows$pptest_cdisc, expected$pptest, info = prefix)
+
+    unmapped_params <- paste0(prefix, unmapped_bases)
+    unmapped_rows <- codes[match(unmapped_params, codes$parameter), ]
+    expect_equal(unmapped_rows$pptestcd_cdisc, unmapped_params, info = prefix)
+  }
+
+  skip_if_not_installed("cdiscdata")
+
+  decode <- cdisc_pkparm_decode()
+  expect_true(
+    all(expected$pptestcd %in% names(decode)),
+    info = paste(
+      "Not in the CDISC PKPARMCD codelist:",
+      paste(setdiff(expected$pptestcd, names(decode)), collapse = ", ")
+    )
+  )
+  expect_equal(unname(decode[expected$pptestcd]), expected$pptest)
+
+  for (prefix in c("ratio.", "mr.")) {
+    mapped_rows <- codes[match(paste0(prefix, expected$base), codes$parameter), ]
+    expect_true(all(mapped_rows$in_ct), info = prefix)
+    unmapped_rows <- codes[match(paste0(prefix, unmapped_bases), codes$parameter), ]
+    expect_true(all(!unmapped_rows$in_ct), info = prefix)
+  }
+})
+
+test_that("out_format = 'cdisc' emits published codes for newly mapped ratio.* and mr.* parameters", {
+  d_conc <- data.frame(
+    subject = 1,
+    analyte = rep(c("parent", "metab"), each = 5),
+    time = rep(c(0, 1, 2, 4, 8), 2),
+    conc = c(1, 10, 8, 4, 2, 2, 20, 16, 8, 4),
+    vol = rep(100, 10)
+  )
+  intervals <- data.frame(
+    analyte = c("parent", "metab"),
+    start = 0,
+    end = 8,
+    interval_id = c("par", NA),
+    auclast = TRUE,
+    aucall = TRUE,
+    cmin = TRUE,
+    ctrough = TRUE,
+    cav.last = TRUE,
+    ae = TRUE,
+    clast.obs = TRUE,
+    ratio.aucall = c(FALSE, TRUE),
+    ratio.aucall_ref = c(NA, "par"),
+    ratio.cmin = c(FALSE, TRUE),
+    ratio.cmin_ref = c(NA, "par"),
+    ratio.ctrough = c(FALSE, TRUE),
+    ratio.ctrough_ref = c(NA, "par"),
+    ratio.cav.last = c(FALSE, TRUE),
+    ratio.cav.last_ref = c(NA, "par"),
+    ratio.ae = c(FALSE, TRUE),
+    ratio.ae_ref = c(NA, "par"),
+    ratio.auclast = c(FALSE, TRUE),
+    ratio.auclast_ref = c(NA, "par"),
+    mr.auclast = c(FALSE, TRUE),
+    mr.auclast_ref = c(NA, "par"),
+    ratio.clast.obs = c(FALSE, TRUE),
+    ratio.clast.obs_ref = c(NA, "par")
+  )
+  o_res <- suppressWarnings(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject / analyte, volume = "vol"),
+    intervals = intervals
+  )))
+  cdisc <- as.data.frame(o_res, filter_requested = TRUE, out_format = "cdisc")
+
+  params <- c(
+    "ratio.aucall", "ratio.cmin", "ratio.ctrough", "ratio.cav.last",
+    "ratio.ae", "ratio.auclast", "mr.auclast", "ratio.clast.obs"
+  )
+  rows <- cdisc[match(params, cdisc$pknca_parameter), ]
+  expect_equal(rows$pknca_parameter, params)
+  expect_equal(
+    rows$PPTESTCD,
+    c(
+      "RAAUCALL", "RACMIN", "RACTRGH", "RACAVG",
+      "RARECINT", "RAAUCLST", "RAAUCLST", "ratio.clast.obs"
+    )
+  )
+  expect_equal(
+    rows$PPTEST,
+    c(
+      "Ratio AUC All",
+      "Ratio Min Conc",
+      "Ratio Conc Trough",
+      "Ratio Average Concentration",
+      "Ratio Amt Rec from T1 to T2",
+      "Ratio AUC to Last Nonzero Conc",
+      "Ratio AUC to Last Nonzero Conc",
+      "Ratio of Clast to Reference"
+    )
+  )
+  expect_equal(rows$PPORRES, rep(2, length(params)))
 })
 
 test_that("out_format = 'cdisc' keeps ratio.aucint.last and ratio.aucint.all apart under RAAUCINT", {
