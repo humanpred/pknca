@@ -1908,10 +1908,14 @@ analysis that relied on the generated intervals:
   calculation.  The derived interval is used for the calculation only and does
   not appear in `PKNCAresults$data$intervals`, and each linkage is reported with
   a `pknca_message_secondary_ref_created` message and named in `PPANMETH`.  When
-  no single reference can be derived, the affected results are `NA` with the
-  reason in the `exclude` column and one
-  `pknca_warning_secondary_auto_reference` warning per parameter, rather than
-  stopping the analysis (#76).
+  no single reference can be derived, or an automatically linked reference value
+  is missing, the affected results are `NA` with the reason in the `exclude`
+  column and one `pknca_warning_secondary_auto_reference` warning per parameter,
+  rather than stopping the analysis; explicit `<parameter>_ref` links are
+  tracked per interval row and still stop with
+  `pknca_error_secondary_ref_value_missing` when a reference value is missing,
+  even when an automatic link for the same parameter points to the same
+  `interval_id` (#76).
 
 * `PKNCAdata()` gains `group_ref`, a data.frame of group values steering which
   profiles the derivation may use.  It narrows an otherwise ambiguous choice

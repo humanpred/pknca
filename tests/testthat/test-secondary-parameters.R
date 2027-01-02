@@ -2525,7 +2525,7 @@ test_that("a missing automatically linked own-side value degrades to NA", {
       options = list(),
       secondary_auto =
         list(
-          links = data.frame(param = "clr.last", ref_id = "autoref1"),
+          links = data.frame(param = "clr.last", row = 2L, ref_id = "autoref1"),
           failures =
             data.frame(
               PCSPEC = character(0), start = numeric(0), end = numeric(0),
@@ -4371,7 +4371,9 @@ test_that("pk_nca_secondary() honors skip_empty_auto_failures for unmatched fail
     ),
     options = list(),
     secondary_auto = list(
-      links = data.frame(param = character(0), ref_id = character(0)),
+      links = data.frame(
+        param = character(0), row = integer(0), ref_id = character(0)
+      ),
       failures = data.frame(
         PCSPEC = "urine",
         start = 0,
@@ -5227,6 +5229,209 @@ test_that("secondary lookup and batching helpers handle degenerate inputs", {
   expect_identical(
     PKNCA:::interval_collection_ends(iv_zd, integer(0), o_zero_dur),
     numeric(0)
+  )
+})
+
+test_that("an explicit link sharing a reference id with an automatic link still errors on missing reference", {
+  # Subject 1 has plasma, urine, and feces; Subject 2 has urine and feces only.
+  d_conc <- data.frame(
+    ID = c(rep(1, 3), rep(1, 2), rep(1, 2), rep(2, 2), rep(2, 2)),
+    PCSPEC = c(
+      rep("plasma", 3), rep("urine", 2), rep("feces", 2),
+      rep("urine", 2), rep("feces", 2)
+    ),
+    time = c(0, 12, 24, 0, 12, 0, 12, 0, 12, 0, 12),
+    conc = c(10, 5, 2, 100, 50, 20, 10, 80, 40, 15, 5),
+    volume = c(NA, NA, NA, 2, 2, 1, 1, 2, 2, 1, 1),
+    stringsAsFactors = FALSE
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | ID / PCSPEC, volume = "volume")
+
+  iv_exp_first <- data.frame(
+    PCSPEC = c("plasma", "urine", "feces"),
+    start = c(0, 0, 0),
+    end = c(24, 24, 24),
+    interval_id = c("p024", NA_character_, NA_character_),
+    auclast = c(TRUE, FALSE, FALSE),
+    ae = c(FALSE, TRUE, TRUE),
+    clr.last = c(FALSE, TRUE, TRUE),
+    clr.last_ref = c(NA_character_, "p024", NA_character_),
+    stringsAsFactors = FALSE
+  )
+  iv_auto_first <- iv_exp_first[c(1L, 3L, 2L), ]
+  rownames(iv_auto_first) <- NULL
+
+  # Expansion records only the automatic row in secondary_auto$links
+  exp_ef <- suppressMessages(
+    PKNCA:::expand_secondary_intervals(PKNCAdata(o_conc, intervals = iv_exp_first))
+  )
+  expect_identical(
+    exp_ef$secondary_auto$links,
+    data.frame(param = "clr.last", row = 3L, ref_id = "p024")
+  )
+  exp_af <- suppressMessages(
+    PKNCA:::expand_secondary_intervals(PKNCAdata(o_conc, intervals = iv_auto_first))
+  )
+  expect_identical(
+    exp_af$secondary_auto$links,
+    data.frame(param = "clr.last", row = 2L, ref_id = "p024")
+  )
+
+  # Explicit row before automatic row: aborts on the missing explicit reference
+  expect_error(
+    suppressMessages(pk.nca(PKNCAdata(o_conc, intervals = iv_exp_first))),
+    class = "pknca_error_secondary_ref_value_missing",
+    regexp = "ID=2, PCSPEC=urine.*'p024'"
+  )
+
+  # Automatic row before explicit row: also aborts on the explicit row
+  expect_error(
+    suppressMessages(pk.nca(PKNCAdata(o_conc, intervals = iv_auto_first))),
+    class = "pknca_error_secondary_ref_value_missing",
+    regexp = "ID=2, PCSPEC=urine.*'p024'"
+  )
+
+  # Automatic row alone still degrades to NA with a warning
+  iv_auto_only <- iv_exp_first[c(1L, 3L), ]
+  rownames(iv_auto_only) <- NULL
+  expect_warning(
+    res_auto <- muffle_interval_warnings(
+      suppressMessages(
+        pk.nca(
+          PKNCAdata(
+            o_conc,
+            intervals = iv_auto_only,
+            options = list(auc.method = "linear")
+          )
+        )
+      )
+    ),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  df_auto <- as.data.frame(res_auto)
+  clr_auto <- df_auto[df_auto$PPTESTCD == "clr.last", ]
+  expect_equal(nrow(clr_auto), 2L)
+  expect_equal(clr_auto$PPORRES[clr_auto$ID == 1], 30 / 132, tolerance = 1e-12)
+  expect_true(is.na(clr_auto$PPORRES[clr_auto$ID == 2]))
+  expect_match(
+    clr_auto$exclude[clr_auto$ID == 2],
+    "No reference profile is available for ID=2, PCSPEC=feces",
+    fixed = TRUE
+  )
+
+  # Explicit-only intervals produce an empty links table with the row column
+  iv_exp_only <- iv_exp_first[c(1L, 2L), ]
+  exp_only <- PKNCA:::expand_secondary_intervals(
+    PKNCAdata(o_conc, intervals = iv_exp_only)
+  )
+  expect_identical(
+    exp_only$secondary_auto$links,
+    data.frame(param = character(0), row = integer(0), ref_id = character(0))
+  )
+
+  # Same distinction on the single-pointer automatic path (Subject 2 has plasma
+  # only outside 0-24, so the finder links all feces groups to "p024" directly)
+  d_conc_out <- rbind(
+    d_conc,
+    data.frame(
+      ID = 2, PCSPEC = "plasma", time = 48, conc = 1, volume = NA_real_,
+      stringsAsFactors = FALSE
+    )
+  )
+  o_conc_out <- PKNCAconc(d_conc_out, conc ~ time | ID / PCSPEC, volume = "volume")
+  expect_error(
+    muffle_interval_warnings(
+      suppressMessages(pk.nca(PKNCAdata(o_conc_out, intervals = iv_exp_first)))
+    ),
+    class = "pknca_error_secondary_ref_value_missing",
+    regexp = "ID=2, PCSPEC=urine.*'p024'"
+  )
+  expect_error(
+    muffle_interval_warnings(
+      suppressMessages(pk.nca(PKNCAdata(o_conc_out, intervals = iv_auto_first)))
+    ),
+    class = "pknca_error_secondary_ref_value_missing",
+    regexp = "ID=2, PCSPEC=urine.*'p024'"
+  )
+  expect_warning(
+    res_auto_out <- muffle_interval_warnings(
+      suppressMessages(
+        pk.nca(
+          PKNCAdata(
+            o_conc_out,
+            intervals = iv_auto_only,
+            options = list(auc.method = "linear")
+          )
+        )
+      )
+    ),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  df_auto_out <- as.data.frame(res_auto_out)
+  clr_auto_out <- df_auto_out[df_auto_out$PPTESTCD == "clr.last", ]
+  expect_equal(
+    clr_auto_out$PPORRES[clr_auto_out$ID == 1],
+    30 / 132,
+    tolerance = 1e-12
+  )
+  expect_true(is.na(clr_auto_out$PPORRES[clr_auto_out$ID == 2]))
+  expect_identical(
+    clr_auto_out$exclude[clr_auto_out$ID == 2],
+    "Reference value 'auclast' is not available from the reference interval"
+  )
+
+  # When only the automatic row lacks a reference, the explicit row succeeds and
+  # the automatic row warns, regardless of row order
+  d_conc_ok_exp <- d_conc[!(d_conc$ID == 2 & d_conc$PCSPEC == "urine"), ]
+  o_conc_ok_exp <- PKNCAconc(
+    d_conc_ok_exp, conc ~ time | ID / PCSPEC, volume = "volume"
+  )
+  expect_warning(
+    res_ef_ok <- suppressMessages(
+      pk.nca(
+        PKNCAdata(
+          o_conc_ok_exp,
+          intervals = iv_exp_first,
+          options = list(auc.method = "linear")
+        )
+      )
+    ),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  expect_warning(
+    res_af_ok <- suppressMessages(
+      pk.nca(
+        PKNCAdata(
+          o_conc_ok_exp,
+          intervals = iv_auto_first,
+          options = list(auc.method = "linear")
+        )
+      )
+    ),
+    class = "pknca_warning_secondary_auto_reference"
+  )
+  clr_ef_ok <- as.data.frame(res_ef_ok)
+  clr_ef_ok <- clr_ef_ok[clr_ef_ok$PPTESTCD == "clr.last", ]
+  clr_af_ok <- as.data.frame(res_af_ok)
+  clr_af_ok <- clr_af_ok[clr_af_ok$PPTESTCD == "clr.last", ]
+  expect_equal(nrow(clr_ef_ok), 3L)
+  expect_equal(
+    clr_ef_ok$PPORRES[clr_ef_ok$ID == 1 & clr_ef_ok$PCSPEC == "urine"],
+    300 / 132,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    clr_ef_ok$PPORRES[clr_ef_ok$ID == 1 & clr_ef_ok$PCSPEC == "feces"],
+    30 / 132,
+    tolerance = 1e-12
+  )
+  expect_true(
+    is.na(clr_ef_ok$PPORRES[clr_ef_ok$ID == 2 & clr_ef_ok$PCSPEC == "feces"])
+  )
+  expect_equal(
+    clr_af_ok[order(clr_af_ok$ID, clr_af_ok$PCSPEC), ],
+    clr_ef_ok[order(clr_ef_ok$ID, clr_ef_ok$PCSPEC), ],
+    ignore_attr = TRUE
   )
 })
 
