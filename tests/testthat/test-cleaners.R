@@ -378,3 +378,513 @@ test_that("clean.conc.blq", {
       d.test[c(2,4),]
     )
 })
+
+test_that("clean_conc_blq_by_profile matches clean.conc.blq without dose splits", {
+  conc <- c(0, 50, 0, 10, 0)
+  time <- c(0, 1, 2, 4, 8)
+  # Without time.dose, with NA/empty time.dose, or with one dose at or before
+  # the earliest sample, the profile is not split.
+  expected <- clean.conc.blq(conc = conc, time = time)
+  expect_equal(
+    clean_conc_blq_by_profile(conc = conc, time = time),
+    expected
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(conc = conc, time = time, time.dose = NULL),
+    expected
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(conc = conc, time = time, time.dose = NA),
+    expected
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(conc = conc, time = time, time.dose = numeric(0)),
+    expected
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(conc = conc, time = time, time.dose = 0),
+    expected
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(conc = conc, time = time, time.dose = -1),
+    expected
+  )
+
+  # Single dose at time 0 with before.tmax/after.tmax and nonzero C0 matches
+  # clean.conc.blq() exactly.
+  rule_tmax <- list(before.tmax = "drop", after.tmax = "keep")
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = c(0, 50, 0),
+      time = c(0, 1, 24),
+      time.dose = 0,
+      conc.blq = rule_tmax
+    ),
+    clean.conc.blq(conc = c(0, 50, 0), time = c(0, 1, 24), conc.blq = rule_tmax)
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = c(10, 0, 5),
+      time = c(0, 1, 2),
+      time.dose = 0
+    ),
+    clean.conc.blq(conc = c(10, 0, 5), time = c(0, 1, 2))
+  )
+  rule_last <- list(first = "keep", middle = "drop", last = "drop")
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = c(10, 0, 0),
+      time = c(0, 1, 2),
+      time.dose = 0,
+      conc.blq = rule_last
+    ),
+    clean.conc.blq(conc = c(10, 0, 0), time = c(0, 1, 2), conc.blq = rule_last)
+  )
+})
+
+test_that("clean_conc_blq_by_profile cleans per dose profile with predose ending prior dose", {
+  # Multi-dose profile with washout before the second dose at 24 h
+  conc <- c(0, 8, 2, 0, 0, 8, 4, 2, 1)
+  time <- c(0, 1, 4, 12, 24, 25, 28, 36, 48)
+  expect_equal(
+    clean_conc_blq_by_profile(conc = conc, time = time, time.dose = c(0, 24)),
+    data.frame(conc = conc, time = time)
+  )
+
+  # Samples strictly before the first dose form a pre-first-dose profile ending
+  # at the first dose time.
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = c(2, 0, 50, 0, 60),
+      time = c(-1, 0, 2, 24, 26),
+      time.dose = c(0, 24)
+    ),
+    data.frame(conc = c(2, 0, 50, 0, 60), time = c(-1, 0, 2, 24, 26))
+  )
+
+  # First, middle, and last BLQ inside each of two doses, across conc.blq forms
+  conc_fml <- c(0, 0, 50, 0, 20, 0, 0, 60, 0, 30, 0)
+  time_fml <- c(0, 1, 2, 6, 12, 24, 25, 26, 30, 36, 48)
+  doses_fml <- c(0, 24, 48)
+
+  # Default: first = "keep", middle = "drop", last = "keep" drops rows 4 and 9
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = conc_fml,
+      time = time_fml,
+      time.dose = doses_fml
+    ),
+    structure(
+      data.frame(conc = conc_fml[-c(4L, 9L)], time = time_fml[-c(4L, 9L)]),
+      row.names = c(1:3, 5:8, 10:11)
+    )
+  )
+  # Scalar "keep", "drop", and numeric
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = conc_fml,
+      time = time_fml,
+      time.dose = doses_fml,
+      conc.blq = "keep"
+    ),
+    data.frame(conc = conc_fml, time = time_fml)
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = conc_fml,
+      time = time_fml,
+      time.dose = doses_fml,
+      conc.blq = "drop"
+    ),
+    structure(
+      data.frame(conc = c(50, 20, 60, 30), time = c(2, 12, 26, 36)),
+      row.names = c(3L, 5L, 8L, 10L)
+    )
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = conc_fml,
+      time = time_fml,
+      time.dose = doses_fml,
+      conc.blq = 0.5
+    ),
+    data.frame(
+      conc = c(0.5, 0.5, 50, 0.5, 20, 0.5, 0.5, 60, 0.5, 30, 0.5),
+      time = time_fml
+    )
+  )
+  # List first/middle/last with distinct numeric values per position
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = conc_fml,
+      time = time_fml,
+      time.dose = doses_fml,
+      conc.blq = list(first = 0.1, middle = 0.2, last = 0.3)
+    ),
+    data.frame(
+      conc = c(0.1, 0.1, 50, 0.2, 20, 0.3, 0.1, 60, 0.2, 30, 0.3),
+      time = time_fml
+    )
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = conc_fml,
+      time = time_fml,
+      time.dose = doses_fml,
+      conc.blq = list(first = "drop", middle = "keep", last = "drop")
+    ),
+    structure(
+      data.frame(
+        conc = c(50, 0, 20, 60, 0, 30),
+        time = c(2, 6, 12, 26, 30, 36)
+      ),
+      row.names = c(3:5, 8:10)
+    )
+  )
+  # List before.tmax/after.tmax evaluated per dose profile
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = conc_fml,
+      time = time_fml,
+      time.dose = doses_fml,
+      conc.blq = list(before.tmax = "drop", after.tmax = "keep")
+    ),
+    structure(
+      data.frame(
+        conc = conc_fml[-c(1L, 2L, 7L)],
+        time = time_fml[-c(1L, 2L, 7L)]
+      ),
+      row.names = c(3:6, 8:11)
+    )
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = conc_fml,
+      time = time_fml,
+      time.dose = doses_fml,
+      conc.blq = list(before.tmax = 0.1, after.tmax = 0.2)
+    ),
+    data.frame(
+      conc = c(0.1, 0.1, 50, 0.2, 20, 0.2, 0.1, 60, 0.2, 30, 0.2),
+      time = time_fml
+    )
+  )
+})
+
+test_that("clean_conc_blq_by_profile handles groups, per-group doses, unsorted input, and extra cols", {
+  # Per-subject dose schedules with unsorted times and a user column named .row
+  conc <- c(60, 0, 50, 0, 4, 0, 30, 0, 5)
+  time <- c(26, 24, 2, 0, 48, 36, 14, 12, 60)
+  subject <- c(1, 1, 1, 1, 1, 2, 2, 2, 2)
+  dosing <- data.frame(
+    subject = c("1", "1", "1", "2", "2", "2"),
+    time = c(0, 24, 48, 12, 36, 60)
+  )
+  res <- clean_conc_blq_by_profile(
+    conc = conc,
+    time = time,
+    .row = seq_along(conc) * 10L,
+    time.dose = dosing,
+    groups = list(subject = subject)
+  )
+  expect_equal(
+    res,
+    data.frame(
+      conc = conc,
+      time = time,
+      subject = subject,
+      .row = seq_along(conc) * 10L
+    )
+  )
+
+  # NA and literal "NA" keys stay distinct in per-group dosing lookup
+  res_na <- clean_conc_blq_by_profile(
+    conc = c(0, 50, 0, 60, 0, 50, 0, 60),
+    time = c(0, 2, 24, 26, 0, 2, 24, 26),
+    time.dose = data.frame(subject = c("NA", "NA"), time = c(0, 24)),
+    groups = list(subject = c(NA, NA, NA, NA, "NA", "NA", "NA", "NA"))
+  )
+  # NA subject has no doses in time.dose, so row 3 (24, 0) is middle and
+  # dropped; literal "NA" subject has doses at 0 and 24, so row 7 is kept.
+  expect_equal(
+    res_na,
+    structure(
+      data.frame(
+        conc = c(0, 50, 60, 0, 50, 0, 60),
+        time = c(0, 2, 26, 0, 2, 24, 26),
+        subject = c(NA, NA, NA, "NA", "NA", "NA", "NA")
+      ),
+      row.names = c(1:2, 4:8)
+    )
+  )
+})
+
+test_that("clean_conc_blq_by_profile handles degenerate inputs and invalid time.dose", {
+  # Empty input preserves column types and factor levels
+  subj_empty <- factor(character(0), levels = c("1", "2"))
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = numeric(0),
+      time = numeric(0),
+      time.dose = c(0, 24),
+      groups = list(subject = subj_empty)
+    ),
+    data.frame(conc = numeric(0), time = numeric(0), subject = subj_empty)
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = numeric(0),
+      time = numeric(0),
+      time.dose = data.frame(subject = character(0), time = numeric(0)),
+      groups = list(subject = subj_empty)
+    ),
+    data.frame(conc = numeric(0), time = numeric(0), subject = subj_empty)
+  )
+  # Single point, all-NA conc, all-zero conc, all-NA time in blq_dose_profile
+  expect_equal(
+    clean_conc_blq_by_profile(conc = 0, time = 0, time.dose = c(0, 24)),
+    data.frame(conc = 0, time = 0)
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = c(NA_real_, NA_real_),
+      time = c(0, 24),
+      time.dose = c(0, 24)
+    ),
+    data.frame(conc = numeric(0), time = numeric(0))
+  )
+  expect_equal(
+    blq_dose_profile(time = c(NA_real_, NA_real_), time.dose = c(0, 24)),
+    c(0L, 0L)
+  )
+  expect_equal(
+    clean_conc_blq_by_profile(
+      conc = c(0, 50, 0, 60),
+      time = c(0, 2, 24, 26),
+      time.dose = data.frame(subject = c("1", "1"), time = c(NA, NA)),
+      groups = list(subject = rep("1", 4))
+    ),
+    structure(
+      data.frame(
+        conc = c(0, 50, 60),
+        time = c(0, 2, 26),
+        subject = rep("1", 3)
+      ),
+      row.names = c(1L, 2L, 4L)
+    )
+  )
+
+  # Invalid time.dose raises pknca_error_blq_time_dose_invalid
+  expect_error(
+    clean_conc_blq_by_profile(conc = 1, time = 0, time.dose = "bad"),
+    class = "pknca_error_blq_time_dose_invalid"
+  )
+  expect_error(
+    clean_conc_blq_by_profile(
+      conc = numeric(0),
+      time = numeric(0),
+      time.dose = "bad"
+    ),
+    class = "pknca_error_blq_time_dose_invalid"
+  )
+  expect_error(
+    clean_conc_blq_by_profile(
+      conc = 1,
+      time = 0,
+      time.dose = data.frame(subject = "1"),
+      groups = list(subject = "1")
+    ),
+    class = "pknca_error_blq_time_dose_invalid"
+  )
+  expect_error(
+    clean_conc_blq_by_profile(
+      conc = 1,
+      time = 0,
+      time.dose = data.frame(subject = "1", time = "bad"),
+      groups = list(subject = "1")
+    ),
+    class = "pknca_error_blq_time_dose_invalid"
+  )
+  expect_error(
+    clean_conc_blq_by_profile(
+      conc = 1,
+      time = 0,
+      time.dose = data.frame(time = 0),
+      groups = list(subject = "1")
+    ),
+    class = "pknca_error_blq_time_dose_invalid"
+  )
+  expect_error(
+    clean_conc_blq_by_profile(
+      conc = numeric(0),
+      time = numeric(0),
+      time.dose = data.frame(other = character(0), time = numeric(0)),
+      groups = list(subject = character(0))
+    ),
+    class = "pknca_error_blq_time_dose_invalid"
+  )
+})
+
+test_that("blq_group_doses matches group keys by value across types and NA", {
+  # Integer against double (including values where as.character() uses
+  # scientific notation for double: 200000L -> "200000" vs 200000 -> "2e+05")
+  expect_equal(
+    blq_group_doses(
+      time.dose = data.frame(subject = rep(200000, 3), time = c(0, 24, 48)),
+      groups = list(subject = rep(200000L, 5)),
+      rows_by_group = list(1:5)
+    ),
+    list(c(0, 24, 48))
+  )
+  expect_equal(
+    blq_group_doses(
+      time.dose = data.frame(subject = rep(200000L, 3), time = c(0, 24, 48)),
+      groups = list(subject = rep(200000, 5)),
+      rows_by_group = list(1:5)
+    ),
+    list(c(0, 24, 48))
+  )
+
+  # Factor against character, character against factor, factor against factor
+  # with different level orders, and factor against integer
+  expect_equal(
+    blq_group_doses(
+      time.dose = data.frame(subject = c("a", "a", "b"), time = c(0, 24, 12)),
+      groups = list(
+        subject = factor(c("a", "a", "b", "b"), levels = c("b", "a"))
+      ),
+      rows_by_group = list(1:2, 3:4)
+    ),
+    list(c(0, 24), 12)
+  )
+  expect_equal(
+    blq_group_doses(
+      time.dose = data.frame(
+        subject = factor(c("a", "a", "b"), levels = c("b", "a")),
+        time = c(0, 24, 12)
+      ),
+      groups = list(subject = c("a", "a", "b", "b")),
+      rows_by_group = list(1:2, 3:4)
+    ),
+    list(c(0, 24), 12)
+  )
+  expect_equal(
+    blq_group_doses(
+      time.dose = data.frame(
+        subject = factor(c("b", "a", "a"), levels = c("b", "a", "c")),
+        time = c(12, 0, 24)
+      ),
+      groups = list(
+        subject = factor(c("a", "a", "b", "b"), levels = c("a", "b"))
+      ),
+      rows_by_group = list(1:2, 3:4)
+    ),
+    list(c(0, 24), 12)
+  )
+  expect_equal(
+    blq_group_doses(
+      time.dose = data.frame(subject = c(10L, 10L, 20L), time = c(0, 24, 12)),
+      groups = list(
+        subject = factor(c("10", "10", "20", "20"), levels = c("20", "10"))
+      ),
+      rows_by_group = list(1:2, 3:4)
+    ),
+    list(c(0, 24), 12)
+  )
+
+  # Character against character and character against integer
+  expect_equal(
+    blq_group_doses(
+      time.dose = data.frame(subject = c("S1", "S1", "S2"), time = c(0, 24, 6)),
+      groups = list(subject = c("S1", "S1", "S2")),
+      rows_by_group = list(1:2, 3L)
+    ),
+    list(c(0, 24), 6)
+  )
+  expect_equal(
+    blq_group_doses(
+      time.dose = data.frame(subject = rep("200000", 2), time = c(0, 24)),
+      groups = list(subject = rep(200000L, 3)),
+      rows_by_group = list(1:3)
+    ),
+    list(c(0, 24))
+  )
+
+  # NA matches NA across types, and stays distinct from literal "NA"
+  expect_equal(
+    blq_group_doses(
+      time.dose = data.frame(
+        subject = c(NA_real_, NA_real_, 200000),
+        time = c(0, 24, 12)
+      ),
+      groups = list(subject = c(NA_integer_, NA_integer_, 200000L)),
+      rows_by_group = list(1:2, 3L)
+    ),
+    list(c(0, 24), 12)
+  )
+  expect_equal(
+    blq_group_doses(
+      time.dose = data.frame(
+        subject = c(NA_character_, "NA", "NA"),
+        time = c(6, 0, 24)
+      ),
+      groups = list(subject = c(NA_character_, "NA", "NA")),
+      rows_by_group = list(1L, 2:3)
+    ),
+    list(6, c(0, 24))
+  )
+  expect_equal(
+    blq_group_doses(
+      time.dose = data.frame(subject = c("NA", "NA"), time = c(0, 24)),
+      groups = list(subject = c(NA_character_, NA_character_)),
+      rows_by_group = list(1:2)
+    ),
+    list(numeric(0))
+  )
+  expect_equal(
+    blq_group_doses(
+      time.dose = data.frame(
+        subject = c(NA_character_, "a"),
+        time = c(0, 24)
+      ),
+      groups = list(subject = factor(c(NA, "a"))),
+      rows_by_group = list(1L, 2L)
+    ),
+    list(0, 24)
+  )
+
+  # Multi-column keys (subject + treatment) and unmatched combinations
+  expect_equal(
+    blq_group_doses(
+      time.dose = data.frame(
+        subject = c(200000, 200000, 200000, 300000),
+        treatment = c("A", "A", "B", "A"),
+        time = c(0, 24, 12, 48)
+      ),
+      groups = list(
+        subject = c(200000L, 200000L, 300000L),
+        treatment = factor(c("A", "A", "B"), levels = c("B", "A"))
+      ),
+      rows_by_group = list(1:2, 3L)
+    ),
+    list(c(0, 24), numeric(0))
+  )
+
+  # Empty time.dose table and unmatched doses return empty numeric vectors
+  expect_equal(
+    blq_group_doses(
+      time.dose = data.frame(subject = numeric(0), time = numeric(0)),
+      groups = list(subject = c(200000L, 300000L)),
+      rows_by_group = list(1L, 2L)
+    ),
+    list(numeric(0), numeric(0))
+  )
+  expect_equal(
+    blq_group_doses(
+      time.dose = data.frame(subject = 999999, time = 0),
+      groups = list(subject = 200000L),
+      rows_by_group = list(1L)
+    ),
+    list(numeric(0))
+  )
+})

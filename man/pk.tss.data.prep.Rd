@@ -55,14 +55,21 @@ by the tss calculators.
 }
 \details{
 The BLQ rules (\code{conc.blq}, see \code{\link[=clean.conc.blq]{clean.conc.blq()}}) are applied to
-each concentration-time profile on its own, sorted by time:  each subject
-in each treatment (with \code{subject} and \code{treatment}), each subject (with
-\code{subject}), each treatment (with \code{treatment}), or all the concentrations
-(with neither).  So whether a BLQ concentration is first, middle, or last
-(or before or after Tmax) depends only on its own profile, not on other
-subjects or on the order of the rows.  Without \code{subject.dosing}, the rows
-are returned in the order given; with \code{subject.dosing}, they are ordered
-by time since first dose and subject.
+each dose profile within each concentration-time profile on its own,
+sorted by time:  each subject in each treatment (with \code{subject} and
+\code{treatment}), each subject (with \code{subject}), each treatment (with
+\code{treatment}), or all the concentrations (with neither).  Within each
+group, a sample at a dose time is predose and ends the profile of the dose
+before it (samples after one dose up to and including the next dose time
+form one dose profile, and doses at or before the earliest sample time do
+not split it).  So whether a BLQ concentration is first, middle, or last
+(or before or after Tmax) depends only on its own dose profile, not on
+other subjects, other doses, or the order of the rows; in particular, a
+zero trough between two doses is the end of the preceding dose's profile
+rather than a "middle" BLQ.  With trough-only data, each zero trough is a
+profile of its own and so follows the "first" rule.  Without
+\code{subject.dosing}, the rows are returned in the order given; with
+\code{subject.dosing}, they are ordered by time since first dose and subject.
 
 When \code{check} is \code{TRUE}, \code{subject} and \code{treatment} may not have
 missing values (\code{pknca_error_tss_subject_na} and
@@ -89,8 +96,9 @@ first dose is taken from all dose times given (before matching samples),
 so a missing or omitted first-dose trough still references later troughs
 to the first dose.  Samples before a subject's first dose have negative
 times relative to the first dose; as with negative times when dosing
-starts at 0, they are included in the subject's profile for BLQ cleaning
-and then dropped when selecting troughs at dosing times.  Subjects with
+starts at 0, they form a pre-first-dose profile (ending at the first dose
+time) for BLQ cleaning and non-dose times are then dropped when selecting
+troughs at dosing times.  Subjects with
 samples and no dose in \code{subject.dosing} have no matched troughs and are
 dropped.  Subtracting the first dose aborts with
 \code{pknca_error_tss_time_overflow} if the resulting time overflows to a
