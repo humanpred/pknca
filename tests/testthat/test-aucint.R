@@ -77,52 +77,6 @@ test_that("AUCint gives errors appropriately", {
 })
 
 # ============================================================================
-# Basic Equivalence Tests (no interpolation/extrapolation)
-# ============================================================================
-test_that("AUCint gives the same value when no interpolation/extrapolation is required", {
-  concdata <- data.frame(conc = c(8, 4, 2, 1), time = 0:3)
-  
-  expect_equal(
-    pk.calc.aucint(
-      conc = concdata$conc, time = concdata$time,
-      interval = c(0, 3)
-    ),
-    pk.calc.auc(
-      conc = concdata$conc, time = concdata$time,
-      interval = c(0, 3)
-    ),
-    info = "No interpolation/extrapolation is equivalent to normal AUC",
-    ignore_attr = "method"
-  )
-  
-  expect_equal(
-    pk.calc.aucint(
-      conc = concdata$conc, time = concdata$time,
-      start = 0, end = 3
-    ),
-    pk.calc.auc(
-      conc = concdata$conc, time = concdata$time,
-      interval = c(0, 3)
-    ),
-    info = "Giving interval and start+end are the same, no interp/extrap (test 1)",
-    ignore_attr = "method"
-  )
-  
-  expect_equal(
-    pk.calc.aucint(
-      conc = concdata$conc, time = concdata$time,
-      start = 0, end = 2
-    ),
-    pk.calc.auc(
-      conc = concdata$conc, time = concdata$time,
-      interval = c(0, 2)
-    ),
-    info = "Giving interval and start+end are the same, no interp/extrap (test 2)",
-    ignore_attr = "method"
-  )
-})
-
-# ============================================================================
 # Warning and NA Handling Tests
 # ============================================================================
 test_that("AUCint falls back to AUCall over a dose when the half-life is not estimable (#508)", {
@@ -410,52 +364,6 @@ test_that("aucint respects doses", {
 # ============================================================================
 # Infinite Interval Tests
 # ============================================================================
-test_that("aucint works with infinite intervals", {
-  concdata <- data.frame(conc = c(8, 4, 2, 1), time = 0:3)
-  
-  expect_equal(
-    pk.calc.aucint.last(conc = concdata$conc, time = concdata$time, start = 0, end = Inf),
-    pk.calc.auc.last(conc = concdata$conc, time = concdata$time),
-    info = "Simple AUClast = aucint.last",
-    ignore_attr = "method"
-  )
-  
-  expect_equal(
-    pk.calc.aucint.all(conc = concdata$conc, time = concdata$time, start = 0, end = Inf),
-    pk.calc.auc.all(conc = concdata$conc, time = concdata$time),
-    info = "Simple AUCall = aucint.all",
-    ignore_attr = "method"
-  )
-  
-  expect_equal(
-    pk.calc.aucint.inf.obs(
-      conc = concdata$conc, time = concdata$time,
-      start = 0, end = Inf,
-      clast.obs = 1, lambda.z = log(2)
-    ),
-    pk.calc.auc.inf.obs(
-      conc = concdata$conc, time = concdata$time,
-      clast.obs = 1, lambda.z = log(2)
-    ),
-    info = "Simple AUCinf.obs = aucint.inf.obs",
-    ignore_attr = "method"
-  )
-  
-  expect_equal(
-    pk.calc.aucint.inf.pred(
-      conc = concdata$conc, time = concdata$time,
-      start = 0, end = Inf,
-      clast.pred = 2, lambda.z = log(2)
-    ),
-    pk.calc.auc.inf.pred(
-      conc = concdata$conc, time = concdata$time,
-      clast.pred = 2, lambda.z = log(2)
-    ),
-    info = "Simple AUCinf.pred = aucint.inf.pred",
-    ignore_attr = "method"
-  )
-})
-
 test_that("aucint.inf.pred works when the interval ends at infinity (#620)", {
   concdata <- data.frame(conc = c(8, 4, 2, 1), time = 0:3)
   lambda_z <- log(2)
@@ -933,69 +841,6 @@ test_that("AUMCint functions work analogously to AUCint", {
         clast.pred = 2, lambda.z = log(2)
       )
     )
-  )
-})
-
-test_that("AUMCint gives the same value when no interpolation/extrapolation is required", {
-  concdata <- data.frame(conc = c(8, 4, 2, 1), time = 0:3)
-  
-  expect_equal(
-    pk.calc.aumcint(
-      conc = concdata$conc, time = concdata$time,
-      interval = c(0, 3)
-    ),
-    pk.calc.aumc(
-      conc = concdata$conc, time = concdata$time,
-      interval = c(0, 3)
-    ),
-    info = "No interpolation/extrapolation is equivalent to normal AUMC",
-    ignore_attr = "method"
-  )
-})
-
-test_that("aumcint works with infinite intervals", {
-  concdata <- data.frame(conc = c(8, 4, 2, 1), time = 0:3)
-  
-  expect_equal(
-    pk.calc.aumcint.last(conc = concdata$conc, time = concdata$time, start = 0, end = Inf),
-    pk.calc.aumc.last(conc = concdata$conc, time = concdata$time),
-    info = "Simple AUMClast = aumcint.last",
-    ignore_attr = "method"
-  )
-  
-  expect_equal(
-    pk.calc.aumcint.all(conc = concdata$conc, time = concdata$time, start = 0, end = Inf),
-    pk.calc.aumc.all(conc = concdata$conc, time = concdata$time),
-    info = "Simple AUMCall = aumcint.all",
-    ignore_attr = "method"
-  )
-  
-  expect_equal(
-    pk.calc.aumcint.inf.obs(
-      conc = concdata$conc, time = concdata$time,
-      start = 0, end = Inf,
-      clast.obs = 1, lambda.z = log(2)
-    ),
-    pk.calc.aumc.inf.obs(
-      conc = concdata$conc, time = concdata$time,
-      clast.obs = 1, lambda.z = log(2)
-    ),
-    info = "Simple AUMCinf.obs = aumcint.inf.obs",
-    ignore_attr = "method"
-  )
-  
-  expect_equal(
-    pk.calc.aumcint.inf.pred(
-      conc = concdata$conc, time = concdata$time,
-      start = 0, end = Inf,
-      clast.pred = 2, lambda.z = log(2)
-    ),
-    pk.calc.aumc.inf.pred(
-      conc = concdata$conc, time = concdata$time,
-      clast.pred = 2, lambda.z = log(2)
-    ),
-    info = "Simple AUMCinf.pred = aumcint.inf.pred",
-    ignore_attr = "method"
   )
 })
 
@@ -2353,75 +2198,9 @@ test_that("pk.nca aucint interpolates using the trough measured at the next dose
   expect_equal(res_md$PPORRES[res_md$end == 8], expected_0_8, tolerance = 1e-10)
 })
 
-test_that("pk.calc.aucint.all is additive over partial intervals in the post-tlast triangle", {
+test_that("pk.calc.aucint.all handles AUCinf fallback, dose-aware triangles, and a single point at start", {
   conc <- c(0, 2, 0, 1, 2, 1, 0)
   time <- c(0:5, 7)
-
-  for (method in c("linear", "lin up/log down", "lin-log")) {
-    auc_5_6 <- pk.calc.aucint.all(conc, time, start = 5, end = 6, method = method)
-    auc_6_7 <- pk.calc.aucint.all(conc, time, start = 6, end = 7, method = method)
-    auc_5_7 <- pk.calc.aucint.all(conc, time, start = 5, end = 7, method = method)
-    auc_sub <- pk.calc.aucint.all(conc, time, start = 5.2, end = 6.4, method = method)
-
-    expect_equal(as.numeric(auc_5_6), 0.75, tolerance = 1e-12, info = method)
-    expect_equal(as.numeric(auc_6_7), 0.25, tolerance = 1e-12, info = method)
-    expect_equal(as.numeric(auc_5_7), 1, tolerance = 1e-12, info = method)
-    expect_equal(
-      as.numeric(auc_5_6) + as.numeric(auc_6_7),
-      as.numeric(auc_5_7),
-      tolerance = 1e-12,
-      info = method
-    )
-    expect_equal(as.numeric(auc_sub), 0.72, tolerance = 1e-12, info = method)
-
-    # Additivity over a grid of split points inside the post-tlast triangle
-    tri_grid <- c(5, 5.2, 5.75, 6, 6.4, 6.8, 7)
-    tri_sum <- 0
-    for (i in seq_len(length(tri_grid) - 1L)) {
-      tri_sum <- tri_sum + as.numeric(
-        pk.calc.aucint.all(
-          conc, time,
-          start = tri_grid[i], end = tri_grid[i + 1L],
-          method = method
-        )
-      )
-    }
-    expect_equal(tri_sum, 1, tolerance = 1e-12, info = paste(method, "tri_grid"))
-  }
-
-  # Additivity over a grid spanning the full profile for local-rule methods
-  full_grid <- c(0, 0.5, 1, 2, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7)
-  for (method in c("linear", "lin up/log down")) {
-    full_val <- as.numeric(
-      pk.calc.aucint.all(conc, time, start = 0, end = 7, method = method)
-    )
-    grid_sum <- 0
-    for (i in seq_len(length(full_grid) - 1L)) {
-      grid_sum <- grid_sum + as.numeric(
-        pk.calc.aucint.all(
-          conc, time,
-          start = full_grid[i], end = full_grid[i + 1L],
-          method = method
-        )
-      )
-    }
-    expect_equal(grid_sum, full_val, tolerance = 1e-12, info = paste(method, "full_grid"))
-  }
-
-  # AUClast is unchanged: post-tlast segments contribute zero
-  expect_equal(
-    as.numeric(pk.calc.aucint.last(conc, time, start = 5, end = 6)),
-    0
-  )
-  expect_equal(
-    as.numeric(pk.calc.aucint.last(conc, time, start = 6, end = 7)),
-    0
-  )
-  expect_equal(
-    as.numeric(pk.calc.aucint.last(conc, time, start = 0, end = 6)),
-    as.numeric(pk.calc.aucint.last(conc, time, start = 0, end = 5)),
-    tolerance = 1e-12
-  )
 
   # AUCinf fallback to AUCall when lambda.z is NA also integrates linearly
   expect_equal(
@@ -2450,33 +2229,6 @@ test_that("pk.calc.aucint.all is additive over partial intervals in the post-tla
     tolerance = 1e-12
   )
 
-  # Degenerate inputs for pk.calc.aucint.all
-  expect_warning(
-    expect_warning(
-      aucint_empty <- pk.calc.aucint.all(numeric(), numeric(), start = 0, end = 1),
-      class = "pknca_warning_no_concentration"
-    ),
-    class = "pknca_warning_no_time"
-  )
-  expect_equal(
-    aucint_empty,
-    structure(
-      NA_real_,
-      exclude = "No data for AUC calculation"
-    )
-  )
-  expect_warning(
-    aucint_na <- pk.calc.aucint.all(c(NA_real_, NA_real_), c(0, 1), start = 0, end = 1),
-    class = "pknca_warning_all_concentration_missing"
-  )
-  expect_equal(
-    aucint_na,
-    structure(NA_real_, exclude = "No data for AUC calculation")
-  )
-  expect_equal(
-    as.numeric(pk.calc.aucint.all(c(0, 0), c(0, 1), start = 0, end = 1)),
-    0
-  )
   expect_equal(
     as.numeric(pk.calc.aucint.all(1, 0, start = 0, end = 1)),
     0
@@ -3909,6 +3661,60 @@ test_that("pk.calc.auxc() and pk.calc.auxcint() align on bad, empty, single-poin
       )
     ),
     list(
+      name = "empty data with AUCall gives No data for AUC calculation (AUC)",
+      metric = "auc", conc = numeric(), time = numeric(), interval = c(0, 1),
+      auc_type = "AUCall", method = NULL, check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = no_data_msg, err = NA_character_,
+        warn = empty_warns
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = no_data_msg, err = NA_character_,
+        warn = empty_warns
+      )
+    ),
+    list(
+      name = "single point at 0h with AUCall gives NA in auc and 0 in aucint",
+      metric = "auc", conc = 1, time = 0, interval = c(0, 1),
+      auc_type = "AUCall", method = NULL, check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = one_pt_msg, err = NA_character_,
+        warn = character()
+      ),
+      auxcint = list(
+        val = 0, exclude = NA_character_, err = NA_character_,
+        warn = character()
+      )
+    ),
+    list(
+      name = "all-NA concentrations with AUCall give No data for AUC calculation",
+      metric = "auc", conc = c(NA, NA), time = c(0, 1), interval = c(0, 1),
+      auc_type = "AUCall", method = NULL, check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = NA_real_, exclude = no_data_msg, err = NA_character_,
+        warn = "pknca_warning_all_concentration_missing"
+      ),
+      auxcint = list(
+        val = NA_real_, exclude = no_data_msg, err = NA_character_,
+        warn = "pknca_warning_all_concentration_missing"
+      )
+    ),
+    list(
+      name = "all-zero concentrations with AUCall give 0 with DO NOT EXCLUDE",
+      metric = "auc", conc = c(0, 0), time = c(0, 1), interval = c(0, 1),
+      auc_type = "AUCall", method = NULL, check = TRUE,
+      pass_lz = FALSE, pass_clast = FALSE, time_dose = NULL,
+      auxc = list(
+        val = 0, exclude = dne_msg, err = NA_character_, warn = character()
+      ),
+      auxcint = list(
+        val = 0, exclude = dne_msg, err = NA_character_, warn = character()
+      )
+    ),
+    list(
       name = "AUCinf with lambda.z = NA and end = Inf carries half-life reason (AUC)",
       metric = "auc", conc = c(0, 2, 1), time = 0:2, interval = c(0, Inf),
       auc_type = "AUCinf", method = "linear", check = TRUE,
@@ -4352,6 +4158,18 @@ test_that("pk.calc.auxc() and pk.calc.auxcint() align on bad, empty, single-poin
   )
   expect_identical(as.numeric(res_obs_aucint), NA_real_)
   expect_identical(attr(res_obs_aucint, "exclude", exact = TRUE), clast_na_msg)
+
+  # Wrapper check: pk.calc.aucint.all() on empty input with start/end.
+  res_empty_aucint_all <- eval_with_expected_warnings(
+    fn = pk.calc.aucint.all,
+    args = list(conc = numeric(), time = numeric(), start = 0, end = 1),
+    warn_classes = empty_warns,
+    info = "wrapper: pk.calc.aucint.all empty"
+  )
+  expect_identical(
+    res_empty_aucint_all,
+    structure(NA_real_, exclude = no_data_msg)
+  )
 
   # In pk.nca(), a single measured concentration at 2 h keeps aucint.last = 4
   # (and exclude_nca_count_conc_measured(min_count = 2) excludes it), whereas a

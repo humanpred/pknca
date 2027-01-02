@@ -447,7 +447,6 @@ auxcint_single <- function(
       time_clast <- tlast
     }
   }
-  extrap_times <- numeric()
   if (length(missing_times) > 0L) {
     if (!dose_aware) {
       missing_conc <-
@@ -496,7 +495,6 @@ auxcint_single <- function(
       conc = c(data$conc, conc_clast, missing_conc),
       time = c(data$time, time_clast, missing_times)
     )
-    extrap_times <- missing_times[missing_times > tlast]
     new_data <- new_data[
       new_data$time >= interval[1L] & new_data$time <= interval[2L],
       ,
@@ -550,43 +548,14 @@ auxcint_single <- function(
       } else {
         pk.calc.tlast(conc = conc_interp, time = time_interp, check = FALSE)
       }
-    interval_method <-
-      choose_interval_method_profile(
-        conc = conc_interp, time = time_interp, tlast = tlast_integrate,
-        method = method, auc.type = auc_type_calc, options = options,
-        profile_conc = data$conc, profile_time = data$time,
-        time_dose = if (dose_aware) time.dose else numeric()
-      )
-    if (is.finite(interval[2L])) {
-      interval_method[length(interval_method)] <- "zero"
-    }
-    if (
-      lambda_z_used && length(extrap_times) > 0L && length(conc_interp) > 1L
-    ) {
-      # Extrapolated segments after tlast follow exponential decay (log step).
-      extrap_method <-
-        choose_interval_method(
-          conc = conc_interp, time = time_interp, tlast = tlast_integrate,
-          method = "lin-log", auc.type = auc_type_calc, options = options,
-          tmax = -Inf
-        )
-      idx_extrap <- which(time_interp %in% extrap_times) - 1L
-      idx_extrap <- idx_extrap[idx_extrap >= 1L]
-      interval_method[idx_extrap] <- extrap_method[idx_extrap]
-    }
-    # An infinite interval starting after tlast tails from the start estimate.
-    clast_tail <- clast
-    tlast_tail <- tlast
-    if (is.infinite(interval[2L]) && isTRUE(max(time_interp) > tlast)) {
-      clast_tail <- conc_interp[length(conc_interp)]
-      tlast_tail <- max(time_interp)
-    }
-    ret <- auc_integrate(
-      conc = conc_interp, time = time_interp - time_origin,
-      clast = clast_tail, tlast = tlast_tail - time_origin,
-      lambda.z = if (lambda_z_used) lambda.z else NA_real_,
-      interval_method = interval_method,
-      fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf
+    ret <- auxc_integrate_profile(
+      conc = conc_interp, time = time_interp, tlast = tlast_integrate,
+      tlast_profile = tlast, clast = clast, lambda.z = lambda.z,
+      method = method, auc.type = auc_type_calc, options = options,
+      profile_conc = data$conc, profile_time = data$time,
+      fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf,
+      time_dose = if (dose_aware) time.dose else numeric(),
+      time_origin = time_origin, include_tail = is.infinite(interval[2L])
     )
   }
   ret <- auxcint_attach_attrs(

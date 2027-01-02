@@ -386,3 +386,50 @@ auc_integrate <- function(conc, time, clast, tlast, lambda.z, interval_method,
   ret <- sum(ret)
   ret
 }
+
+# Choose per-segment methods (preserving whole-profile segment rules and using
+# log steps on post-Tlast AUCinf extrapolations), set up the infinite tail when
+# requested, shift times by `time_origin`, and integrate.
+auxc_integrate_profile <- function(conc, time, tlast, tlast_profile, clast,
+                                   lambda.z, method, auc.type, options,
+                                   profile_conc, profile_time, fun_linear,
+                                   fun_log, fun_inf, fun_args = list(),
+                                   time_dose = numeric(), time_origin = 0,
+                                   include_tail = TRUE,
+                                   integrate_zero = FALSE) {
+  interval_method <- choose_interval_method_profile(
+    conc = conc, time = time, tlast = tlast, method = method,
+    auc.type = auc.type, options = options, profile_conc = profile_conc,
+    profile_time = profile_time, time_dose = time_dose
+  )
+  if (!include_tail) interval_method[length(interval_method)] <- "zero"
+  use_inf <- auc.type %in% "AUCinf"
+  if (use_inf && !is.na(tlast_profile) && length(conc) > 1L) {
+    idx_extrap <- which(time[-1L] > tlast_profile)
+    if (length(idx_extrap) > 0L) {
+      # Post-Tlast extrapolated segments follow exponential decay (log step
+      # whenever choose_interval_method() allows one).
+      extrap_method <- choose_interval_method(
+        conc = conc, time = time, tlast = tlast, method = "lin-log",
+        auc.type = auc.type, options = options, tmax = -Inf
+      )
+      interval_method[idx_extrap] <- extrap_method[idx_extrap]
+    }
+  }
+  if (integrate_zero && length(interval_method) > 1L) {
+    idx <- seq_len(length(interval_method) - 1L)
+    is_zero <-
+      interval_method[idx] == "zero" & conc[idx] == 0 & conc[idx + 1L] == 0
+    interval_method[idx[is_zero]] <- "linear"
+  }
+  if (include_tail && use_inf && isTRUE(tlast > tlast_profile)) {
+    clast <- pk.calc.clast.obs(conc, time, check = FALSE)
+  }
+  auc_integrate(
+    conc = conc, time = time - time_origin, clast = clast,
+    tlast = tlast - time_origin,
+    lambda.z = if (use_inf) lambda.z else NA_real_,
+    interval_method = interval_method, fun_linear = fun_linear,
+    fun_log = fun_log, fun_inf = fun_inf, fun_args = fun_args
+  )
+}

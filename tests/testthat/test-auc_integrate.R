@@ -701,3 +701,383 @@ test_that("log steps recycle scalar concentrations (#942)", {
     tolerance = 1e-12
   )
 })
+
+expect_auxc_agreement <- function(conc, time, interval,
+                                  auc.type = "AUClast",
+                                  method = "lin up/log down",
+                                  metric = "auc",
+                                  lambda.z = NA_real_,
+                                  clast = NULL,
+                                  conc.blq = NULL,
+                                  options = list(),
+                                  use_start_end = FALSE,
+                                  info = NULL) {
+  auxc_fn <- if (metric == "auc") pk.calc.auc else pk.calc.aumc
+  int_fn <- if (metric == "auc") pk.calc.aucint else pk.calc.aumcint
+  args_auxc <- list(
+    conc = conc, time = time, interval = interval,
+    auc.type = auc.type, method = method,
+    conc.blq = conc.blq, options = options
+  )
+  args_int <- list(
+    conc = conc, time = time,
+    auc.type = auc.type, method = method,
+    conc.blq = conc.blq, options = options
+  )
+  if (use_start_end) {
+    args_int$start <- interval[1L]
+    args_int$end <- interval[2L]
+  } else {
+    args_int$interval <- interval
+  }
+  if (auc.type %in% "AUCinf") {
+    args_auxc$lambda.z <- lambda.z
+    args_int$lambda.z <- lambda.z
+    if (!is.null(clast)) {
+      args_auxc$clast <- clast
+      args_int$clast <- clast
+    }
+  }
+  expect_no_warning(r_auxc <- do.call(auxc_fn, args_auxc))
+  expect_no_warning(r_int <- do.call(int_fn, args_int))
+  expect_equal(
+    as.numeric(r_auxc), as.numeric(r_int),
+    tolerance = 1e-12, info = info
+  )
+  expect_identical(
+    attr(r_auxc, "exclude", exact = TRUE),
+    attr(r_int, "exclude", exact = TRUE),
+    info = info
+  )
+  invisible(as.numeric(r_auxc))
+}
+
+test_that("auxc_integrate_profile chooses segment methods, tail, and time origin", {
+  # Linear profile with post-Tlast extrapolated segment forced to log
+  c_end <- 2 * exp(-0.5 * 2)
+  res_fin <- auxc_integrate_profile(
+    conc = c(0, 4, 2, c_end), time = c(0, 1, 2, 4),
+    tlast = 4, tlast_profile = 2, clast = 2, lambda.z = 0.5,
+    method = "linear", auc.type = "AUCinf", options = list(),
+    profile_conc = c(0, 4, 2), profile_time = c(0, 1, 2),
+    fun_linear = aucintegrate_linear, fun_log = aucintegrate_log,
+    fun_inf = aucintegrate_inf, include_tail = FALSE
+  )
+  expect_equal(res_fin, 2 + 3 + (2 - c_end) / 0.5, tolerance = 1e-12)
+
+  # Same inputs with include_tail = TRUE append the infinite tail from c_end
+  res_tail <- auxc_integrate_profile(
+    conc = c(0, 4, 2, c_end), time = c(0, 1, 2, 4),
+    tlast = 4, tlast_profile = 2, clast = 2, lambda.z = 0.5,
+    method = "linear", auc.type = "AUCinf", options = list(),
+    profile_conc = c(0, 4, 2), profile_time = c(0, 1, 2),
+    fun_linear = aucintegrate_linear, fun_log = aucintegrate_log,
+    fun_inf = aucintegrate_inf, include_tail = TRUE
+  )
+  expect_equal(res_tail, 2 + 3 + 2 / 0.5, tolerance = 1e-12)
+
+  # Time origin shifts AUMC weights relative to interval start
+  aumc_shift <- auxc_integrate_profile(
+    conc = c(2, 1), time = c(1, 2),
+    tlast = 2, tlast_profile = 2, clast = 1, lambda.z = NA_real_,
+    method = "linear", auc.type = "AUClast", options = list(),
+    profile_conc = c(2, 1), profile_time = c(1, 2),
+    fun_linear = aumcintegrate_linear, fun_log = aumcintegrate_log,
+    fun_inf = aumcintegrate_inf, time_origin = 1, include_tail = FALSE
+  )
+  expect_equal(aumc_shift, 0.5)
+
+  # integrate_zero = TRUE integrates zero-to-zero steps linearly (aucabove)
+  above_neg <- auxc_integrate_profile(
+    conc = c(0, 0, 2, 0, 0), time = 0:4,
+    tlast = 2, tlast_profile = 2, clast = 2, lambda.z = NA_real_,
+    method = "linear", auc.type = "AUCall", options = list(),
+    profile_conc = c(0, 0, 2, 0, 0), profile_time = 0:4,
+    fun_linear = aucaboveintegrate_linear, fun_log = aucaboveintegrate_log,
+    fun_inf = aucintegrate_inf, fun_args = list(conc_above = -1),
+    integrate_zero = TRUE
+  )
+  # Profile sits at 0 on [0,1] and [3,4] and forms a triangle of area 2 on [1,3],
+  # so area above -1 over [0,4] is 4 * 1 + 2 = 6.
+  expect_equal(above_neg, 6)
+
+  # time_dose prevents profile-segment mapping across a dose
+  res_dose <- auxc_integrate_profile(
+    conc = c(8, 4), time = c(1.5, 2),
+    tlast = 2, tlast_profile = 2, clast = 4, lambda.z = NA_real_,
+    method = "lin up/log down", auc.type = "AUClast", options = list(),
+    profile_conc = c(0, 1, 4), profile_time = 0:2,
+    fun_linear = aucintegrate_linear, fun_log = aucintegrate_log,
+    fun_inf = aucintegrate_inf, time_dose = 1.5, include_tail = FALSE
+  )
+  expect_equal(res_dose, 0.5 * (8 - 4) / log(2), tolerance = 1e-12)
+
+  # Single-point inputs (tail and finite)
+  expect_equal(
+    auxc_integrate_profile(
+      conc = 2, time = 4, tlast = 4, tlast_profile = 2,
+      clast = 5, lambda.z = 0.5, method = "linear", auc.type = "AUCinf",
+      options = list(), profile_conc = c(0, 5), profile_time = c(0, 2),
+      fun_linear = aucintegrate_linear, fun_log = aucintegrate_log,
+      fun_inf = aucintegrate_inf, include_tail = TRUE
+    ),
+    2 / 0.5
+  )
+  expect_equal(
+    auxc_integrate_profile(
+      conc = 2, time = 4, tlast = 4, tlast_profile = 4,
+      clast = 2, lambda.z = NA_real_, method = "linear", auc.type = "AUClast",
+      options = list(), profile_conc = 2, profile_time = 4,
+      fun_linear = aucintegrate_linear, fun_log = aucintegrate_log,
+      fun_inf = aucintegrate_inf, include_tail = FALSE
+    ),
+    0
+  )
+})
+
+test_that("pk.calc.auxc() and pk.calc.auxcint() agree across the Agreement core", {
+  # 1. Exact sample boundaries (interval vs start/end) and infinite-end wrappers
+  c_dec <- c(8, 4, 2, 1)
+  t_dec <- 0:3
+  expect_auxc_agreement(c_dec, t_dec, c(0, 3), info = "dec [0,3] interval")
+  expect_auxc_agreement(
+    c_dec, t_dec, c(0, 3), use_start_end = TRUE, info = "dec [0,3] start/end"
+  )
+  expect_auxc_agreement(
+    c_dec, t_dec, c(0, 2), use_start_end = TRUE, info = "dec [0,2] start/end"
+  )
+  expect_auxc_agreement(
+    c_dec, t_dec, c(0, 3), metric = "aumc", info = "dec [0,3] aumc"
+  )
+
+  # Typed wrappers agree on infinite intervals for AUC and AUMC
+  expect_equal(
+    pk.calc.aucint.last(conc = c_dec, time = t_dec, start = 0, end = Inf),
+    pk.calc.auc.last(conc = c_dec, time = t_dec),
+    ignore_attr = "method"
+  )
+  expect_equal(
+    pk.calc.aucint.all(conc = c_dec, time = t_dec, start = 0, end = Inf),
+    pk.calc.auc.all(conc = c_dec, time = t_dec),
+    ignore_attr = "method"
+  )
+  expect_equal(
+    pk.calc.aucint.inf.obs(
+      conc = c_dec, time = t_dec, start = 0, end = Inf,
+      clast.obs = 1, lambda.z = log(2)
+    ),
+    pk.calc.auc.inf.obs(
+      conc = c_dec, time = t_dec, clast.obs = 1, lambda.z = log(2)
+    ),
+    ignore_attr = "method"
+  )
+  expect_equal(
+    pk.calc.aucint.inf.pred(
+      conc = c_dec, time = t_dec, start = 0, end = Inf,
+      clast.pred = 2, lambda.z = log(2)
+    ),
+    pk.calc.auc.inf.pred(
+      conc = c_dec, time = t_dec, clast.pred = 2, lambda.z = log(2)
+    ),
+    ignore_attr = "method"
+  )
+  expect_equal(
+    pk.calc.aumcint.last(conc = c_dec, time = t_dec, start = 0, end = Inf),
+    pk.calc.aumc.last(conc = c_dec, time = t_dec),
+    ignore_attr = "method"
+  )
+  expect_equal(
+    pk.calc.aumcint.all(conc = c_dec, time = t_dec, start = 0, end = Inf),
+    pk.calc.aumc.all(conc = c_dec, time = t_dec),
+    ignore_attr = "method"
+  )
+  expect_equal(
+    pk.calc.aumcint.inf.obs(
+      conc = c_dec, time = t_dec, start = 0, end = Inf,
+      clast.obs = 1, lambda.z = log(2)
+    ),
+    pk.calc.aumc.inf.obs(
+      conc = c_dec, time = t_dec, clast.obs = 1, lambda.z = log(2)
+    ),
+    ignore_attr = "method"
+  )
+  expect_equal(
+    pk.calc.aumcint.inf.pred(
+      conc = c_dec, time = t_dec, start = 0, end = Inf,
+      clast.pred = 2, lambda.z = log(2)
+    ),
+    pk.calc.aumc.inf.pred(
+      conc = c_dec, time = t_dec, clast.pred = 2, lambda.z = log(2)
+    ),
+    ignore_attr = "method"
+  )
+
+  # 2. Observed-start ordering, options passthrough, and boundary grid
+  c_ord <- c(0, 1, 10, 2, 1)
+  t_ord <- c(0, 1, 2, 4, 8)
+  expect_equal(
+    expect_auxc_agreement(c_ord, t_ord, c(2, 3), info = "ord [2,3]"),
+    6.8693, tolerance = 1e-4
+  )
+  expect_equal(
+    expect_auxc_agreement(c_ord, t_ord, c(1.5, 3), info = "ord [1.5,3]"),
+    10.7443, tolerance = 1e-4
+  )
+  expect_equal(
+    expect_auxc_agreement(c_ord, t_ord, c(2, 8), info = "ord [2,8]"),
+    15.7121, tolerance = 1e-4
+  )
+  expect_equal(
+    expect_auxc_agreement(c_ord, t_ord, c(0, 3), info = "ord [0,3]"),
+    12.8693, tolerance = 1e-4
+  )
+  expect_equal(
+    expect_auxc_agreement(
+      c_ord, t_ord, c(2, 3), method = NULL,
+      options = list(auc.method = "linear"), info = "ord options linear"
+    ),
+    8
+  )
+  ends_ord <- c(0.5, 1, 1.5, 2, 3, 4, 6, 8, 10)
+  for (m in c("linear", "lin up/log down", "lin-log")) {
+    for (a in t_ord) {
+      for (b in ends_ord[ends_ord > a]) {
+        expect_auxc_agreement(
+          c_ord, t_ord, c(a, b), method = m, use_start_end = TRUE,
+          info = sprintf("ord method=%s [%g,%g]", m, a, b)
+        )
+      }
+    }
+  }
+
+  # 3. Post-Tlast AUCall triangle and full-profile additivity
+  c_tri <- c(0, 2, 0, 1, 2, 1, 0)
+  t_tri <- c(0:5, 7)
+  tri_grid <- c(5, 5.2, 5.75, 6, 6.4, 6.8, 7)
+  full_grid <- c(0, 0.5, 1, 2, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7)
+  for (m in c("linear", "lin up/log down", "lin-log")) {
+    v_5_6 <- expect_auxc_agreement(
+      c_tri, t_tri, c(5, 6), auc.type = "AUCall", method = m, info = m
+    )
+    v_6_7 <- expect_auxc_agreement(
+      c_tri, t_tri, c(6, 7), auc.type = "AUCall", method = m, info = m
+    )
+    v_5_7 <- expect_auxc_agreement(
+      c_tri, t_tri, c(5, 7), auc.type = "AUCall", method = m, info = m
+    )
+    v_sub <- expect_auxc_agreement(
+      c_tri, t_tri, c(5.2, 6.4), auc.type = "AUCall", method = m, info = m
+    )
+    expect_equal(v_5_6, 0.75, tolerance = 1e-12, info = m)
+    expect_equal(v_6_7, 0.25, tolerance = 1e-12, info = m)
+    expect_equal(v_5_7, 1, tolerance = 1e-12, info = m)
+    expect_equal(v_sub, 0.72, tolerance = 1e-12, info = m)
+    tri_sum <- 0
+    for (i in seq_len(length(tri_grid) - 1L)) {
+      tri_sum <- tri_sum + expect_auxc_agreement(
+        c_tri, t_tri, c(tri_grid[i], tri_grid[i + 1L]),
+        auc.type = "AUCall", method = m, info = paste(m, "tri", i)
+      )
+    }
+    expect_equal(tri_sum, 1, tolerance = 1e-12, info = paste(m, "tri_grid"))
+  }
+  for (m in c("linear", "lin up/log down")) {
+    full_val <- expect_auxc_agreement(
+      c_tri, t_tri, c(0, 7), auc.type = "AUCall", method = m, info = m
+    )
+    grid_sum <- 0
+    for (i in seq_len(length(full_grid) - 1L)) {
+      grid_sum <- grid_sum + expect_auxc_agreement(
+        c_tri, t_tri, c(full_grid[i], full_grid[i + 1L]),
+        auc.type = "AUCall", method = m, info = paste(m, "full", i)
+      )
+    }
+    expect_equal(grid_sum, full_val, tolerance = 1e-12, info = paste(m, "full"))
+  }
+  expect_equal(
+    expect_auxc_agreement(c_tri, t_tri, c(5, 6), auc.type = "AUClast"), 0
+  )
+  expect_equal(
+    expect_auxc_agreement(c_tri, t_tri, c(6, 7), auc.type = "AUClast"), 0
+  )
+  expect_equal(
+    expect_auxc_agreement(c_tri, t_tri, c(0, 6), auc.type = "AUClast"),
+    expect_auxc_agreement(c_tri, t_tri, c(0, 5), auc.type = "AUClast"),
+    tolerance = 1e-12
+  )
+
+  # 4. Kept middle BLQ: pieces sum across fall to BLQ
+  c_mid <- c(0, 4, 0, 6)
+  t_mid <- 0:3
+  for (tp in c("AUClast", "AUCall")) {
+    expect_equal(
+      expect_auxc_agreement(
+        c_mid, t_mid, c(1, 1.5), auc.type = tp, conc.blq = "keep", info = tp
+      ),
+      1.5
+    )
+    expect_equal(
+      expect_auxc_agreement(
+        c_mid, t_mid, c(1.5, 2), auc.type = tp, conc.blq = "keep", info = tp
+      ),
+      0.5
+    )
+    expect_equal(
+      expect_auxc_agreement(
+        c_mid, t_mid, c(1, 2), auc.type = tp, conc.blq = "keep", info = tp
+      ),
+      2
+    )
+  }
+
+  # 5. Multi-profile Agreement core across methods, BLQ/NA patterns, and AUMC
+  core_profiles <- list(
+    std_oral = list(
+      conc = c(0.1, 2, 4, 2, 1, 0.5), time = c(0, 1, 2, 4, 6, 8),
+      lz = 0.3465736, clast_pred = 0.6,
+      ivs = list(c(0, 3), c(0, 10), c(0, Inf), c(1.5, 3.5), c(1.5, Inf))
+    ),
+    blq_end = list(
+      conc = c(0, 2, 4, 1, 0, 0), time = c(0, 1, 2, 4, 6, 8),
+      lz = 0.5, clast_pred = 1.2,
+      ivs = list(c(0, 5), c(0, 8), c(0, Inf), c(1.5, 5), c(6, 8))
+    ),
+    has_na = list(
+      conc = c(0, 2, NA, 4, 1, NA), time = c(0, 1, 2, 4, 6, 8),
+      lz = 0.5, clast_pred = 1.2,
+      ivs = list(c(0, 3), c(0, 6), c(0, Inf))
+    ),
+    dip_pre_tmax = list(
+      conc = c(5, 2, 10, 4, 2), time = c(0, 1, 2, 4, 6),
+      lz = 0.3465736, clast_pred = 2.2,
+      ivs = list(c(0, 1.5), c(0, 6), c(0, Inf), c(0.5, 6))
+    )
+  )
+  for (pname in names(core_profiles)) {
+    p <- core_profiles[[pname]]
+    for (iv in p$ivs) {
+      metrics <- if (iv[1L] == 0) c("auc", "aumc") else "auc"
+      types <- if (is.infinite(iv[2L])) {
+        c("AUClast", "AUCall", "AUCinf_obs", "AUCinf_pred")
+      } else {
+        c("AUClast", "AUCall")
+      }
+      for (m in c("linear", "lin up/log down", "lin-log")) {
+        for (metric in metrics) {
+          for (tp in types) {
+            auc_tp <- if (startsWith(tp, "AUCinf")) "AUCinf" else tp
+            cl <- if (tp == "AUCinf_pred") p$clast_pred else NULL
+            expect_auxc_agreement(
+              conc = p$conc, time = p$time, interval = iv,
+              auc.type = auc_tp, method = m, metric = metric,
+              lambda.z = p$lz, clast = cl,
+              info = sprintf(
+                "%s [%g,%g] %s %s %s", pname, iv[1L], iv[2L], m, metric, tp
+              )
+            )
+          }
+        }
+      }
+    }
+  }
+})

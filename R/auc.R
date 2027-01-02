@@ -203,34 +203,23 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
     } else {
       method
     }
-  conc_start <-
-    interp.extrap.conc(
-      conc = data$conc,
-      time = data$time,
-      time.out = interval_start,
-      lambda.z = lambda_z_interp,
-      clast = clast_interp,
-      options = options,
-      method = interp_method,
-      auc.type = auc_type_calc,
-      check = FALSE
-    )
-  conc_end <-
-    if (is.finite(interval_end)) {
+  idx_start <- which(data$time == interval_start)
+  need_start <- !(
+    length(idx_start) == 1L &&
+      (all(data$conc %in% 0) ||
+         (!is.na(tlast_orig) && interval_start <= tlast_orig))
+  )
+  need_end <- is.finite(interval_end)
+  bound_times <- c(if (need_start) interval_start, if (need_end) interval_end)
+  conc_bounds <-
+    if (length(bound_times) > 0L) {
       interp.extrap.conc(
-        conc = data$conc,
-        time = data$time,
-        time.out = interval_end,
-        lambda.z = lambda_z_interp,
-        clast = clast_interp,
-        options = options,
-        method = interp_method,
-        auc.type = auc_type_calc,
-        check = FALSE
+        conc = data$conc, time = data$time, time.out = bound_times,
+        lambda.z = lambda_z_interp, clast = clast_interp, options = options,
+        method = interp_method, auc.type = auc_type_calc, check = FALSE
       )
-    } else {
-      NA_real_
     }
+  conc_end <- if (need_end) conc_bounds[length(conc_bounds)] else NA_real_
   if (auc.type %in% "AUCinf" && !is.na(tlast_orig)) {
     # For AUCinf, the half-life describes the profile after Tlast, so trailing
     # BLQ measurements do not enter the integration.
@@ -239,8 +228,11 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
   data_profile <- data
   # Replace any existing boundary rows with the estimated values and keep data
   # sorted by time.
-  data <- data[!(data$time %in% interval_start), , drop = FALSE]
-  data <- rbind(data.frame(conc = conc_start, time = interval_start), data)
+  if (need_start) {
+    data <- data[!(data$time %in% interval_start), , drop = FALSE]
+    data <-
+      rbind(data.frame(conc = conc_bounds[1L], time = interval_start), data)
+  }
   if (is.finite(interval_end) && !is.na(conc_end)) {
     data <- data[!(data$time %in% interval_end), , drop = FALSE]
     if (auc.type %in% "AUCinf" && !is.na(tlast_orig) &&
@@ -302,42 +294,14 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
     } else if (auc.type %in% "AUCinf" && anyNA(clast)) {
       ret <- na_fallback_exclude("clast is NA")
     } else {
-      interval_method <-
-        choose_interval_method_profile(
-          conc = data$conc, time = data$time, tlast = tlast,
-          method = method, auc.type = auc_type_calc, options = options,
-          profile_conc = data_profile$conc, profile_time = data_profile$time
-        )
-      if (auc.type %in% "AUCinf" && !is.na(tlast_orig) && nrow(data) > 1) {
-        # Extrapolated segments after tlast_orig follow exponential decay, so
-        # integrate them logarithmically whenever choose_interval_method()
-        # allows a log step (both endpoints strictly positive and distinct).
-        extrap_method <-
-          choose_interval_method(
-            conc = data$conc, time = data$time, tlast = tlast,
-            method = "lin-log", auc.type = auc.type, options = options,
-            tmax = -Inf
-          )
-        idx_extrap <- which(data$time[-1] > tlast_orig)
-        interval_method[idx_extrap] <- extrap_method[idx_extrap]
-      }
-      if (integrate_zero && length(interval_method) > 1L) {
-        idx_within <- seq_len(length(interval_method) - 1L)
-        is_zero <-
-          interval_method[idx_within] == "zero" &
-          data$conc[idx_within] == 0 &
-          data$conc[idx_within + 1L] == 0
-        interval_method[idx_within[is_zero]] <- "linear"
-      }
-      ret <-
-        auc_integrate(
-          conc = data$conc, time = data$time,
-          clast = clast, tlast = tlast,
-          lambda.z = if (auc.type %in% "AUCinf") lambda.z else NA_real_,
-          interval_method = interval_method,
-          fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf,
-          fun_args = fun_args
-        )
+      ret <- auxc_integrate_profile(
+        conc = data$conc, time = data$time, tlast = tlast,
+        tlast_profile = tlast_orig, clast = clast, lambda.z = lambda.z,
+        method = method, auc.type = auc_type_calc, options = options,
+        profile_conc = data_profile$conc, profile_time = data_profile$time,
+        fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf,
+        fun_args = fun_args, integrate_zero = integrate_zero
+      )
     }
   }
   # Add method details as an attribute
