@@ -153,17 +153,21 @@ validate_intervals <- function(intervals,
                                impute = NULL,
                                coerce = is.null(data),
                                allow_empty = !is.null(data),
-                               expand = is.null(data)) {
+                               expand = is.null(data),
+                               warn = TRUE) {
   checkmate::assert_flag(coerce)
   checkmate::assert_flag(allow_empty)
   checkmate::assert_flag(expand)
+  checkmate::assert_flag(warn)
   if (coerce) {
     if (!is.data.frame(intervals)) {
       # Warn and let as.data.frame() error if coercion fails.
-      rlang::warn(
-        "Interval specification must be a data.frame",
-        class = "pknca_warning_interval_not_df"
-      )
+      if (warn) {
+        rlang::warn(
+          "Interval specification must be a data.frame",
+          class = "pknca_warning_interval_not_df"
+        )
+      }
       intervals <- as.data.frame(intervals)
     }
   } else {
@@ -190,7 +194,9 @@ validate_intervals <- function(intervals,
     assert_interval_ids_identify_one(intervals, impute = data$impute)
     assert_interval_ref_vary(intervals, as_PKNCAconc(data))
     assert_interval_auc_finite_end(intervals)
-    warn_interval_parameters(intervals, data)
+    if (warn) {
+      warn_interval_parameters(intervals, data)
+    }
     assert_interval_sparse_only(intervals, data)
   }
 
@@ -217,7 +223,9 @@ validate_intervals <- function(intervals,
     assert_interval_spec_bounds(intervals)
   }
   intervals <- check_interval_secondary_cols(intervals, impute = impute)
-  warn_interval_nothing_calculated(intervals, interval_cols)
+  if (warn) {
+    warn_interval_nothing_calculated(intervals, interval_cols)
+  }
   intervals[,
     c(names(interval_cols), setdiff(names(intervals), names(interval_cols))),
     drop = FALSE

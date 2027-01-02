@@ -20,7 +20,11 @@ The PKNCAresults with updated new data
 The only thing that can change in the update is the concentration or dose
 data. All other items (column definitions, etc) must remain the same.
 Options not set in \code{data} are filled from the current \code{\link[=PKNCA.options]{PKNCA.options()}}
-before comparing with the options used to compute \code{object}.
+before comparing with the options used to compute \code{object}.  Date-time times
+and intervals and \code{difftime} durations in \code{data} are converted to numeric as
+in \code{\link[=pk.nca]{pk.nca()}} before comparing and are stored in the converted form.
+Formulas are compared by their content, ignoring the environments in which
+they were created, while the stored object keeps its original formulas.
 }
 \details{
 If more than the allowed settings change, then a full recalculation will
