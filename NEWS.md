@@ -4309,14 +4309,11 @@ analysis that relied on the generated intervals:
   `span.ratio` is described as the lambda z time span divided by the
   half-life; the previous text stated the inverse.
 
-* `pk.nca()` is faster than in 0.12.1 on the same intervals:  for 100 profiles
-  with explicit intervals, elapsed time drops from about 1.6 s to about 1.2 s
-  for single-dose data and from about 1.8 s to about 1.3 s for three-dose data.
-  For `PKNCAdata()` on 100 profiles, automatic interval generation drops from
-  about 0.84 s to about 0.53 s for three-dose data, while single-dose automatic
-  interval generation increases from about 0.26 s to about 1.1 s because of
-  regimen detection and context-specific interval setup (explicit intervals
-  stay around 0.02 s).
+* `pk.nca()` takes about 20% to 25% less time than in 0.12.1 for the same
+  intervals, and `PKNCAdata()` with automatic intervals about 30% less for
+  single-dose and 55% less for three-dose data (measured with 100 profiles).
+  With automatic intervals for repeated doses, `pk.nca()` takes longer because
+  these intervals request more parameters.
 
 * PKNCA now requires `R (>= 4.1)` and `dplyr (>= 1.1.0)`, and continuous
   integration tests R 4.1.  `%||%`, which base R provides only from R 4.4, is
