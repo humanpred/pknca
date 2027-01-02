@@ -3018,3 +3018,374 @@ test_that("exclude_nca_tmax_coverage keeps end-of-interval samples for undosed s
   expect_equal(s1$PPORRES[s1$PPTESTCD == "cmax"], 100)
   expect_equal(df_ex$PPORRES[df_ex$subject == 2 & df_ex$PPTESTCD == "tmax"], 12)
 })
+
+# Test fixture and helpers for option-backed exclusion rules
+exclude_option_fixture_conc <- function(conc_subj2 = c(0, 12, 9, 4.0, 2.0, 0.6)) {
+  d_conc <- data.frame(
+    subject = rep(1:2, each = 6L),
+    time = rep(c(0, 1, 2, 4, 8, 12), 2L),
+    conc = c(0, 10, 8, 3.5, 1.8, 0.5, conc_subj2)
+  )
+  PKNCAconc(d_conc, conc ~ time | subject)
+}
+
+exclude_option_fixture_intervals <- function() {
+  data.frame(
+    start = 0,
+    end = Inf,
+    aucinf.obs = TRUE,
+    aucpext.inf.obs = TRUE,
+    span.ratio = TRUE,
+    r.squared = TRUE,
+    half.life = TRUE
+  )
+}
+
+exclude_option_fixture_run <- function(
+  options = list(),
+  conc_subj2 = c(0, 12, 9, 4.0, 2.0, 0.6)
+) {
+  o_data <- PKNCAdata(
+    exclude_option_fixture_conc(conc_subj2 = conc_subj2),
+    intervals = exclude_option_fixture_intervals(),
+    options = options
+  )
+  pk.nca(o_data)
+}
+
+exclude_option_expected_vec <- function(df, affected, reason) {
+  ifelse(df$PPTESTCD %in% affected, reason, NA_character_)
+}
+
+exclude_option_rule_specs <- function() {
+  list(
+    exclude_nca_span.ratio = list(
+      option = "min.span.ratio",
+      param = "span.ratio",
+      fmt = "span.ratio < %g",
+      analysis_limit = 5,
+      later_global = 4.5,
+      explicit_pass = 2.5,
+      explicit_fail = 6,
+      fallback_global = 5.5,
+      other_global = 4.2,
+      limit_a = 4.5,
+      limit_b = 5.5,
+      invalid_range = 0,
+      range_error_class = "pknca_error_min_span_ratio_range",
+      option_error_class = "pknca_error_invalid_option_min_span_ratio"
+    ),
+    exclude_nca_max.aucinf.pext = list(
+      option = "max.aucinf.pext",
+      param = "aucpext.inf.obs",
+      fmt = "aucpext > %g",
+      analysis_limit = 2,
+      later_global = 3,
+      explicit_pass = 10,
+      explicit_fail = 1.5,
+      fallback_global = 2.5,
+      other_global = 3.5,
+      limit_a = 2,
+      limit_b = 3.5,
+      invalid_range = 150,
+      range_error_class = "pknca_error_max_aucinf_pext_range",
+      option_error_class = "pknca_error_invalid_option_max_aucinf_pext"
+    ),
+    exclude_nca_min.hl.r.squared = list(
+      option = "min.hl.r.squared",
+      param = "r.squared",
+      fmt = "r.squared < %g",
+      analysis_limit = 0.99,
+      later_global = 0.985,
+      explicit_pass = 0.95,
+      explicit_fail = 0.995,
+      fallback_global = 0.992,
+      other_global = 0.988,
+      limit_a = 0.99,
+      limit_b = 0.995,
+      invalid_range = 1.5,
+      range_error_class = "pknca_error_min_hl_r2_out_of_bounds",
+      option_error_class = "pknca_error_invalid_option_min_hl_r_squared"
+    )
+  )
+}
+
+test_that("option-backed exclusion rules resolve limits in precedence order", {
+  local_pknca_options(.default = TRUE)
+
+  rules_tbl <- pknca_exclude_rules()
+  option_rules <- sort(rules_tbl$rule[lengths(rules_tbl$options) > 0L])
+  specs <- exclude_option_rule_specs()
+  expect_identical(option_rules, sort(names(specs)))
+
+  for (rule_name in option_rules) {
+    spec <- specs[[rule_name]]
+    factory <- getExportedValue("PKNCA", rule_name)
+    PKNCA.options(default = TRUE)
+    rule_default <- factory()
+    affected <- exclude_nca_affected_parameters(rule_default)
+    expect_identical(exclude_nca_options_used(rule_default), spec$option)
+
+    # 1. Limit in PKNCAdata(options =), global at default: analysis limit used
+    opt_analysis <- stats::setNames(list(spec$analysis_limit), spec$option)
+    res_analysis <- exclude_option_fixture_run(options = opt_analysis)
+    df_analysis <- as.data.frame(exclude(res_analysis, FUN = factory()))
+    expect_identical(
+      df_analysis$exclude,
+      exclude_option_expected_vec(
+        df_analysis,
+        affected,
+        sprintf(spec$fmt, spec$analysis_limit)
+      ),
+      info = paste(rule_name, "analysis option")
+    )
+
+    # 2a. Global changed after pk.nca(), before rule creation: recorded strict
+    # limit is used rather than later global
+    do.call(PKNCA.options, opt_analysis)
+    res_recorded_strict <- exclude_option_fixture_run()
+    do.call(PKNCA.options, stats::setNames(list(spec$later_global), spec$option))
+    rule_after_strict <- factory()
+    df_recorded_strict <- as.data.frame(
+      exclude(res_recorded_strict, FUN = rule_after_strict)
+    )
+    expect_identical(
+      df_recorded_strict$exclude,
+      exclude_option_expected_vec(
+        df_recorded_strict,
+        affected,
+        sprintf(spec$fmt, spec$analysis_limit)
+      ),
+      info = paste(rule_name, "recorded strict wins over later global")
+    )
+
+    # 2b. Global default recorded at pk.nca(), then tightened before rule
+    # creation: recorded default is used so nothing is excluded
+    PKNCA.options(default = TRUE)
+    res_recorded_default <- exclude_option_fixture_run()
+    do.call(PKNCA.options, opt_analysis)
+    rule_after_default <- factory()
+    df_recorded_default <- as.data.frame(
+      exclude(res_recorded_default, FUN = rule_after_default)
+    )
+    expect_identical(
+      df_recorded_default$exclude,
+      rep(NA_character_, nrow(df_recorded_default)),
+      info = paste(rule_name, "recorded default wins over later strict global")
+    )
+
+    # 3. Explicit argument wins over both recorded analysis limit and global
+    do.call(PKNCA.options, stats::setNames(list(spec$later_global), spec$option))
+    df_exp_pass <- as.data.frame(
+      exclude(res_analysis, FUN = factory(spec$explicit_pass))
+    )
+    expect_identical(
+      df_exp_pass$exclude,
+      rep(NA_character_, nrow(df_exp_pass)),
+      info = paste(rule_name, "explicit pass")
+    )
+    df_exp_fail <- as.data.frame(
+      exclude(res_analysis, FUN = factory(spec$explicit_fail))
+    )
+    expect_identical(
+      df_exp_fail$exclude,
+      exclude_option_expected_vec(
+        df_exp_fail,
+        affected,
+        sprintf(spec$fmt, spec$explicit_fail)
+      ),
+      info = paste(rule_name, "explicit fail")
+    )
+
+    # 4. Results without the option in data$options: global value when the rule
+    # was created is used
+    do.call(
+      PKNCA.options,
+      stats::setNames(list(spec$fallback_global), spec$option)
+    )
+    rule_fallback <- factory()
+    do.call(PKNCA.options, stats::setNames(list(spec$other_global), spec$option))
+    res_no_opt <- res_analysis
+    res_no_opt$data$options[[spec$option]] <- NULL
+    df_no_opt <- as.data.frame(exclude(res_no_opt, FUN = rule_fallback))
+    expect_identical(
+      df_no_opt$exclude,
+      exclude_option_expected_vec(
+        df_no_opt,
+        affected,
+        sprintf(spec$fmt, spec$fallback_global)
+      ),
+      info = paste(rule_name, "missing option falls back to rule creation global")
+    )
+
+    # Results with non-list data also fall back cleanly
+    res_na_data <- res_analysis
+    res_na_data$data <- NA
+    group_df <- as.data.frame(res_analysis)
+    group_s1 <- group_df[group_df$subject == 1L, , drop = FALSE]
+    expect_identical(
+      rule_fallback(group_s1, res_na_data),
+      exclude_option_expected_vec(
+        group_s1,
+        affected,
+        sprintf(spec$fmt, spec$fallback_global)
+      ),
+      info = paste(rule_name, "NA data falls back to rule creation global")
+    )
+
+    # 5. Rule called directly with only the group: global value when created
+    expect_identical(
+      rule_fallback(group_s1),
+      exclude_option_expected_vec(
+        group_s1,
+        affected,
+        sprintf(spec$fmt, spec$fallback_global)
+      ),
+      info = paste(rule_name, "direct call without object")
+    )
+    # Degenerate direct calls: empty slice and NA PPORRES
+    expect_identical(
+      rule_fallback(data.frame(PPTESTCD = character(), PPORRES = numeric())),
+      character(),
+      info = paste(rule_name, "empty direct slice")
+    )
+    expect_identical(
+      rule_fallback(data.frame(PPTESTCD = spec$param, PPORRES = NA_real_)),
+      NA_character_,
+      info = paste(rule_name, "NA direct slice")
+    )
+
+    # 6. Invalid stored value in data$options gives the option's classed error
+    PKNCA.options(default = TRUE)
+    res_bad_range <- res_analysis
+    res_bad_range$data$options[[spec$option]] <- spec$invalid_range
+    err_range <- expect_error(
+      exclude(res_bad_range, FUN = factory()),
+      class = spec$range_error_class
+    )
+    expect_s3_class(err_range, spec$option_error_class)
+    expect_s3_class(err_range, "pknca_error_invalid_option")
+
+    res_bad_type <- res_analysis
+    res_bad_type$data$options[[spec$option]] <- "bad"
+    err_type <- expect_error(
+      exclude(res_bad_type, FUN = factory()),
+      class = spec$option_error_class
+    )
+    expect_s3_class(err_type, "pknca_error_invalid_option")
+
+    res_bad_null <- res_analysis
+    res_bad_null$data$options[spec$option] <- list(NULL)
+    err_null <- expect_error(
+      exclude(res_bad_null, FUN = factory()),
+      class = spec$option_error_class
+    )
+    expect_s3_class(err_null, "pknca_error_invalid_option")
+
+    # 7. Same rule object reused across two results with different recorded
+    # limits gives each its own text
+    PKNCA.options(default = TRUE)
+    shared_rule <- factory()
+    res_a <- exclude_option_fixture_run(
+      options = stats::setNames(list(spec$limit_a), spec$option)
+    )
+    res_b <- exclude_option_fixture_run(
+      options = stats::setNames(list(spec$limit_b), spec$option)
+    )
+    df_a <- as.data.frame(exclude(res_a, FUN = shared_rule))
+    df_b <- as.data.frame(exclude(res_b, FUN = shared_rule))
+    df_a_again <- as.data.frame(exclude(res_a, FUN = shared_rule))
+    expect_identical(
+      df_a$exclude,
+      exclude_option_expected_vec(
+        df_a,
+        affected,
+        sprintf(spec$fmt, spec$limit_a)
+      ),
+      info = paste(rule_name, "reused rule result A")
+    )
+    expect_identical(
+      df_b$exclude,
+      exclude_option_expected_vec(
+        df_b,
+        affected,
+        sprintf(spec$fmt, spec$limit_b)
+      ),
+      info = paste(rule_name, "reused rule result B")
+    )
+    expect_identical(
+      df_a_again$exclude,
+      df_a$exclude,
+      info = paste(rule_name, "reused rule result A repeated")
+    )
+
+    # 8. update() and dplyr::filter() preserve the analysis limit
+    o_data_upd <- PKNCAdata(
+      exclude_option_fixture_conc(conc_subj2 = c(0, 12.5, 9.2, 4.1, 2.0, 0.6)),
+      intervals = exclude_option_fixture_intervals(),
+      options = opt_analysis
+    )
+    res_upd <- expect_no_warning(update(res_analysis, o_data_upd))
+    df_upd <- as.data.frame(exclude(res_upd, FUN = factory()))
+    expect_identical(
+      df_upd$exclude,
+      exclude_option_expected_vec(
+        df_upd,
+        affected,
+        sprintf(spec$fmt, spec$analysis_limit)
+      ),
+      info = paste(rule_name, "update() keeps analysis limit")
+    )
+
+    res_filt <- dplyr::filter(res_analysis, subject == 1L)
+    df_filt <- as.data.frame(exclude(res_filt, FUN = factory()))
+    expect_identical(
+      df_filt$exclude,
+      exclude_option_expected_vec(
+        df_filt,
+        affected,
+        sprintf(spec$fmt, spec$analysis_limit)
+      ),
+      info = paste(rule_name, "dplyr::filter() keeps analysis limit")
+    )
+  }
+})
+
+test_that("exclude_nca_max.aucinf.pext uses recorded analysis limit for IV bolus aucivpext and does not re-warn on unusual stored limits", {
+  local_pknca_options(.default = TRUE)
+
+  d_conc <- data.frame(
+    subject = 1L,
+    time = c(0.25, 0.5, 1, 2, 4, 8),
+    conc = c(80, 64, 41, 17, 3.4, 0.7)
+  )
+  d_dose <- data.frame(subject = 1L, time = 0, dose = 100)
+  # Suppress the <1% advisory warning when creating/running the analysis
+  o_data <- suppressWarnings(
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | subject),
+      PKNCAdose(
+        d_dose,
+        dose ~ time | subject,
+        route = "intravascular",
+        duration = 0
+      ),
+      options = list(max.aucinf.pext = 0.5)
+    )
+  )
+  res_iv <- suppressWarnings(pk.nca(o_data))
+  # exclude() must use the recorded 0.5% limit without repeating the advisory warning
+  res_excl <- expect_no_warning(
+    exclude(res_iv, FUN = exclude_nca_max.aucinf.pext())
+  )
+  df_excl <- as.data.frame(res_excl)
+  iv_obs_deps <- get.parameter.deps("aucivinf.obs")
+  in_deps <- df_excl$PPTESTCD %in% iv_obs_deps
+  expected_excl <- ifelse(
+    df_excl$PPTESTCD[in_deps] == "aucivpbext.inf.obs",
+    paste(auciv_pbext_no_t0_reason, "aucivpext > 0.5", sep = "; "),
+    "aucivpext > 0.5"
+  )
+  expect_identical(df_excl$exclude[in_deps], expected_excl)
+  expect_true(all(is.na(df_excl$exclude[!in_deps])))
+})
