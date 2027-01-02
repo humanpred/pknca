@@ -32,8 +32,9 @@ as_sparse_pk <- function(conc, time, subject) {
   ret <- list()
   for (current_time in unique_times) {
     current_mask <- time %in% current_time
-    imputed <- all(is.na(subject[current_mask]))
-    if (!imputed && anyNA(subject[current_mask])) {
+    current_subject <- subject[current_mask]
+    imputed <- all(is.na(current_subject))
+    if (!imputed && anyNA(current_subject)) {
       rlang::abort(
         sprintf(
           "At time %g, some subjects are missing:  a time must have either all measured (non-missing subjects) or all imputed (missing subjects) concentrations",
@@ -42,13 +43,32 @@ as_sparse_pk <- function(conc, time, subject) {
         class = "pknca_error_sparse_pk_mixed_imputed"
       )
     }
+    if (!imputed && anyDuplicated(current_subject) > 0L) {
+      dup_subjects <- unique(current_subject[duplicated(current_subject)])
+      rlang::abort(
+        sprintf(
+          paste0(
+            "At time %g, %s more than once (%s); each subject may have at ",
+            "most one measurement per time point"
+          ),
+          current_time,
+          ngettext(
+            length(dup_subjects),
+            "a subject appears",
+            "subjects appear"
+          ),
+          paste(dup_subjects, collapse = ", ")
+        ),
+        class = "pknca_error_sparse_duplicate_subject_time"
+      )
+    }
     ret <-
       append(
         ret,
         list(list(
           time=current_time,
           conc=conc[current_mask],
-          subject=subject[current_mask],
+          subject=current_subject,
           imputed=imputed
         ))
       )
@@ -227,39 +247,47 @@ sparse_check_dots <- function(..., call = rlang::caller_env()) {
   list(conc.blq = dots[["conc.blq"]])
 }
 
-# The trapezoidal weights of the mean profile for an AUC or AUMC:  AUClast
-# integrates to tlast, the last time with a positive mean, and AUCall adds the
-# triangle from tlast to the next time.  That next time's mean is zero by the
-# definition of tlast, so it carries no weight either; neither do later times.
-# Times without weight do not enter the variance or its degrees of freedom.
-sparse_auc_weight_type <- function(sparse_pk, auc.type,
-                                   conc.blq = NULL, options = list(),
-                                   clean = TRUE) {
-  if (!(auc.type %in% c("AUClast", "AUCall"))) {
+# Validate auc.type for sparse AUC and AUMC calculations.
+assert_sparse_auc_type <- function(auc.type, call = rlang::caller_env()) {
+  if (length(auc.type) != 1L || !is.character(auc.type) ||
+      !(auc.type %in% c("AUClast", "AUCall"))) {
     rlang::abort(
       sprintf(
-        "The sparse AUC and AUMC are calculated with auc.type 'AUClast' or 'AUCall', not '%s'",
-        auc.type
+        paste0(
+          "The sparse AUC and AUMC are calculated with auc.type ",
+          "'AUClast' or 'AUCall', not '%s'"
+        ),
+        paste(as.character(auc.type), collapse = ", ")
       ),
-      class = "pknca_error_sparse_auc_type"
+      class = "pknca_error_sparse_auc_type",
+      call = call
     )
   }
-  if (clean) {
-    sparse_pk <-
-      sparse_clean_blq(
-        sparse_pk = sparse_pk,
-        conc.blq = conc.blq,
-        options = options
-      )
-  }
+  invisible(auc.type)
+}
+
+# The trapezoidal weights of the mean profile for an AUC or AUMC: AUClast
+# integrates to tlast, the last time with a nonzero mean (matching
+# pk.calc.tlast()), and AUCall adds the triangle from tlast to the next time.
+# That next time's mean is zero by the definition of tlast, so it carries no
+# weight either; neither do later times. Times without weight do not enter the
+# variance or its degrees of freedom.
+sparse_auc_weight_type <- function(sparse_pk, auc.type) {
+  assert_sparse_auc_type(auc.type)
   times <- sparse_pk_attribute(sparse_pk, "time")
   means <- sparse_pk_attribute(sparse_pk, "mean")
-  idx_last <- max(c(0L, which(means > 0)))
-  idx_end <- if (auc.type == "AUCall") min(idx_last + 1L, length(times)) else idx_last
+  idx_last <- max(c(0L, which(!(means %in% c(NA, 0)))))
+  idx_end <-
+    if (auc.type == "AUCall") {
+      min(idx_last + 1L, length(times))
+    } else {
+      idx_last
+    }
   weights <- rep(0, length(times))
-  if (idx_end > 1) {
-    half_diff_times <- diff(times[seq_len(idx_end)])/2
-    weights[seq_len(idx_end)] <- c(0, half_diff_times) + c(half_diff_times, 0)
+  if (idx_end > 1L) {
+    half_diff_times <- diff(times[seq_len(idx_end)]) / 2
+    weights[seq_len(idx_end)] <-
+      c(0, half_diff_times) + c(half_diff_times, 0)
   }
   weights[seq_along(weights) > idx_last] <- 0
   sparse_pk_attribute(sparse_pk = sparse_pk, weight = weights)
@@ -351,10 +379,36 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
                             moment = FALSE, extrapolate = TRUE, auc.type = "AUClast",
                             iv_bolus = FALSE, lambda_z_se = "delta",
                             hl_method = "log-linear",
-                            conc.blq = NULL, options = list()) {
-  na_ret <- list(estimate = NA_real_, se = NA_real_, df = NA_real_, c0_method = NA_character_)
+                            conc.blq = NULL, options = list(),
+                            .call = rlang::caller_env()) {
+  if (!extrapolate) {
+    assert_sparse_auc_type(auc.type, call = .call)
+  }
+  na_ret <- list(
+    estimate = NA_real_,
+    se = NA_real_,
+    df = NA_real_,
+    c0_method = NA_character_
+  )
   sparse_pk <- as_sparse_pk(conc = conc, time = time, subject = subject)
-  sparse_pk <- sparse_mean(sparse_pk = sparse_pk, sparse_mean_method = "arithmetic mean, <=50% BLQ")
+  # Drop predose (negative) times so the estimate and its standard error cover
+  # [0, Inf), matching pk.calc.auxc()'s default interval.
+  if (length(sparse_pk) > 0L) {
+    times_raw <- sparse_pk_attribute(sparse_pk, "time")
+    sparse_pk <- sparse_pk[times_raw >= 0]
+    class(sparse_pk) <- "sparse_pk"
+  }
+  if (length(sparse_pk) == 0L) {
+    na_ret$estimate <- structure(
+      NA_real_,
+      exclude = "No data for AUC calculation"
+    )
+    return(na_ret)
+  }
+  sparse_pk <- sparse_mean(
+    sparse_pk = sparse_pk,
+    sparse_mean_method = "arithmetic mean, <=50% BLQ"
+  )
   sparse_pk <-
     sparse_clean_blq(
       sparse_pk = sparse_pk,
@@ -362,6 +416,20 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
       options = options
     )
   if (length(sparse_pk) == 0L) {
+    na_ret$estimate <- structure(
+      NA_real_,
+      exclude = "No data for AUC calculation"
+    )
+    return(na_ret)
+  }
+  if (length(sparse_pk) == 1L) {
+    na_ret$estimate <-
+      structure(
+        NA_real_,
+        exclude = paste0(
+          "AUC cannot be calculated with only one measured concentration"
+        )
+      )
     return(na_ret)
   }
   # The area starts at time 0 (the start of the interval in pk.nca()), as for
@@ -374,17 +442,11 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
       conc = means, time = times,
       time.dose = 0, check = FALSE
     )
-  if (iv_bolus && time_first == 0 && is.na(c0_at_zero) &&
-      (length(means) > 1 || means[1] == 0)) {
+  if (iv_bolus && time_first == 0 && is.na(c0_at_zero)) {
     # As in pk.calc.c0(), a mean at time 0 is C0 after an IV bolus only when
-    # it is above the next mean:  a zero (measured or imputed, as by
-    # start_conc0) or a trough is not, so C0 is back-extrapolated.  A lone
-    # nonzero mean has nothing to compare with, and is kept.
-    mask_after_zero <- times > 0
-    if (!any(mask_after_zero)) {
-      return(na_ret)
-    }
-    sparse_pk <- sparse_pk[mask_after_zero]
+    # it is above the next mean: a zero (measured or imputed, as by
+    # start_conc0) or a trough is not, so C0 is back-extrapolated.
+    sparse_pk <- sparse_pk[times > 0]
     class(sparse_pk) <- "sparse_pk"
     time_first <- min(sparse_pk_attribute(sparse_pk, "time"))
   }
@@ -397,17 +459,27 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
     # C0 enters the mean profile as a known (imputed) concentration; its
     # uncertainty is in its gradient below
     c0_entry <-
-      sparse_mean(
-        as_sparse_pk(conc = c0$c0, time = 0, subject = NA),
-        sparse_mean_method = "arithmetic mean, <=50% BLQ"
-      )
+      list(list(
+        time = 0,
+        conc = c0$c0,
+        subject = NA,
+        imputed = TRUE,
+        mean = c0$c0,
+        mean_method = "arithmetic mean, <=50% BLQ"
+      ))
     sparse_pk <- c(c0_entry, sparse_pk)
     class(sparse_pk) <- "sparse_pk"
   } else if (time_first > 0) {
-    rlang::warn(
-      sprintf("Requesting an AUC range starting (0) before the first measurement (%g) is not allowed", time_first),
-      class = "pknca_warning_auc_before_first"
-    )
+    warn_message <-
+      sprintf(
+        paste0(
+          "Requesting an AUC range starting (0) before the first ",
+          "measurement (%g) is not allowed"
+        ),
+        time_first
+      )
+    rlang::warn(warn_message, class = "pknca_warning_auc_before_first")
+    na_ret$estimate <- structure(NA_real_, exclude = warn_message)
     return(na_ret)
   }
   # The extrapolation to infinity starts from tlast; the profile is already
@@ -415,15 +487,22 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
   sparse_pk <-
     sparse_auc_weight_type(
       sparse_pk,
-      auc.type = if (extrapolate) "AUClast" else auc.type,
-      clean = FALSE
+      auc.type = if (extrapolate) "AUClast" else auc.type
     )
   times <- sparse_pk_attribute(sparse_pk, "time")
   means <- sparse_pk_attribute(sparse_pk, "mean")
   weights <- sparse_pk_attribute(sparse_pk, "weight")
-  idx_last <- max(c(0L, which(means > 0)))
-  if (extrapolate && (idx_last == 0 || is.na(lambda.z) || lambda.z <= 0)) {
+  idx_last <- max(c(0L, which(!(means %in% c(NA, 0)))))
+  if (extrapolate && (idx_last == 0L || is.na(lambda.z) || lambda.z <= 0)) {
     return(na_ret)
+  }
+  if (!extrapolate && idx_last == 0L) {
+    return(list(
+      estimate = structure(0, exclude = "DO NOT EXCLUDE"),
+      se = 0,
+      df = NA_real_,
+      c0_method = c0$method
+    ))
   }
   if (moment) {
     # Moment means and the AUMClast of the mean profile (linear trapezoidal)
@@ -634,7 +713,9 @@ var_sparse_weighted_sum <- function(sparse_pk) {
       a[idx_stratum] <- stats::var(weighted_sum)/n[idx_stratum]
     }
     ret <- sum(a)
-    attr(ret, "df") <- if (anyNA(a)) NA_real_ else sum(a)^2/sum(a^2/(n - 1))
+    denom <- sum(a^2 / (n - 1))
+    attr(ret, "df") <-
+      if (anyNA(a) || denom == 0) NA_real_ else sum(a)^2 / denom
     return(ret)
   }
   covariance <- cov_holder(sparse_pk)
@@ -747,8 +828,11 @@ sparse_satterthwaite_df <- function(sparse_pk, weights, covariance) {
   m_omega <- t(center) %*% b_matrix %*% center %*% omega
   expected <- sum(diag(m_omega))
   # tr(X X) is the sum of the elementwise product of X and its transpose
-  variance <- 2*sum(m_omega * t(m_omega))
-  2*expected^2/variance
+  variance <- 2 * sum(m_omega * t(m_omega))
+  if (is.na(variance) || variance == 0) {
+    return(NA_real_)
+  }
+  2 * expected^2 / variance
 }
 
 #' Calculate the covariance for two time points with sparse sampling
@@ -846,6 +930,56 @@ sparse_to_dense_pk <- function(sparse_pk) {
   )
 }
 
+# Shared body for pk.calc.sparse_auc() and pk.calc.sparse_aumc(): validate
+# `method` and `...`, delegate to sparse_auxc_obs(extrapolate = FALSE), and
+# return the three-column data.frame with per-column "method" attributes.
+sparse_auxc_direct <- function(conc, time, subject, method, auc.type,
+                               moment, ..., options,
+                               call = rlang::caller_env()) {
+  if (!identical(method, "linear")) {
+    kind <- if (moment) "AUMC" else "AUC"
+    err_class <-
+      if (moment) {
+        "pknca_error_sparse_aumc_method"
+      } else {
+        "pknca_error_sparse_auc_method"
+      }
+    rlang::abort(
+      sprintf(
+        'Sparse %s calculation only supports `method = "linear"`.',
+        kind
+      ),
+      class = err_class,
+      call = call
+    )
+  }
+  dots <- sparse_check_dots(..., call = call)
+  result <-
+    sparse_auxc_obs(
+      conc = conc,
+      time = time,
+      subject = subject,
+      moment = moment,
+      extrapolate = FALSE,
+      auc.type = auc.type,
+      conc.blq = dots$conc.blq,
+      options = options,
+      .call = call
+    )
+  prefix <- if (moment) "sparse_aumc" else "sparse_auc"
+  ret <-
+    stats::setNames(
+      data.frame(result$estimate, result$se, result$df),
+      nm = paste0(prefix, c("", "_se", "_df"))
+    )
+  method_attr <-
+    c(paste0("AUC: ", method), "Sparse: arithmetic mean, <=50% BLQ")
+  for (col in names(ret)) {
+    attr(ret[[col]], "method") <- method_attr
+  }
+  ret
+}
+
 #' Calculate AUC and related parameters using sparse NCA methods
 #'
 #' The AUC is calculated as:
@@ -872,55 +1006,16 @@ pk.calc.sparse_auc <- function(conc, time, subject,
                                auc.type="AUClast",
                                ...,
                                options=list()) {
-  # Sparse AUC is only defined for linear interpolation.  `method` is kept as an
-  # argument so it is used consistently below (and so other methods could be
-  # enabled here in the future), but only "linear" is currently allowed.
-  if (!identical(method, "linear")) {
-    rlang::abort('Sparse AUC calculation only supports `method = "linear"`.', class = "pknca_error_sparse_auc_method")
-  }
-  dots <- sparse_check_dots(...)
-  sparse_pk <- as_sparse_pk(conc=conc, time=time, subject=subject)
-  sparse_pk_mean <- sparse_mean(sparse_pk=sparse_pk, sparse_mean_method="arithmetic mean, <=50% BLQ")
-  # Clean the mean profile and weight it to where the AUC ends so the point
-  # estimate and its variance describe the same area
-  sparse_pk_mean <-
-    sparse_auc_weight_type(
-      sparse_pk_mean,
-      auc.type = auc.type,
-      conc.blq = dots$conc.blq,
-      options = options
-    )
-  auc <-
-    pk.calc.auc(
-      conc=sparse_pk_attribute(sparse_pk_mean, "mean"),
-      time=sparse_pk_attribute(sparse_pk_mean, "time"),
-      auc.type=auc.type,
-      method=method,
-      options=options,
-      check=FALSE
-    )
-
-  # Without an estimate (no concentration at time 0, say), there is no
-  # standard error either
-  var_auc <-
-    if (is.na(auc)) {
-      structure(NA_real_, df = NA_real_)
-    } else {
-      var_sparse_auc(sparse_pk_mean)
-    }
-  ret <- data.frame(
-    sparse_auc=auc,
-    # as.numeric() drops the "df" attribute
-    sparse_auc_se=sqrt(as.numeric(var_auc)),
-    sparse_auc_df=attr(var_auc, "df")
+  sparse_auxc_direct(
+    conc = conc,
+    time = time,
+    subject = subject,
+    method = method,
+    auc.type = auc.type,
+    moment = FALSE,
+    ...,
+    options = options
   )
-
-  # Add method details as an attribute
-  for (col in names(ret)) {
-    attr(ret[[col]], "method") <- c(paste0("AUC: ", method), "Sparse: arithmetic mean, <=50% BLQ")
-  }
-
-  ret
 }
 
 #' @describeIn pk.calc.sparse_auc Compute the AUClast for sparse PK
@@ -1144,55 +1239,15 @@ pk.calc.sparse_aumc <- function(conc, time, subject,
                                 auc.type = "AUClast",
                                 ...,
                                 options = list()) {
-  # Sparse AUMC is only defined for linear interpolation (see pk.calc.sparse_auc).
-  if (!identical(method, "linear")) {
-    rlang::abort('Sparse AUMC calculation only supports `method = "linear"`.', class = "pknca_error_sparse_aumc_method")
-  }
-  dots <- sparse_check_dots(...)
-  # Create sparse_pk object from data
-  sparse_pk <- as_sparse_pk(conc = conc, time = time, subject = subject)
-
-  # Calculate mean CONCENTRATION (for pk.calc.aumc integration)
-  sparse_pk_mean <- sparse_mean(
-    sparse_pk = sparse_pk,
-    sparse_mean_method = "arithmetic mean, <=50% BLQ"
-  )
-  # Clean the mean profile and calculate weights ending where the AUMC does
-  sparse_pk_mean <-
-    sparse_auc_weight_type(
-      sparse_pk_mean,
-      auc.type = auc.type,
-      conc.blq = dots$conc.blq,
-      options = options
-    )
-
-  # Use pk.calc.aumc on the cleaned mean concentration profile
-  # pk.calc.aumc will handle the time*conc multiplication during integration
-  aumc <-
-    pk.calc.aumc(
-      conc = sparse_pk_attribute(sparse_pk_mean, "mean"),
-      time = sparse_pk_attribute(sparse_pk_mean, "time"),
-      auc.type = auc.type,
-      method = method,
-      options = options,
-      check = FALSE
-    )
-  
-  # Calculate variance on MOMENT data (this is where the fix matters)
-  # var_sparse_aumc will create moment data internally
-  var_aumc <-
-    if (is.na(aumc)) {
-      # Without an estimate (no concentration at time 0, say), there is no
-      # standard error either
-      structure(NA_real_, df = NA_real_)
-    } else {
-      var_sparse_aumc(sparse_pk_mean)
-    }
-
-  data.frame(
-    sparse_aumc = aumc,
-    sparse_aumc_se = sqrt(as.numeric(var_aumc)),
-    sparse_aumc_df = attr(var_aumc, "df")
+  sparse_auxc_direct(
+    conc = conc,
+    time = time,
+    subject = subject,
+    method = method,
+    auc.type = auc.type,
+    moment = TRUE,
+    ...,
+    options = options
   )
 }
 

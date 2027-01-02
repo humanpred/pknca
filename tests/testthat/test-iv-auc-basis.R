@@ -36,7 +36,7 @@ IV_BOLUS_C0_COMPOSITES_ON_IMPUTED_ROW <- c(
   ),
   "single::common::sparse=TRUE" = paste(
     "single-dose common sparse table places single-dose auciv* composites",
-    "on start_conc0"
+    "on start_predose_conc0"
   ),
   "single::all::sparse=FALSE" = paste(
     "single-dose all dense table places single-dose auciv*/aumciv*",
@@ -44,13 +44,20 @@ IV_BOLUS_C0_COMPOSITES_ON_IMPUTED_ROW <- c(
   ),
   "single::all::sparse=TRUE" = paste(
     "single-dose all sparse table places single-dose auciv*/aumciv*",
-    "composites on start_conc0"
+    "composites on start_predose_conc0"
   ),
   "multiple::all::sparse=FALSE" = paste(
-    "multiple-dose all dense table places deg.fluc on start_predose"
+    "multiple-dose all dense table places deg.fluc on start_cmin"
+  ),
+  "multiple::all::sparse=TRUE" = paste(
+    "multiple-dose all sparse table places deg.fluc on start_cmin"
   ),
   "steady_state::all::sparse=FALSE" = paste(
     "steady-state all dense table places deg.fluc, mrt.ivmd.inf.*, and",
+    "vss.ivmd.inf.* on start_predose"
+  ),
+  "steady_state::all::sparse=TRUE" = paste(
+    "steady-state all sparse table places deg.fluc, mrt.ivmd.inf.*, and",
     "vss.ivmd.inf.* on start_predose"
   )
 )

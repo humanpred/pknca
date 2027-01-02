@@ -607,8 +607,7 @@ interval_samples_reach_end <- function(time.conc, start, end) {
 #'         the C0-back-extrapolated counterparts `aucivlast`, `aucivinf.obs`,
 #'         `aucivpext.inf.obs`, `aucivpbext.inf.obs`, and `cl.iv.inf.obs`, plus
 #'         `c0` on its own row with no imputation whenever the interval carries
-#'         imputation; imputed with `"start_predose_conc0"`, or `"start_conc0"`
-#'         when `sparse = TRUE`).
+#'         imputation; imputed with `"start_predose_conc0"`).
 #'   \item If more than one dose is administered, an interval is generated
 #'         between any two consecutive doses that have samples at both dose
 #'         times and at least one sample between them.  It is a dosing interval
@@ -619,23 +618,21 @@ interval_samples_reach_end <- function(time.conc, start, end) {
 #'         `ceoi` for an IV infusion; for an IV bolus, `aucivint.inf.obs` in
 #'         place of `aucint.inf.obs` and `c0` on its own row with no
 #'         imputation; no `ctrough` or `half.life`)
-#'         with `"start_predose_conc0"` imputation (or `"start_conc0"` when
-#'         `sparse = TRUE`).  Even when recording starts mid-regimen so the
-#'         first recorded dose is not the regimen's first dose, its interval is
-#'         still treated as a first dose:  `"start_predose_conc0"` carries any
-#'         predose sample to the dose time, and `ctrough` and `half.life` are
-#'         not requested.  A later dosing interval before the last dose gets
-#'         `"multiple"` parameters (adding `ctrough` and `half.life`, with
-#'         `ceoi` for an IV infusion, or `aucivint.inf.obs` and `c0` on its own
-#'         unimputed row for a dense IV bolus) with `"start_cmin"`
-#'         imputation (or no imputation when `sparse = TRUE`).
+#'         with `"start_predose_conc0"` imputation.  Even when recording starts
+#'         mid-regimen so the first recorded dose is not the regimen's first
+#'         dose, its interval is still treated as a first dose:
+#'         `"start_predose_conc0"` carries any predose sample to the dose time,
+#'         and `ctrough` and `half.life` are not requested.  A later dosing
+#'         interval before the last dose gets `"multiple"` parameters (adding
+#'         `ctrough` and `half.life`, with `ceoi` for an IV infusion, or
+#'         `aucivint.inf.obs` and `c0` on its own unimputed row for an IV
+#'         bolus) with `"start_cmin"` imputation.
 #'   \item For the final dose, the dosing interval (\eqn{\tau}) is found with
 #'         [find.tau()].  An interval one \eqn{\tau} long is generated when a
 #'         sample was taken at its end, with the parameters for a dose at steady
 #'         state (adding `cl.int.inf.obs`, or `cl.ivint.inf.obs` for an IV
-#'         bolus, to the multiple-dose set, with
-#'         `"start_predose"` imputation and `c0` on its own unimputed row for a
-#'         dense IV bolus, or no imputation when `sparse = TRUE`).
+#'         bolus, to the multiple-dose set, with `"start_predose"` imputation
+#'         and `c0` on its own unimputed row for an IV bolus).
 #'         It starts at the first dose of the last complete cycle, which
 #'         is the last dose itself unless the regimen gives more than one dose
 #'         per \eqn{\tau}, so that the interval never contains a dose that was
@@ -719,9 +716,10 @@ interval_samples_reach_end <- function(time.conc, start, end) {
 #'   change of regimen
 #' @param conc The concentrations at `time.conc`, or `NULL`.  Used only to leave
 #'   samples without a concentration out of the dense-sampling count.
-#' @param sparse Is this a sparse sampling design?  A sparse single or first
-#'   dose imputes `"start_conc0"`, and later sparse dosing intervals impute
-#'   nothing; see [pknca_interval_table()].
+#' @param sparse Is this a sparse sampling design?  Used to keep
+#'   single-regimen interval selection on regimen changes and forwarded to
+#'   [pknca_interval_table()] (where sparse and dense designs share the same
+#'   parameters and default imputation).
 #' @param impute Imputation passed to [pknca_interval_table()] when building
 #'   intervals.  `NULL` (the default) writes each interval's context default;
 #'   `NA` or `""` leaves imputation unset; a method string writes that method.
