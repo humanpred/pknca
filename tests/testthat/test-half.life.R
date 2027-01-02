@@ -202,9 +202,8 @@ test_that("half-life manual point selection", {
 })
 
 test_that("no half-life value is reported when a manual lambda.z is NA (#784)", {
-  expect_warning(
-    result <- pk.calc.half.life(conc = c(40, 75), time = c(0.5, 1), manually.selected.points = TRUE),
-    class = "pknca_warning_adjr2_2points"
+  expect_no_warning(
+    result <- pk.calc.half.life(conc = c(40, 75), time = c(0.5, 1), manually.selected.points = TRUE)
   )
   expect_equal(attr(result, "exclude"), "Negative half-life estimated with manually-selected points")
   fit_cols <- setdiff(names(result), c("tmax", "tlast"))
@@ -219,14 +218,14 @@ test_that("lambda.z.corrxy stays numeric when a single point gives no correlatio
   )
   expect_identical(single_point$lambda.z.corrxy, NA_real_)
 
-  expect_warning(
+  expect_no_warning(
     single_fit <- PKNCA:::fit_half_life(
       data = data.frame(log_conc = log(5), time = 1),
       tlast = 1
-    ),
-    class = "pknca_warning_adjr2_2points"
+    )
   )
   expect_identical(single_fit$lambda.z.corrxy, NA_real_)
+  expect_identical(single_fit$adj.r.squared, NA_real_)
 })
 
 expected_empty_manual_ll <- function(tmax_val, tlast_val) {
@@ -445,7 +444,7 @@ test_that("manual Tobit half-life rejects fewer than 2 distinct above-LLOQ times
 })
 
 test_that("two-point half-life succeeds (fix #114)", {
-  expect_warning(expect_warning(
+  expect_warning(
     expect_equal(
       pk.calc.half.life(
         conc=c(1, 0.5),
@@ -469,8 +468,7 @@ test_that("two-point half-life succeeds (fix #114)", {
         tlast=1
       )
     ),
-    class = "pknca_warning_halflife_2points"),
-    class = "pknca_warning_adjr2_2points"
+    class = "pknca_warning_halflife_2points"
   )
 })
 
@@ -1226,11 +1224,11 @@ test_that("fit_half_life_tobit returns NA with warning on no variability", {
   expect_true(is.na(result$lambda.z))
 })
 
-test_that("pk.calc.half.life hl_method='tobit' warns when a candidate window has no variability", {
-  # Trailing 3 above-LLOQ points (t = 2, 3, 4) are identical (conc = 2), so that
-  # candidate window raises pknca_warning_tobit_no_variability while the larger
-  # declining window (t = 0..5) still fits.
-  expect_warning(
+test_that("pk.calc.half.life hl_method='tobit' does not warn when an unchosen candidate window has no variability", {
+  # Trailing 3 above-LLOQ points (t = 2, 3, 4) are identical (conc = 2); that
+  # candidate window is skipped silently while the larger declining window
+  # (t = 0..5) is selected.
+  expect_no_warning(
     result <- pk.calc.half.life(
       conc = c(10, 5, 2, 2, 2, 0),
       time = 0:5,
@@ -1238,8 +1236,7 @@ test_that("pk.calc.half.life hl_method='tobit' warns when a candidate window has
       hl_method = "tobit",
       allow.tmax.in.half.life = TRUE,
       min.hl.points = 3
-    ),
-    class = "pknca_warning_tobit_no_variability"
+    )
   )
   expect_equal(result$lambda.z, 0.541648890011, tolerance = 1e-6)
   expect_equal(result$half.life, 1.279698331045, tolerance = 1e-6)
@@ -2840,13 +2837,20 @@ test_that("a manual lambda.z that is not positive does not stop pk.nca() (issue 
   o_dose <- PKNCAdose(data.frame(ID = 1:2, time = 0, dose = 100), dose ~ time | ID)
   negative <- "Negative half-life estimated with manually-selected points"
   run <- function(include_hl, intervals,
-                  suppress_classes = "pknca_warning_adjr2_2points") {
+                  suppress_classes = character()) {
     d_conc$include_hl <- include_hl
     o_conc <- PKNCAconc(d_conc, conc ~ time | ID, include_half.life = "include_hl")
-    suppressWarnings(
-      as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals = intervals))),
-      classes = suppress_classes
-    )
+    if (length(suppress_classes) == 0L) {
+      expect_no_warning(
+        out <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals = intervals)))
+      )
+      out
+    } else {
+      suppressWarnings(
+        as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals = intervals))),
+        classes = suppress_classes
+      )
+    }
   }
 
   rising <-
@@ -4562,12 +4566,9 @@ test_that("an invalid manually.selected.points is reported before the point-coun
 test_that("pknca_warning_halflife_2points fires only when a 2-point fit with lambda.z > 0 is selected", {
   # 2 rising points (lambda.z < 0) with explicit tmax = 0: no 2-point warning
   expect_no_warning(
-    res_rising_tmax <- suppressWarnings(
-      pk.calc.half.life(
-        conc = c(1, 2), time = c(0, 1), tmax = 0,
-        min.hl.points = 2, allow.tmax.in.half.life = TRUE
-      ),
-      classes = "pknca_warning_adjr2_2points"
+    res_rising_tmax <- pk.calc.half.life(
+      conc = c(1, 2), time = c(0, 1), tmax = 0,
+      min.hl.points = 2, allow.tmax.in.half.life = TRUE
     )
   )
   expected_no_phase_tmax <- data.frame(
@@ -4589,12 +4590,9 @@ test_that("pknca_warning_halflife_2points fires only when a 2-point fit with lam
 
   # 2 rising post-tmax points (lambda.z < 0) with computed tmax: no 2-point warning
   expect_no_warning(
-    res_rising <- suppressWarnings(
-      pk.calc.half.life(
-        conc = c(3, 1, 2), time = c(0, 1, 2),
-        min.hl.points = 2, allow.tmax.in.half.life = FALSE
-      ),
-      classes = "pknca_warning_adjr2_2points"
+    res_rising <- pk.calc.half.life(
+      conc = c(3, 1, 2), time = c(0, 1, 2),
+      min.hl.points = 2, allow.tmax.in.half.life = FALSE
     )
   )
   expected_no_phase <- data.frame(
@@ -4615,51 +4613,38 @@ test_that("pknca_warning_halflife_2points fires only when a 2-point fit with lam
     "No valid terminal phase: no span with lambda.z > 0 within the adjusted r-squared tolerance of the best fit"
   expect_equal(res_rising, expected_no_phase)
 
-  # 2 flat post-tmax points (lambda.z == 0): no 2-point warning
-  expect_warning(
-    expect_no_warning(
-      res_flat <- suppressWarnings(
-        pk.calc.half.life(
-          conc = c(3, 1, 1), time = c(0, 1, 2),
-          min.hl.points = 2, allow.tmax.in.half.life = FALSE
-        ),
-        classes = "pknca_warning_adjr2_2points"
-      ),
-      class = "pknca_warning_halflife_2points"
-    ),
-    regexp = "the standard deviation is zero"
+  # 2 flat post-tmax points (lambda.z == 0): no warnings
+  expect_no_warning(
+    res_flat <- pk.calc.half.life(
+      conc = c(3, 1, 1), time = c(0, 1, 2),
+      min.hl.points = 2, allow.tmax.in.half.life = FALSE
+    )
   )
   expect_equal(res_flat, expected_no_phase)
 
-  # 2 post-tmax points at tied times (lambda.z is NA): no 2-point warning
-  expect_warning(
-    expect_no_warning(
-      res_tied <- suppressWarnings(
-        pk.calc.half.life(
-          conc = c(3, 2, 1), time = c(0, 1, 1),
-          min.hl.points = 2, allow.tmax.in.half.life = FALSE, check = FALSE
-        ),
-        classes = "pknca_warning_adjr2_2points"
-      ),
-      class = "pknca_warning_halflife_2points"
-    ),
-    regexp = "the standard deviation is zero"
+  # 2 post-tmax points at tied times (lambda.z is NA): no warnings
+  expect_no_warning(
+    res_tied <- pk.calc.half.life(
+      conc = c(3, 2, 1), time = c(0, 1, 1),
+      min.hl.points = 2, allow.tmax.in.half.life = FALSE, check = FALSE
+    )
   )
   expected_no_phase_tied <- expected_no_phase
   expected_no_phase_tied$tlast <- 1
   expect_equal(res_tied, expected_no_phase_tied)
 
-  # 2 decaying points (lambda.z > 0): warns pknca_warning_halflife_2points with exact result
-  expect_warning(
-    res_valid_2 <- suppressWarnings(
-      pk.calc.half.life(
-        conc = c(1, 0.5), time = c(0, 1),
-        min.hl.points = 2, allow.tmax.in.half.life = TRUE
-      ),
-      classes = "pknca_warning_adjr2_2points"
-    ),
-    class = "pknca_warning_halflife_2points"
+  # 2 decaying points (lambda.z > 0): warns only pknca_warning_halflife_2points
+  out_valid_2 <- tss_test_with_warnings(
+    pk.calc.half.life(
+      conc = c(1, 0.5), time = c(0, 1),
+      min.hl.points = 2, allow.tmax.in.half.life = TRUE
+    )
   )
+  expect_identical(
+    tss_test_warning_classes(out_valid_2),
+    "pknca_warning_halflife_2points"
+  )
+  res_valid_2 <- out_valid_2$value
   expect_equal(
     res_valid_2,
     data.frame(
@@ -4680,17 +4665,18 @@ test_that("pknca_warning_halflife_2points fires only when a 2-point fit with lam
   )
 
   # 3+ post-tmax points with r.squared.factor selecting a 2-point fit (lambda.z > 0):
-  # warns pknca_warning_halflife_2points with exact result
-  expect_warning(
-    res_r2_2pt <- suppressWarnings(
-      pk.calc.half.life(
-        conc = c(10, 8, 2, 1), time = c(0, 1, 2, 3),
-        min.hl.points = 2, r.squared.factor = 0.0001
-      ),
-      classes = "pknca_warning_adjr2_2points"
-    ),
-    class = "pknca_warning_halflife_2points"
+  # warns only pknca_warning_halflife_2points with exact result
+  out_r2_2pt <- tss_test_with_warnings(
+    pk.calc.half.life(
+      conc = c(10, 8, 2, 1), time = c(0, 1, 2, 3),
+      min.hl.points = 2, r.squared.factor = 0.0001
+    )
   )
+  expect_identical(
+    tss_test_warning_classes(out_r2_2pt),
+    "pknca_warning_halflife_2points"
+  )
+  res_r2_2pt <- out_r2_2pt$value
   expect_equal(
     res_r2_2pt,
     data.frame(
@@ -4711,14 +4697,11 @@ test_that("pknca_warning_halflife_2points fires only when a 2-point fit with lam
   )
 
   # 3+ post-tmax points with r.squared.factor where the 2-point fit has lambda.z < 0:
-  # anchors r.squared = 1, no valid terminal phase, no 2-point warning
+  # anchors r.squared = 1, no valid terminal phase, no warnings
   expect_no_warning(
-    res_r2_neg <- suppressWarnings(
-      pk.calc.half.life(
-        conc = c(10, 5, 1, 2), time = c(0, 1, 2, 3),
-        min.hl.points = 2, r.squared.factor = 0.0001
-      ),
-      classes = "pknca_warning_adjr2_2points"
+    res_r2_neg <- pk.calc.half.life(
+      conc = c(10, 5, 1, 2), time = c(0, 1, 2, 3),
+      min.hl.points = 2, r.squared.factor = 0.0001
     )
   )
   expect_equal(res_r2_neg$half.life, NA_real_)
@@ -4728,14 +4711,11 @@ test_that("pknca_warning_halflife_2points fires only when a 2-point fit with lam
   )
 
   # 3+ post-tmax points on exact exponential with min.hl.points = 2 and r.squared.factor:
-  # tie-breaker picks 3-point fit, so no 2-point warning
+  # tie-breaker picks 3-point fit, so no warnings
   expect_no_warning(
-    res_r2_3pt <- suppressWarnings(
-      pk.calc.half.life(
-        conc = c(8, 4, 2, 1), time = c(0, 1, 2, 3),
-        min.hl.points = 2, r.squared.factor = 0.0001
-      ),
-      classes = "pknca_warning_adjr2_2points"
+    res_r2_3pt <- pk.calc.half.life(
+      conc = c(8, 4, 2, 1), time = c(0, 1, 2, 3),
+      min.hl.points = 2, r.squared.factor = 0.0001
     )
   )
   expect_equal(res_r2_3pt$lambda.z.n.points, 3L)
@@ -4793,28 +4773,61 @@ test_that("pknca_warning_halflife_2points fires only when a 2-point fit with lam
   expect_equal(res_rising_no_tmax$half.life, NA_real_)
 })
 
-test_that("manual 2-point log-linear and Tobit fits do not give the automatic 2-point warning", {
-  # pknca_warning_halflife_2points is about automatic point selection; a
-  # manual selection of 2 points is the user's choice.
-  expect_no_warning(
-    res_manual <- suppressWarnings(
-      pk.calc.half.life(conc = c(10, 5), time = c(1, 2), manually.selected.points = TRUE),
-      classes = "pknca_warning_adjr2_2points"
-    ),
-    class = "pknca_warning_halflife_2points"
+test_that("manual 2-point log-linear warns pknca_warning_adjr2_2points once; Tobit gives no warning", {
+  # pknca_warning_halflife_2points is about automatic point selection and stays
+  # silent for manual points, while a reported 2-point log-linear fit still
+  # emits pknca_warning_adjr2_2points once because adj.r.squared is NA.
+  out_manual <- tss_test_with_warnings(
+    pk.calc.half.life(
+      conc = c(10, 5), time = c(1, 2), manually.selected.points = TRUE
+    )
   )
+  expect_identical(
+    tss_test_warning_classes(out_manual),
+    "pknca_warning_adjr2_2points"
+  )
+  res_manual <- out_manual$value
   expect_equal(res_manual$lambda.z, log(2), tolerance = 1e-12)
+  expect_equal(res_manual$r.squared, 1, tolerance = 1e-12)
   expect_equal(res_manual$lambda.z.n.points, 2L)
+  expect_identical(res_manual$adj.r.squared, NA_real_)
+  expect_equal(res_manual$half.life, 1, tolerance = 1e-12)
+
+  out_manual_54 <- tss_test_with_warnings(
+    pk.calc.half.life(c(5, 4), c(3, 4), manually.selected.points = TRUE)
+  )
+  expect_identical(
+    tss_test_warning_classes(out_manual_54),
+    "pknca_warning_adjr2_2points"
+  )
+  res_54 <- out_manual_54$value
+  expect_equal(res_54$lambda.z, log(5 / 4), tolerance = 1e-12)
+  expect_equal(res_54$lambda.z.n.points, 2L)
+  expect_identical(res_54$adj.r.squared, NA_real_)
+  expect_equal(res_54$half.life, log(2) / log(5 / 4), tolerance = 1e-12)
+
+  # 3 input points with 1 BLQ dropped leaves a 2-point manual fit: warns once
+  out_manual_blq <- tss_test_with_warnings(
+    pk.calc.half.life(
+      conc = c(5, 4, 0), time = c(3, 4, 5), manually.selected.points = TRUE
+    )
+  )
+  expect_identical(
+    tss_test_warning_classes(out_manual_blq),
+    "pknca_warning_adjr2_2points"
+  )
+  expect_equal(out_manual_blq$value$lambda.z.n.points, 2L)
+  expect_identical(out_manual_blq$value$adj.r.squared, NA_real_)
 
   expect_no_warning(
     res_tobit <- pk.calc.half.life(
       conc = c(30, 15), time = c(8, 9), lloq = 1,
       hl_method = "tobit", manually.selected.points = TRUE
-    ),
-    class = "pknca_warning_halflife_2points"
+    )
   )
   expect_equal(res_tobit$lambda.z, log(2), tolerance = 1e-6)
   expect_equal(res_tobit$lambda.z.n.points, 2L)
+  expect_identical(res_tobit$adj.tobit.residual, NA_real_)
 })
 
 test_that("two manual points at one time with one concentration report no variability", {
@@ -6112,17 +6125,17 @@ test_that("a sole 2-point log-linear span with equal concentrations is judged on
   # is rounding noise, and the span is kept because it is positive.
   conc <- c(41.6888, 22.0633, 22.0633)
   time <- c(5.5, 9.5, 11)
-  expect_warning(
-    expect_warning(
-      expect_warning(
-        res <- pk.calc.half.life(conc, time, min.hl.points = 2, allow.tmax.in.half.life = FALSE),
-        class = "pknca_warning_halflife_2points"
-      ),
-      class = "pknca_warning_adjr2_2points"
-    ),
-    regexp = "the standard deviation is zero"
+  out <- tss_test_with_warnings(
+    pk.calc.half.life(conc, time, min.hl.points = 2, allow.tmax.in.half.life = FALSE)
   )
+  expect_identical(
+    tss_test_warning_classes(out),
+    "pknca_warning_halflife_2points"
+  )
+  res <- out$value
   expect_equal(res$lambda.z.n.points, 2L)
+  expect_identical(res$adj.r.squared, NA_real_)
+  expect_identical(res$lambda.z.corrxy, NA_real_)
   expect_gt(res$lambda.z, 0)
   expect_lt(res$lambda.z, 1e-15)
 })
@@ -6732,4 +6745,500 @@ test_that("get_halflife_points() handles NULL options, mixed sparse intervals, a
   )
   expect_equal(nrow(res_null_conc), 0L)
   expect_identical(res_null_conc$hl_used, logical(0))
+})
+
+test_that("min.hl.points = 2 warns only when a 2-point fit is chosen, across pk.calc.half.life() and pk.nca()", {
+  # 5 points used with min.hl.points = 2: no warning in direct call or pk.nca()
+  time_5 <- c(0, 1, 2, 4, 8, 12, 24)
+  conc_5 <- c(0, 10, 8, 6, 4, 2, 1)
+  expect_no_warning(
+    hl_5 <- pk.calc.half.life(conc = conc_5, time = time_5, min.hl.points = 2)
+  )
+  expect_equal(hl_5$lambda.z.n.points, 5L)
+  expect_false(is.na(hl_5$adj.r.squared))
+
+  dd_5 <- data.frame(
+    subject = rep(1:3, each = length(time_5)),
+    time = rep(time_5, 3),
+    conc = rep(conc_5, 3)
+  )
+  expect_no_warning(
+    nca_5 <- pk.nca(
+      PKNCAdata(
+        PKNCAconc(dd_5, conc ~ time | subject),
+        intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+        options = list(min.hl.points = 2)
+      )
+    )
+  )
+  res_5 <- as.data.frame(nca_5)
+  expect_equal(
+    res_5$PPORRES[res_5$PPTESTCD == "lambda.z.n.points"],
+    c(5, 5, 5)
+  )
+
+  # 2 points used with min.hl.points = 2 through pk.nca(): exactly one warning
+  dd_2 <- data.frame(
+    subject = 1L,
+    time = c(0, 1, 2, 4),
+    conc = c(0, 10, 5, 2.5)
+  )
+  out_nca_2 <- tss_test_with_warnings(
+    pk.nca(
+      PKNCAdata(
+        PKNCAconc(dd_2, conc ~ time | subject),
+        intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+        options = list(min.hl.points = 2)
+      )
+    )
+  )
+  expect_identical(
+    tss_test_warning_classes(out_nca_2),
+    "pknca_warning_halflife_2points"
+  )
+  res_2 <- as.data.frame(out_nca_2$value)
+  expect_equal(
+    res_2$PPORRES[res_2$PPTESTCD == "lambda.z.n.points"],
+    2
+  )
+  expect_equal(
+    res_2$PPORRES[res_2$PPTESTCD == "half.life"],
+    2,
+    tolerance = 1e-12
+  )
+  expect_true(is.na(res_2$PPORRES[res_2$PPTESTCD == "adj.r.squared"]))
+
+  # Manual selection via include_half.life in pk.nca(): 2 valid points warn
+  # pknca_warning_adjr2_2points once (never pknca_warning_halflife_2points),
+  # and 5 valid points give no warning
+  dd_man <- data.frame(
+    subject = rep(1:2, each = length(time_5)),
+    time = rep(time_5, 2),
+    conc = rep(conc_5, 2),
+    inc = c(
+      c(FALSE, FALSE, FALSE, FALSE, FALSE, TRUE, TRUE),
+      c(FALSE, FALSE, TRUE, TRUE, TRUE, TRUE, TRUE)
+    )
+  )
+  out_man <- tss_test_with_warnings(
+    pk.nca(
+      PKNCAdata(
+        PKNCAconc(dd_man, conc ~ time | subject, include_half.life = "inc"),
+        intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
+      )
+    )
+  )
+  expect_identical(
+    tss_test_warning_classes(out_man),
+    "pknca_warning_adjr2_2points"
+  )
+  res_man <- as.data.frame(out_man$value)
+  expect_equal(
+    res_man$PPORRES[res_man$PPTESTCD == "lambda.z.n.points"],
+    c(2, 5)
+  )
+  expect_equal(
+    res_man$PPORRES[res_man$subject == 1 & res_man$PPTESTCD == "half.life"],
+    12,
+    tolerance = 1e-12
+  )
+  expect_true(
+    is.na(res_man$PPORRES[res_man$subject == 1 & res_man$PPTESTCD == "adj.r.squared"])
+  )
+  expect_false(
+    is.na(res_man$PPORRES[res_man$subject == 2 & res_man$PPTESTCD == "adj.r.squared"])
+  )
+
+  # 5 manual points alone give no warning through pk.nca()
+  dd_man_5 <- dd_man[dd_man$subject == 2, , drop = FALSE]
+  expect_no_warning(
+    pk.nca(
+      PKNCAdata(
+        PKNCAconc(dd_man_5, conc ~ time | subject, include_half.life = "inc"),
+        intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
+      )
+    )
+  )
+})
+
+test_that("unchosen degenerate candidate spans do not warn in log-linear or Tobit half-life", {
+  # Log-linear: flat trailing span when a larger declining span is chosen
+  expect_no_warning(
+    res_ll_plateau_ok <- pk.calc.half.life(
+      conc = c(0, 10, 5, 3, 3, 3), time = 0:5
+    )
+  )
+  expect_equal(res_ll_plateau_ok$lambda.z.n.points, 4L)
+  expect_gt(res_ll_plateau_ok$lambda.z, 0)
+  expect_false(is.na(res_ll_plateau_ok$lambda.z.corrxy))
+
+  # Log-linear: all post-tmax spans flat -> no warning, excluded
+  expect_no_warning(
+    res_ll_all_flat <- pk.calc.half.life(
+      conc = c(0, 5, 3, 3, 3, 3), time = 0:5
+    )
+  )
+  expect_true(is.na(res_ll_all_flat$half.life))
+  expect_equal(
+    attr(res_ll_all_flat, "exclude"),
+    "No valid terminal phase: no span with lambda.z > 0 within the adjusted r-squared tolerance of the best fit"
+  )
+
+  # Log-linear: tied trailing times when a larger span is chosen
+  expect_no_warning(
+    res_ll_tied <- pk.calc.half.life(
+      conc = c(10, 5, 3, 2, 1),
+      time = c(0, 1, 2, 2, 2),
+      allow.tmax.in.half.life = TRUE,
+      check = FALSE
+    )
+  )
+  expect_equal(res_ll_tied$lambda.z.n.points, 5L)
+  expect_gt(res_ll_tied$lambda.z, 0)
+
+  # Tobit: all post-tmax above-LLOQ points flat -> no warning, excluded
+  expect_no_warning(
+    res_tobit_all_flat <- pk.calc.half.life(
+      conc = c(0, 10, 2, 2, 2, 0),
+      time = 0:5,
+      lloq = 0.5,
+      hl_method = "tobit",
+      allow.tmax.in.half.life = FALSE,
+      min.hl.points = 3
+    )
+  )
+  expect_true(is.na(res_tobit_all_flat$half.life))
+  expect_equal(
+    attr(res_tobit_all_flat, "exclude"),
+    "No valid terminal phase: no span with lambda.z > 0 within the adjusted Tobit residual tolerance of the best fit"
+  )
+
+  # Tobit: tied trailing above-LLOQ times when a larger window is chosen
+  expect_no_warning(
+    res_tobit_tied <- pk.calc.half.life(
+      conc = c(10, 5, 3, 2, 1, 0),
+      time = c(0, 1, 2, 2, 2, 3),
+      lloq = 0.5,
+      hl_method = "tobit",
+      allow.tmax.in.half.life = TRUE,
+      min.hl.points = 3,
+      check = FALSE
+    )
+  )
+  expect_equal(res_tobit_tied$lambda.z.n.points, 6L)
+  expect_gt(res_tobit_tied$lambda.z, 0)
+
+  # Manual Tobit with identical above-LLOQ points plus positive BLQ still warns
+  # because the single reported fit has no variability among above-LLOQ points
+  expect_warning(
+    res_tobit_man_flat <- pk.calc.half.life(
+      conc = c(2, 2, 0.2),
+      time = c(1, 2, 3),
+      lloq = 0.5,
+      hl_method = "tobit",
+      manually.selected.points = TRUE
+    ),
+    class = "pknca_warning_tobit_no_variability"
+  )
+  expect_true(is.na(res_tobit_man_flat$half.life))
+
+  # Direct degenerate checks for fit_half_life() and fit_half_life_tobit()
+  expect_no_warning(
+    fit_tied_ll <- PKNCA:::fit_half_life(
+      data = data.frame(log_conc = log(c(2, 1)), time = c(1, 1)),
+      tlast = 1
+    )
+  )
+  expect_identical(fit_tied_ll$adj.r.squared, NA_real_)
+  expect_identical(fit_tied_ll$lambda.z.corrxy, NA_real_)
+
+  expect_no_warning(
+    fit_flat_ll <- PKNCA:::fit_half_life(
+      data = data.frame(log_conc = log(c(2, 2, 2)), time = c(1, 2, 3)),
+      tlast = 3
+    )
+  )
+  expect_identical(fit_flat_ll$lambda.z.corrxy, NA_real_)
+
+  expect_no_warning(
+    fit_empty_tobit <- PKNCA:::fit_half_life_tobit(
+      data = data.frame(
+        log_conc = numeric(0),
+        time = numeric(0),
+        log_lloq = numeric(0),
+        mask_blq = logical(0)
+      ),
+      tlast = NA_real_,
+      warn_degenerate = FALSE
+    )
+  )
+  expect_true(is.na(fit_empty_tobit$lambda.z))
+
+  expect_no_warning(
+    fit_flat_tobit <- PKNCA:::fit_half_life_tobit(
+      data = data.frame(
+        log_conc = log(c(2, 2, 2)),
+        time = c(1, 2, 3),
+        log_lloq = log(c(0.5, 0.5, 0.5)),
+        mask_blq = c(FALSE, FALSE, FALSE)
+      ),
+      tlast = 3,
+      warn_degenerate = FALSE
+    )
+  )
+  expect_true(is.na(fit_flat_tobit$lambda.z))
+
+  expect_no_warning(
+    fit_tied_tobit <- PKNCA:::fit_half_life_tobit(
+      data = data.frame(
+        log_conc = log(c(4, 2)),
+        time = c(1, 1),
+        log_lloq = log(c(0.5, 0.5)),
+        mask_blq = c(FALSE, FALSE)
+      ),
+      tlast = 1,
+      warn_degenerate = FALSE
+    )
+  )
+  expect_true(is.na(fit_tied_tobit$lambda.z))
+
+  expect_error(
+    PKNCA:::fit_half_life_tobit(
+      data = data.frame(
+        log_conc = log(c(4, 2)),
+        time = c(1, 2),
+        log_lloq = log(c(0.5, 0.5)),
+        mask_blq = c(FALSE, FALSE)
+      ),
+      tlast = 2,
+      warn_degenerate = NA
+    )
+  )
+})
+
+test_that("pknca_warning_tobit_no_convergence fires only for chosen fit or once when no fit is chosen", {
+  conc_tobit <- c(10, 8, 6.5, 5, 4, 3.3, 0)
+  time_tobit <- 0:6
+
+  # Reference fit with ample iterations (converges cleanly on every window)
+  expect_no_warning(
+    res_max500 <- pk.calc.half.life(
+      conc = conc_tobit,
+      time = time_tobit,
+      tmax = 0,
+      hl_method = "tobit",
+      lloq = 1
+    )
+  )
+
+  # maxit = 10: two unchosen candidate windows fail to converge, while the
+  # chosen window (t = 1..6) converges -> zero warnings, identical result
+  out_max10 <- tss_test_with_warnings(
+    pk.calc.half.life(
+      conc = conc_tobit,
+      time = time_tobit,
+      tmax = 0,
+      hl_method = "tobit",
+      lloq = 1,
+      tobit_optim_control = list(maxit = 10)
+    )
+  )
+  expect_identical(tss_test_warning_classes(out_max10), character(0))
+  expect_equal(out_max10$value, res_max500, tolerance = 1e-12)
+  expect_equal(out_max10$value$lambda.z.n.points, 6L)
+  expect_equal(out_max10$value$lambda.z.time.first, 1)
+  expect_equal(out_max10$value$lambda.z.time.last, 6)
+  expect_equal(out_max10$value$lambda.z.n.points.blq, 1L)
+  expect_null(attr(out_max10$value, "exclude"))
+
+  # maxit = 1: all 3 candidate windows fail to converge so no fit is chosen ->
+  # exactly one pknca_warning_tobit_no_convergence warning, unchanged NA result
+  out_max1 <- tss_test_with_warnings(
+    pk.calc.half.life(
+      conc = conc_tobit,
+      time = time_tobit,
+      tmax = 0,
+      hl_method = "tobit",
+      lloq = 1,
+      tobit_optim_control = list(maxit = 1)
+    )
+  )
+  expect_identical(
+    tss_test_warning_classes(out_max1),
+    "pknca_warning_tobit_no_convergence"
+  )
+  expect_identical(
+    conditionMessage(out_max1$warnings[[1L]]),
+    "Tobit half-life optimization did not converge (code 1)"
+  )
+  expected_na <- data.frame(
+    lambda.z = NA_real_,
+    lambda.z.time.first = NA_real_,
+    lambda.z.time.last = NA_real_,
+    lambda.z.n.points = NA_integer_,
+    lambda.z.n.points.blq = NA_integer_,
+    clast.pred = NA_real_,
+    half.life = NA_real_,
+    span.ratio = NA_real_,
+    tobit.residual = NA_real_,
+    adj.tobit.residual = NA_real_,
+    tlast = 5
+  )
+  attr(expected_na, "exclude") <- paste0(
+    "No valid terminal phase: ",
+    "no span with lambda.z > 0 within the ",
+    "adjusted Tobit residual tolerance of the best fit"
+  )
+  expect_equal(out_max1$value, expected_na)
+
+  # Through pk.nca(): maxit = 10 gives 0 warnings and matches maxit = 500;
+  # maxit = 1 gives exactly 1 pknca_warning_tobit_no_convergence warning
+  dd_tobit <- data.frame(
+    subject = 1L,
+    time = time_tobit,
+    conc = conc_tobit
+  )
+  expect_no_warning(
+    nca_max500 <- pk.nca(
+      PKNCAdata(
+        PKNCAconc(dd_tobit, conc ~ time | subject, lloq = 1),
+        intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+        options = list(hl_method = "tobit")
+      )
+    )
+  )
+  out_nca_max10 <- tss_test_with_warnings(
+    pk.nca(
+      PKNCAdata(
+        PKNCAconc(dd_tobit, conc ~ time | subject, lloq = 1),
+        intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+        options = list(
+          hl_method = "tobit",
+          tobit_optim_control = list(maxit = 10)
+        )
+      )
+    )
+  )
+  expect_identical(tss_test_warning_classes(out_nca_max10), character(0))
+  expect_equal(
+    as.data.frame(out_nca_max10$value),
+    as.data.frame(nca_max500),
+    tolerance = 1e-12
+  )
+
+  out_nca_max1 <- tss_test_with_warnings(
+    pk.nca(
+      PKNCAdata(
+        PKNCAconc(dd_tobit, conc ~ time | subject, lloq = 1),
+        intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+        options = list(
+          hl_method = "tobit",
+          tobit_optim_control = list(maxit = 1)
+        )
+      )
+    )
+  )
+  expect_identical(
+    tss_test_warning_classes(out_nca_max1),
+    "pknca_warning_tobit_no_convergence"
+  )
+  res_nca_max1 <- as.data.frame(out_nca_max1$value)
+  hl_row_max1 <- res_nca_max1[res_nca_max1$PPTESTCD == "half.life", ]
+  expect_true(is.na(hl_row_max1$PPORRES))
+  expect_identical(hl_row_max1$exclude, attr(expected_na, "exclude"))
+
+  # Direct fit_half_life_tobit() warn_convergence flag and attribute
+  d_sub <- data.frame(
+    log_conc = c(log(c(6.5, 5, 4, 3.3)), -Inf),
+    time = 2:6,
+    log_lloq = rep(log(1), 5),
+    mask_blq = c(FALSE, FALSE, FALSE, FALSE, TRUE)
+  )
+  expect_no_warning(
+    fit_silent <- PKNCA:::fit_half_life_tobit(
+      data = d_sub,
+      tlast = 5,
+      optim_control = list(maxit = 1),
+      warn_convergence = FALSE
+    )
+  )
+  expect_true(is.na(fit_silent$lambda.z))
+  expect_identical(attr(fit_silent, "tobit_no_convergence", exact = TRUE), 1L)
+
+  expect_error(
+    PKNCA:::fit_half_life_tobit(
+      data = d_sub,
+      tlast = 5,
+      warn_convergence = NA
+    )
+  )
+
+  # Helper pluralization for single vs multiple distinct convergence codes
+  out_single_code <- tss_test_with_warnings(
+    PKNCA:::warn_tobit_no_convergence(c(1L, 1L))
+  )
+  expect_identical(
+    tss_test_warning_classes(out_single_code),
+    "pknca_warning_tobit_no_convergence"
+  )
+  expect_identical(
+    conditionMessage(out_single_code$warnings[[1L]]),
+    "Tobit half-life optimization did not converge (code 1)"
+  )
+  out_multi_code <- tss_test_with_warnings(
+    PKNCA:::warn_tobit_no_convergence(c(1L, 10L))
+  )
+  expect_identical(
+    tss_test_warning_classes(out_multi_code),
+    "pknca_warning_tobit_no_convergence"
+  )
+  expect_identical(
+    conditionMessage(out_multi_code$warnings[[1L]]),
+    "Tobit half-life optimization did not converge (codes 1, 10)"
+  )
+
+  # Degenerate inputs (empty, all-NA, single point) with maxit = 1 warn only
+  # too-few-points, never pknca_warning_tobit_no_convergence
+  out_empty <- tss_test_with_warnings(
+    pk.calc.half.life(
+      conc = numeric(0),
+      time = numeric(0),
+      hl_method = "tobit",
+      lloq = numeric(0),
+      tobit_optim_control = list(maxit = 1),
+      check = FALSE
+    )
+  )
+  expect_identical(
+    tss_test_warning_classes(out_empty),
+    "pknca_warning_halflife_too_few_points_tobit"
+  )
+  out_na <- tss_test_with_warnings(
+    pk.calc.half.life(
+      conc = c(NA_real_, NA_real_),
+      time = c(0, 1),
+      hl_method = "tobit",
+      lloq = 1,
+      tobit_optim_control = list(maxit = 1),
+      check = FALSE
+    )
+  )
+  expect_identical(
+    tss_test_warning_classes(out_na),
+    "pknca_warning_halflife_too_few_points_tobit"
+  )
+  out_single <- tss_test_with_warnings(
+    pk.calc.half.life(
+      conc = 5,
+      time = 1,
+      hl_method = "tobit",
+      lloq = 1,
+      tobit_optim_control = list(maxit = 1),
+      allow.tmax.in.half.life = TRUE
+    )
+  )
+  expect_identical(
+    tss_test_warning_classes(out_single),
+    "pknca_warning_halflife_too_few_points_tobit"
+  )
 })

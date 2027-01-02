@@ -2560,6 +2560,23 @@ analysis that relied on the generated intervals:
   `auc.type = "AUCinf"` continues to warn and return `NA` when no half-life can
   be estimated.
 
+* `pk.calc.half.life()` (and `pk.nca()`) no longer emits per-candidate
+  warnings for spans that are not chosen:  with `min.hl.points = 2`,
+  `pknca_warning_adjr2_2points` is no longer emitted during automatic
+  candidate fitting, so automatic selection gives no warning when three or
+  more points are chosen and only `pknca_warning_halflife_2points` when a
+  two-point fit with `lambda.z > 0` is chosen (two-point manual log-linear
+  fits still emit `pknca_warning_adjr2_2points` once, without
+  `pknca_warning_halflife_2points`); flat or tied-time candidate spans no
+  longer emit `"the standard deviation is zero"` (under
+  `hl_method = "log-linear"`) or `pknca_warning_tobit_no_variability` /
+  `pknca_warning_tobit_too_few_points` (under `hl_method = "tobit"`); and
+  non-converging Tobit candidate spans no longer emit
+  `pknca_warning_tobit_no_convergence` when another span is chosen (emitting
+  it only for a non-converging manual fit, or once when no span could be
+  chosen and at least one candidate failed to converge).  Direct calls to
+  `adj.r.squared()` are unchanged.
+
 * `pk.calc.cav()` (and `cav.*` parameters in `pk.nca()`) over an infinite
   interval (such as `end = Inf`) with a finite `auc` still returns `0`, and now
   signals `pknca_warning_cav_infinite_interval` and attaches `"The interval has

@@ -435,6 +435,10 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
           if (ret$half.life <= 0) {
             ret[, names(ret_template)] <- ret_template
             attr(ret, "exclude") <- "Negative half-life estimated with manually-selected points"
+          } else if (isTRUE(ret$lambda.z.n.points == 2)) {
+            # Two points leave adj.r.squared undefined; signal its standard
+            # warning once for the reported manual fit.
+            adj.r.squared(ret$r.squared, ret$lambda.z.n.points)
           }
         }
       }
@@ -566,12 +570,20 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
         )
       if (length(start_rows) > 0L) {
         tobit_fits <- vector("list", length(start_rows))
+        noconv_codes <- integer(0)
         for (k in seq_along(start_rows)) {
-          tobit_fits[[k]] <- fit_half_life_tobit(
+          fit_k <- fit_half_life_tobit(
             data = dfK_all[start_rows[[k]]:nrow(dfK_all), , drop = FALSE],
             tlast = ret$tlast,
-            optim_control = tobit_optim_control
+            optim_control = tobit_optim_control,
+            warn_degenerate = FALSE,
+            warn_convergence = FALSE
           )
+          noconv_code <- attr(fit_k, "tobit_no_convergence", exact = TRUE)
+          if (!is.null(noconv_code)) {
+            noconv_codes <- c(noconv_codes, as.integer(noconv_code))
+          }
+          tobit_fits[[k]] <- fit_k
         }
         all_tobit <- do.call(rbind, tobit_fits)
 
@@ -589,14 +601,25 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
         if (nrow(chosen) == 1L) {
           common_cols <- intersect(names(ret_template), names(chosen))
           ret[, common_cols] <- chosen[, common_cols]
-        } else if (all(is.na(all_tobit$selection_criterion)) &&
-                   any(!is.na(all_tobit$lambda.z) & all_tobit$lambda.z > 0)) {
-          # Positive lambda.z spans exist, but every candidate has NA adj.tobit.residual
-          attr(ret, "exclude") <-
-            "No valid terminal phase: no Tobit span with a defined adj.tobit.residual"
         } else {
-          attr(ret, "exclude") <-
-            "No valid terminal phase: no span with lambda.z > 0 within the adjusted Tobit residual tolerance of the best fit"
+          if (length(noconv_codes) > 0L) {
+            warn_tobit_no_convergence(noconv_codes)
+          }
+          if (all(is.na(all_tobit$selection_criterion)) &&
+              any(!is.na(all_tobit$lambda.z) & all_tobit$lambda.z > 0)) {
+            # Positive lambda.z spans exist, but every candidate has NA
+            # adj.tobit.residual
+            attr(ret, "exclude") <- paste0(
+              "No valid terminal phase: ",
+              "no Tobit span with a defined adj.tobit.residual"
+            )
+          } else {
+            attr(ret, "exclude") <- paste0(
+              "No valid terminal phase: ",
+              "no span with lambda.z > 0 within the ",
+              "adjusted Tobit residual tolerance of the best fit"
+            )
+          }
         }
       } else {
         attr(ret, "exclude") <-
@@ -1003,19 +1026,33 @@ fit_half_life <- function(data, tlast) {
   fit <- stats::.lm.fit(x=cbind(1, data$time), y=data$log_conc)
 
   # as.numeric is so that it works for units objects
+  n <- nrow(data)
   r_squared <- 1 - as.numeric(sum(fit$residuals^2))/as.numeric(sum((data$log_conc - mean(data$log_conc))^2))
   clast_pred <- exp(sum(fit$coefficients*c(1, as.numeric(tlast))))
   lambda_z <- -fit$coefficients[2]
   half_life <- log(2)/lambda_z
+  # Adjusted r-squared is undefined for n <= 2; pk.calc.half.life() warns
+  # once if a two-point fit is reported (pknca_warning_halflife_2points for
+  # automatic selection, pknca_warning_adjr2_2points for manual selection).
+  adj_r_squared <- if (n > 2L) adj.r.squared(r_squared, n) else NA_real_
+  # Correlation is undefined when time or log-concentration is constant.
+  lambda_z_corrxy <-
+    if (n > 1L &&
+        isTRUE(stats::sd(as.numeric(data$time)) > 0) &&
+        isTRUE(stats::sd(as.numeric(data$log_conc)) > 0)) {
+      stats::cor(data$time, data$log_conc)
+    } else {
+      NA_real_
+    }
   list(
     r.squared=r_squared,
-    adj.r.squared=adj.r.squared(r_squared, nrow(data)),
-    lambda.z.corrxy=if(nrow(data) > 1) stats::cor(data$time, data$log_conc) else NA_real_,
+    adj.r.squared=adj_r_squared,
+    lambda.z.corrxy=lambda_z_corrxy,
     lambda.z=lambda_z,
     clast.pred=clast_pred,
     lambda.z.time.first=min(data$time, na.rm=TRUE),
     lambda.z.time.last=max(data$time, na.rm=TRUE),
-    lambda.z.n.points=nrow(data),
+    lambda.z.n.points=n,
     half.life=half_life,
     span.ratio=(max(data$time) - min(data$time))/half_life
   )
@@ -1118,6 +1155,21 @@ fit_half_life_tobit_grad <- function(par, log_conc, time, mask_blq, log_lloq) {
   c(alpha = g_alpha, beta = g_beta, log_h = g_log_h)
 }
 
+# Signal pknca_warning_tobit_no_convergence once for one or more non-zero
+# stats::optim() convergence codes.
+warn_tobit_no_convergence <- function(codes, call = rlang::caller_env()) {
+  codes <- unique(codes)
+  rlang::warn(
+    sprintf(
+      "Tobit half-life optimization did not converge (%s %s)",
+      ngettext(length(codes), "code", "codes"),
+      paste(codes, collapse = ", ")
+    ),
+    class = "pknca_warning_tobit_no_convergence",
+    call = call
+  )
+}
+
 #' Perform a Tobit half-life fit given the data.  The function fits the data
 #' using maximum likelihood without any point selection or validation.
 #'
@@ -1127,15 +1179,31 @@ fit_half_life_tobit_grad <- function(par, log_conc, time, mask_blq, log_lloq) {
 #' @param tlast The time of last observed concentration above the lower limit
 #'   of quantification.
 #' @param optim_control A list of control parameters passed to [stats::optim()].
+#' @param warn_degenerate Logical flag; if `TRUE` (the default), warn when the
+#'   data cannot be fitted because there are too few above-LLOQ points, no
+#'   variability in above-LLOQ concentrations, or only one distinct above-LLOQ
+#'   time.  Automatic candidate search sets this to `FALSE` so degenerate
+#'   windows that are not chosen do not warn.
+#' @param warn_convergence Logical flag; if `TRUE` (the default), warn when
+#'   [stats::optim()] returns a non-zero convergence code.  Automatic candidate
+#'   search sets this to `FALSE` so windows that are not chosen do not warn,
+#'   and warns once itself if no fit can be chosen and at least one candidate
+#'   failed to converge.
 #' @return A data.frame with one row and columns named `"lambda.z"`,
 #'   `"clast.pred"`, `"lambda.z.time.first"`, `"lambda.z.time.last"`,
 #'   `"lambda.z.n.points"`, `"lambda.z.n.points.blq"`, `"half.life"`,
 #'   `"span.ratio"`, `"tobit.residual"`, and `"adj.tobit.residual"`.
-#'   Returns `NA` for all columns if [stats::optim()] does not converge,
-#'   and emits a warning.
+#'   Returns `NA` for all fit columns (with the non-zero convergence code in
+#'   attribute `"tobit_no_convergence"`) if [stats::optim()] does not converge,
+#'   emitting `pknca_warning_tobit_no_convergence` when `warn_convergence` is
+#'   `TRUE`.
 #' @seealso [pk.calc.half.life()], `fit_half_life_tobit_LL()`,
 #'   `fit_half_life_tobit_grad()`
-fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
+fit_half_life_tobit <- function(data, tlast, optim_control = list(),
+                                warn_degenerate = TRUE,
+                                warn_convergence = TRUE) {
+  checkmate::assert_flag(warn_degenerate)
+  checkmate::assert_flag(warn_convergence)
   above_lloq <- !data$mask_blq
   above_lloq_log_conc <- data$log_conc[above_lloq]
   above_lloq_times <- as.numeric(data$time[above_lloq])
@@ -1155,19 +1223,26 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
   # Guard: need at least 2 above-LLOQ points for initial parameter estimation
   n_above <- length(above_lloq_log_conc)
   if (n_above < 2) {
-    rlang::warn(
-      "Too few above-LLOQ points for Tobit half-life initial parameter estimation",
-      class = "pknca_warning_tobit_too_few_points"
-    )
+    if (warn_degenerate) {
+      rlang::warn(
+        paste0(
+          "Too few above-LLOQ points for Tobit half-life initial parameter ",
+          "estimation"
+        ),
+        class = "pknca_warning_tobit_too_few_points"
+      )
+    }
     return(na_ret)
   }
   # Guard: all above-LLOQ log-concentrations identical -> no fit possible
   sd_above <- stats::sd(above_lloq_log_conc)
   if (!is.finite(sd_above) || sd_above == 0) {
-    rlang::warn(
-      "No variability in above-LLOQ concentrations for Tobit half-life fit",
-      class = "pknca_warning_tobit_no_variability"
-    )
+    if (warn_degenerate) {
+      rlang::warn(
+        "No variability in above-LLOQ concentrations for Tobit half-life fit",
+        class = "pknca_warning_tobit_no_variability"
+      )
+    }
     return(na_ret)
   }
 
@@ -1180,10 +1255,15 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
   # Above-LLOQ points at a single time give no slope (the likelihood has no
   # finite maximum in lambda.z).
   if (t_ss == 0) {
-    rlang::warn(
-      "Too few distinct above-LLOQ times for Tobit half-life (at least 2 required)",
-      class = "pknca_warning_tobit_too_few_points"
-    )
+    if (warn_degenerate) {
+      rlang::warn(
+        paste0(
+          "Too few distinct above-LLOQ times for Tobit half-life ",
+          "(at least 2 required)"
+        ),
+        class = "pknca_warning_tobit_too_few_points"
+      )
+    }
     return(na_ret)
   }
 
@@ -1245,10 +1325,10 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
     )
     # code 0 = converged; any other code = failure
     if (fit$convergence != 0) {
-      rlang::warn(
-        sprintf("Tobit half-life optimization did not converge (code %s)", fit$convergence),
-        class = "pknca_warning_tobit_no_convergence"
-      )
+      if (warn_convergence) {
+        warn_tobit_no_convergence(fit$convergence)
+      }
+      attr(na_ret, "tobit_no_convergence") <- fit$convergence
       return(na_ret)
     }
     h_hat <- exp(fit$par[["log_h"]])
