@@ -224,7 +224,9 @@ tss_time_since_first_dose <- function(time, first_dose) {
 #' `message`), warnings, and messages are on this time-since-first-dose scale.
 #'
 #' @param \dots Passed to [pk.tss.monoexponential()] or
-#'   [pk.tss.stepwise.linear()].
+#'   [pk.tss.stepwise.linear()].  Arguments belonging only to an unrequested
+#'   `type`, or any unrecognized argument, signal
+#'   `pknca_error_unknown_argument`.
 #' @param check See [pk.tss.data.prep()]
 #' @param type The type of Tss to calculate, either `stepwise.linear` or
 #'   `monoexponential`
@@ -304,9 +306,23 @@ pk.tss <- function(...,
                    check=TRUE,
                    level=0.95) {
   type <- match.arg(type, several.ok=TRUE)
-  dot_names <- ...names()
   has_mono <- "monoexponential" %in% type
   has_step <- "stepwise.linear" %in% type
+  allowed_dots <- c(
+    "verbose",
+    if (has_mono) c("tss.fraction", "output"),
+    if (has_step) "min.points"
+  )
+  unrequested <- list()
+  if (!has_mono) unrequested$monoexponential <- c("tss.fraction", "output")
+  if (!has_step) unrequested$stepwise.linear <- "min.points"
+  tss_assert_dots(
+    .fun = "pk.tss",
+    ...,
+    .allowed = allowed_dots,
+    .unrequested = unrequested
+  )
+  dot_names <- ...names()
   check_args <- list(level = level, call = rlang::current_env())
   if (has_step) {
     check_args["min.points"] <-
@@ -356,6 +372,40 @@ pk.tss <- function(...,
     }
   }
   ret
+}
+
+# Validate `...` for pk.tss(), pk.tss.monoexponential(), and
+# pk.tss.stepwise.linear() against pk.tss.data.prep() and `.allowed`.
+tss_assert_dots <- function(.fun, ..., .allowed = character(),
+                            .unrequested = list(),
+                            .call = rlang::caller_env()) {
+  prep <- pk.tss.data.prep
+  formals(prep)$check <- NULL
+  # Expand this function's own `...`, not its caller's.
+  extra <- match.call(
+    prep, quote(prep(...)), expand.dots = FALSE, envir = environment()
+  )[["..."]]
+  if (length(extra) == 0L) return(invisible(NULL))
+  dot_names <- names(extra) %||% rep("", length(extra))
+  hint <- ""
+  for (method_name in names(.unrequested)) {
+    hit <- intersect(unique(dot_names), .unrequested[[method_name]])
+    if (length(hit) > 0L) {
+      hint <- paste0(
+        hint, " ", paste0("`", hit, "`", collapse = ", "),
+        ngettext(length(hit), " applies", " apply"),
+        ' only when `type` includes "', method_name, '".'
+      )
+    }
+  }
+  valid_args <- setdiff(
+    c(names(formals(prep)), names(formals(match.fun(.fun))), .allowed),
+    "..."
+  )
+  assert_unknown_dot_names(
+    dot_names = dot_names, fun = .fun, allowed = .allowed,
+    valid_args = valid_args, hint = hint, call = .call
+  )
 }
 
 #' Validate scalar and choice arguments for time-to-steady-state estimators

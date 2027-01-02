@@ -56,6 +56,7 @@
 pk.tss.stepwise.linear <- function(...,
                                    min.points=3, level=0.95, verbose=FALSE,
                                    check=TRUE) {
+  tss_assert_dots(.fun = "pk.tss.stepwise.linear", ...)
   validated <-
     pk.tss.check_arguments(
       level = level,

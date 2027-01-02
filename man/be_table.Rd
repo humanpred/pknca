@@ -7,7 +7,6 @@
 be_table(
   params,
   regulator,
-  alpha = 0.1,
   design = NA_character_,
   model_type = NA_character_,
   widen_endpoints = NULL,
@@ -20,8 +19,6 @@ be_table(
 \code{endpoint} column added per endpoint).}
 
 \item{regulator}{A regulator name or a \code{be_regulator} object.}
-
-\item{alpha}{The significance level.}
 
 \item{design}{The design label (character of length 1 or \code{nrow(params)}) for
 the \code{design} column.}

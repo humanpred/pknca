@@ -3204,3 +3204,98 @@ test_that("sparse pk.nca with frac_unbound reuses the total post-bolus decision"
   expect_equal(unb$PPORRES[unb$PPTESTCD == "ctrough"], 8)
   expect_equal(unb$PPORRES[unb$PPTESTCD == "tlast"], 24)
 })
+
+test_that("sparse AUC and AUMC estimators stop on numeric conc.na when NAs exist", {
+  local_pknca_options(.default = TRUE)
+  cc_na <- c(0, 10, NA_real_, 5, 2, 1)
+  tt <- c(0, 1, 1, 2, 2, 4)
+  subj <- 1:6
+  opts_num <- list(conc.na = 50)
+
+  direct_calls <- list(
+    sparse_auc = list(fn = pk.calc.sparse_auc, args = list(cc_na, tt, subj, options = opts_num)),
+    sparse_auclast = list(fn = pk.calc.sparse_auclast, args = list(cc_na, tt, subj, options = opts_num)),
+    auclast_sparse = list(fn = pk.calc.auclast_sparse, args = list(cc_na, tt, subj, options = opts_num)),
+    aucall_sparse = list(fn = pk.calc.aucall_sparse, args = list(cc_na, tt, subj, options = opts_num)),
+    aucinf_sparse = list(
+      fn = pk.calc.aucinf.obs_sparse,
+      args = list(
+        cc_na, tt, subj,
+        lambda.z = 0.5, lambda.z.time.first = 1,
+        lambda.z.time.last = 4, lambda.z.n.points = 3,
+        options = opts_num
+      )
+    ),
+    sparse_aumc = list(fn = pk.calc.sparse_aumc, args = list(cc_na, tt, subj, options = opts_num)),
+    sparse_aumclast = list(fn = pk.calc.sparse_aumclast, args = list(cc_na, tt, subj, options = opts_num)),
+    aumclast_sparse = list(fn = pk.calc.aumclast_sparse, args = list(cc_na, tt, subj, options = opts_num)),
+    aumcall_sparse = list(fn = pk.calc.aumcall_sparse, args = list(cc_na, tt, subj, options = opts_num)),
+    aumcinf_sparse = list(
+      fn = pk.calc.aumcinf.obs_sparse,
+      args = list(
+        cc_na, tt, subj,
+        lambda.z = 0.5, lambda.z.time.first = 1,
+        lambda.z.time.last = 4, lambda.z.n.points = 3,
+        options = opts_num
+      )
+    ),
+    aucivlast_sparse = list(fn = pk.calc.aucivlast_sparse, args = list(cc_na, tt, subj, options = opts_num)),
+    aumcivlast_sparse = list(fn = pk.calc.aumcivlast_sparse, args = list(cc_na, tt, subj, options = opts_num))
+  )
+  for (nm in names(direct_calls)) {
+    err <- expect_error(
+      do.call(direct_calls[[nm]]$fn, direct_calls[[nm]]$args),
+      class = "pknca_error_sparse_conc_na_numeric",
+      info = nm
+    )
+    expect_s3_class(err, "pknca_error_conc_na_numeric")
+  }
+
+  # Global conc.na option also stops when NA is present
+  PKNCA.options(conc.na = 50)
+  expect_error(
+    pk.calc.sparse_auc(cc_na, tt, subj),
+    class = "pknca_error_sparse_conc_na_numeric"
+  )
+  PKNCA.options(default = TRUE)
+
+  # Without NAs, numeric conc.na succeeds and matches "drop"
+  cc_clean <- c(0, 10, 10, 5, 2, 1)
+  expect_equal(
+    pk.calc.sparse_auc(cc_clean, tt, subj, options = opts_num),
+    pk.calc.sparse_auc(cc_clean, tt, subj, options = list(conc.na = "drop"))
+  )
+
+  # Through pk.nca(): names the failing group and interval
+  d_sp <- data.frame(
+    trt = c(rep("A", 6L), rep("B", 6L)),
+    subject = 1:12,
+    time = rep(tt, 2L),
+    conc = c(cc_clean, cc_na)
+  )
+  o_sp <- PKNCAdata(
+    PKNCAconc(d_sp, conc ~ time | trt + subject, sparse = TRUE),
+    intervals = data.frame(start = 0, end = 4, cmax = TRUE, auclast = TRUE),
+    options = list(conc.na = 50)
+  )
+  err_nca <- expect_error(
+    suppressMessages(pk.nca(o_sp)),
+    class = "pknca_error_sparse_conc_na_numeric"
+  )
+  expect_s3_class(err_nca, "pknca_error_conc_na_numeric")
+  expect_s3_class(err_nca, "pknca_error_interval_calculation")
+  expect_match(
+    conditionMessage(err_nca),
+    "trt=B: Error with interval start=0, end=4:",
+    fixed = TRUE
+  )
+
+  # Without any sparse AUC/AUMC requested, dense mean-profile cmax runs
+  o_sp_cmax <- PKNCAdata(
+    PKNCAconc(d_sp, conc ~ time | trt + subject, sparse = TRUE),
+    intervals = data.frame(start = 0, end = 4, cmax = TRUE),
+    options = list(conc.na = 50)
+  )
+  res_cmax <- as.data.frame(pk.nca(o_sp_cmax))
+  expect_equal(res_cmax$PPORRES, c(10, 10))
+})

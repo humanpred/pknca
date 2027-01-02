@@ -15,7 +15,7 @@ pk.calc.ertlst(conc, volume, time, duration.conc, check = TRUE)
 
 \item{duration.conc}{The duration of the collection interval}
 
-\item{check}{Should the concentration and time data be checked?}
+\item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?}
 }
 \value{
 The midpoint collection time of the last measurable excretion rate,

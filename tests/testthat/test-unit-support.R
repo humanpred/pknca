@@ -7453,3 +7453,38 @@ test_that("pknca_unit_conversion handles cross-convertible amount/auc strata and
   expect_identical(df_noparam$PPTESTCD, c("cmax", "cmax.wt"))
   expect_identical(df_noparam$PPORRESU, c("ng/mL", "(ng/mL)/kg"))
 })
+
+test_that("pknca_unit_conversion rejects unknown arguments in ... on both methods", {
+  d_one <- data.frame(subject = 1, time = c(0, 1, 2), conc = c(0, 10, 5))
+  res_one <- pk.nca(PKNCAdata(
+    PKNCAconc(d_one, conc ~ time | subject),
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+  ))
+  u_tbl <- data.frame(PPTESTCD = "cmax", PPORRESU = "ng/mL")
+
+  err_res <- expect_error(
+    pknca_unit_conversion(res_one, units = u_tbl, allow_partial = TRUE),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_match(
+    conditionMessage(err_res),
+    "did you mean `allow_partial_missing_units`?",
+    fixed = TRUE
+  )
+
+  # Even when units = NULL on PKNCAresults, unknown ... still aborts
+  expect_error(
+    pknca_unit_conversion(res_one, units = NULL, bogus = 1),
+    class = "pknca_error_unknown_argument"
+  )
+
+  err_df <- expect_error(
+    pknca_unit_conversion(as.data.frame(res_one), units = u_tbl, allow_partial = TRUE),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_match(
+    conditionMessage(err_df),
+    "did you mean `allow_partial_missing_units`?",
+    fixed = TRUE
+  )
+})

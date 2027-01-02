@@ -629,7 +629,7 @@ be_assess.PKNCAresults_sparse_bootstrap <- function(
     }
   }
   tbl <- be_table(
-    do.call(rbind, params), reg, alpha,
+    do.call(rbind, params), reg,
     design = ds$design, model_type = "bootstrap", comparison = comparison
   )
   tbl <-

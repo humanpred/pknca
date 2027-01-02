@@ -522,14 +522,13 @@ print.PKNCAdose <- function(x, n=6, summarize=FALSE, ...) {
     } else {
       cat("No groups.\n")
     }
-  } else {
-    print_pknca_head(
-      data = as.data.frame(x),
-      n = n,
-      label = "dosing",
-      ...
-    )
   }
+  print_pknca_head(
+    data = as.data.frame(x),
+    n = n,
+    label = "dosing",
+    ...
+  )
   invisible(x)
 }
 

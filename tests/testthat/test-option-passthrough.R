@@ -956,3 +956,90 @@ test_that("pk.nca() reads no global option after merge_pknca_options()", {
     expect_identical(PKNCA.options(), defaults, info = case$label)
   }
 })
+
+test_that("exported functions with ... reject misspelled arguments with suggestions", {
+  d_conc <- data.frame(subject = 1L, time = c(0, 1, 2), conc = c(0, 10, 5))
+  res_one <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+  ))
+  u_tbl <- data.frame(PPTESTCD = "cmax", PPORRESU = "ng/mL")
+  cc_tss <- c(1, 1.8, 2.3, 2.6, 2.8, 2.9, 2.95)
+  tt_tss <- 0:6
+
+  cases <- list(
+    list(
+      name = "pk.tss",
+      fn = pk.tss,
+      args = list(
+        conc = cc_tss, time = tt_tss, time.dosing = tt_tss,
+        type = "stepwise.linear", min_points = 4
+      ),
+      suggestion = "min.points"
+    ),
+    list(
+      name = "pk.tss.monoexponential",
+      fn = pk.tss.monoexponential,
+      args = list(
+        conc = cc_tss, time = tt_tss, time.dosing = tt_tss,
+        output = "single", tss_fraction = 0.8
+      ),
+      suggestion = "tss.fraction"
+    ),
+    list(
+      name = "pk.tss.stepwise.linear",
+      fn = pk.tss.stepwise.linear,
+      args = list(
+        conc = cc_tss, time = tt_tss, time.dosing = tt_tss,
+        min_points = 4
+      ),
+      suggestion = "min.points"
+    ),
+    list(
+      name = "pk.calc.time_above",
+      fn = pk.calc.time_above,
+      args = list(
+        conc = c(0, 10, 2, 0.5), time = 0:3, conc_above = 1,
+        methd = "linear"
+      ),
+      suggestion = "method"
+    ),
+    list(
+      name = "pk.calc.auciv_pbext",
+      fn = pk.calc.auciv_pbext,
+      args = list(
+        conc = c(0, 10, 5), time = 0:2, auc = 10, auciv = 20,
+        conc_blq = "drop"
+      ),
+      suggestion = "conc.blq"
+    ),
+    list(
+      name = "pknca_unit_conversion (PKNCAresults)",
+      fn = pknca_unit_conversion,
+      args = list(object = res_one, units = u_tbl, allow_partial = TRUE),
+      suggestion = "allow_partial_missing_units"
+    ),
+    list(
+      name = "pknca_unit_conversion (data.frame)",
+      fn = pknca_unit_conversion,
+      args = list(
+        object = as.data.frame(res_one), units = u_tbl, allow_partial = TRUE
+      ),
+      suggestion = "allow_partial_missing_units"
+    )
+  )
+
+  for (case in cases) {
+    err <- expect_error(
+      do.call(case$fn, case$args),
+      class = "pknca_error_unknown_argument",
+      info = case$name
+    )
+    expect_match(
+      conditionMessage(err),
+      sprintf("did you mean `%s`?", case$suggestion),
+      fixed = TRUE,
+      info = case$name
+    )
+  }
+})

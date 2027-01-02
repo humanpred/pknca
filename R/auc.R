@@ -23,6 +23,10 @@
 #' @inheritParams assert_lambdaz
 #' @inheritParams PKNCA.choose.option
 #' @inheritParams clean.conc.blq
+#' @param check Run [assert_conc_time()] and clean concentrations with
+#'   [clean.conc.blq()]?  When `FALSE`, input checking and BLQ and
+#'   missing-value handling are skipped: the data must already be clean, and
+#'   `conc.blq` and `conc.na` (as arguments or in `options`) have no effect.
 #' @param clast,clast.obs,clast.pred The last concentration above the limit of
 #'   quantification; this is used for AUCinf calculations.  If provided as
 #'   clast.obs (observed clast value, default), AUCinf is AUCinf,obs. If
@@ -672,7 +676,7 @@ sparse_auxc_result <- function(conc, time, subject, lambda.z = NA,
       lambda.z.n.points=lambda.z.n.points, moment=moment, extrapolate=extrapolate,
       auc.type=auc.type, iv_bolus=iv_bolus, lambda_z_se=lambda_z_se,
       hl_method=PKNCA.choose.option(name="hl_method", options=options),
-      conc.blq=dots$conc.blq, options=options
+      conc.blq=dots$conc.blq, options=options, .call = call
     )
   unify_sparse_result(
     data.frame(result$estimate, result$se, result$df),

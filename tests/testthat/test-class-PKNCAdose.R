@@ -1600,3 +1600,21 @@ test_that("PKNCAdose() and setDuration() report missing columns and non-numeric 
     "All of the variables in the groups must be in the data (not found: 'bad_g1', 'bad_g2')."
   )
 })
+
+test_that("print.PKNCAdose with summarize = TRUE prints n dosing rows", {
+  tmp_conc <- generate.conc(nsub = 5, ntreat = 2, time.points = 0:4)
+  tmp_dose <- generate.dose(tmp_conc)
+  mydose <- PKNCAdose(tmp_dose, formula = dose ~ time | treatment + ID)
+
+  out_default <- utils::capture.output(print(mydose, summarize = TRUE))
+  expect_true(any(grepl("Number unique entries in each group:", out_default, fixed = TRUE)))
+  expect_true(any(grepl("First 6 rows of dosing data:", out_default, fixed = TRUE)))
+
+  out_n2 <- utils::capture.output(print(mydose, n = 2, summarize = TRUE))
+  expect_true(any(grepl("Number unique entries in each group:", out_n2, fixed = TRUE)))
+  expect_true(any(grepl("First 2 rows of dosing data:", out_n2, fixed = TRUE)))
+
+  out_n0 <- utils::capture.output(print(mydose, n = 0, summarize = TRUE))
+  expect_true(any(grepl("Number unique entries in each group:", out_n0, fixed = TRUE)))
+  expect_false(any(grepl("rows of dosing data:", out_n0, fixed = TRUE)))
+})

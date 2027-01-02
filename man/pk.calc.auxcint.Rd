@@ -192,7 +192,10 @@ See details for description.}
 
 \item{conc.na}{How to handle NA concentrations.  (See \code{\link[=clean.conc.na]{clean.conc.na()}})}
 
-\item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?}
+\item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}} and clean concentrations with
+\code{\link[=clean.conc.blq]{clean.conc.blq()}}?  When \code{FALSE}, input checking and BLQ and
+missing-value handling are skipped: the data must already be clean, and
+\code{conc.blq} and \code{conc.na} (as arguments or in \code{options}) have no effect.}
 
 \item{fun_linear, fun_log, fun_inf}{Integration functions for linear,
 logarithmic, and infinite extrapolation methods.}

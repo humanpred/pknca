@@ -1936,13 +1936,13 @@ test_that("be_table applies the regulator decision to extracted parameters", {
   ds_ep <- ds$data[ds$data$PPTESTCD == "cmax", ]
   p <- be_extract_param(be_fit_model_single(ds_ep, "lmer"), ds_ep, alpha = 0.10)
   p$endpoint <- "cmax"
-  tab <- be_table(p, "EMA", alpha = 0.10, design = "full_replicate", model_type = "lmer")
+  tab <- be_table(p, "EMA", design = "full_replicate", model_type = "lmer")
   expect_equal(c(tab$limit_lower, tab$limit_upper), c(69.83678, 143.19102), tolerance = 1e-4)
   expect_true(tab$pass)
   expect_identical(tab$regulator, "EMA")
   # The same values as an AUC keep 80.00-125.00% under the EMA.
   p$endpoint <- "auclast"
-  tab_auc <- be_table(p, "EMA", alpha = 0.10, design = "full_replicate", model_type = "lmer")
+  tab_auc <- be_table(p, "EMA", design = "full_replicate", model_type = "lmer")
   expect_equal(c(tab_auc$limit_lower, tab_auc$limit_upper), c(80, 125))
   expect_identical(tab_auc$rule, "ABE")
   expect_false(tab_auc$pass)
@@ -7003,4 +7003,54 @@ test_that("be_assess end-to-end applies EMA two-decimal rounding on CI boundarie
     expect_false(abe_res$pass)
     expect_false(gcc_res$pass)
   }
+})
+
+test_that("be_table() has no alpha formal and be_compare() checks widening frameworks", {
+  expect_false("alpha" %in% names(formals(be_table)))
+
+  d <- be_replicate_long(
+    generate_be_replicate(nsub = 16, seed = 20261231, design = "2x2", cv_wr = 0.10, cv_wt = 0.10),
+    "auclast"
+  )
+  ds <- be_dataset(d, "treatment", "R", "auclast")
+  fit <- be_fit_model_single(ds$data, "anova", scaling = FALSE)
+  p <- be_extract_param(fit, ds$data)
+  p$endpoint <- "auclast"
+  expect_error(be_table(p, "ABE", alpha = 0.05), regexp = "unused argument")
+
+  # be_compare() stops like be_assess() when no requested regulator can widen
+  err_one <- expect_error(
+    be_compare(
+      d, "treatment", "R",
+      endpoints = "auclast", regulators = "ABE",
+      widen_endpoints = "auclast"
+    ),
+    class = "pknca_error_be_widen_endpoints_not_abel"
+  )
+  expect_match(conditionMessage(err_one), "ABE", fixed = TRUE)
+
+  err_two <- expect_error(
+    be_compare(
+      d, "treatment", "R",
+      endpoints = "auclast", regulators = c("ABE", "FDA"),
+      widen_default = FALSE
+    ),
+    class = "pknca_error_be_widen_endpoints_not_abel"
+  )
+  expect_match(conditionMessage(err_two), "ABE, FDA", fixed = TRUE)
+
+  # Defaults are accepted when no regulator widens
+  res_default <- be_compare(
+    d, "treatment", "R",
+    endpoints = "auclast", regulators = "ABE", model_type = "anova"
+  )
+  expect_identical(nrow(res_default), 1L)
+
+  # Widening arguments succeed when at least one requested regulator can widen
+  res_mixed <- be_compare(
+    d, "treatment", "R",
+    endpoints = "auclast", regulators = c("ABE", "EMA"),
+    model_type = "anova", widen_default = FALSE
+  )
+  expect_identical(res_mixed$regulator, c("ABE", "EMA"))
 })

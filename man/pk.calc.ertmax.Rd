@@ -26,7 +26,7 @@ pk.calc.ertmax(
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}
 
-\item{check}{Should the concentration and time data be checked?}
+\item{check}{Run \code{\link[=assert_conc_time]{assert_conc_time()}}?}
 
 \item{first.tmax}{If TRUE, return the first time of maximum excretion rate;
 otherwise, return the last}

@@ -41,7 +41,7 @@
 #'
 #' If `manually.selected.points` is `TRUE`, the `conc` and `time` data are
 #' used as-is without any form of point selection.  When
-#' `TRUE`, `adj.r.squared.factor`, `r.squared.factor`,
+#' `TRUE`, `tmax`, `adj.r.squared.factor`, `r.squared.factor`,
 #' `adj.tobit.residual.factor`, `tobit_n_points_penalty`, `min.hl.points`,
 #' `max.hl.points`, `min.hl.start.time`, and `allow.tmax.in.half.life` are
 #' ignored.  If the selected points give a half-life that is not positive,
@@ -77,7 +77,9 @@
 #' @inheritParams PKNCA.choose.option
 #' @inheritParams pk.nca.interval
 #' @param tmax Time of maximum concentration (will be calculated and
-#'   included in the return data frame if not given)
+#'   included in the return data frame if not given; not used when
+#'   `manually.selected.points` is `TRUE`, though still omitted from the
+#'   return value when given)
 #' @param tlast Time of last concentration above the limit of
 #'   quantification (will be calculated and included in the return data
 #'   frame if not given)
@@ -97,7 +99,7 @@
 #' @param manually.selected.points Have the input points (`conc` and
 #'   `time`) been manually selected?  The impact of setting this to
 #'   `TRUE` is that no selection for the best points will be done.  When
-#'   `TRUE`, this option causes the options of `adj.r.squared.factor`,
+#'   `TRUE`, this option causes `tmax`, `adj.r.squared.factor`,
 #'   `r.squared.factor`, `adj.tobit.residual.factor`,
 #'   `tobit_n_points_penalty`, `min.hl.points`, `max.hl.points`,
 #'   `min.hl.start.time`, and `allow.tmax.in.half.life` to be ignored.
@@ -148,7 +150,7 @@
 #'   [stats::optim()] (method `"BFGS"`) for the Tobit fit; its entries replace
 #'   the defaults `maxit = 500`, `reltol = 1e-14`, and a length-3 `parscale`.
 #'   See [PKNCA.options()].
-#' @inheritParams clean.conc.blq
+#' @inheritParams pk.calc.auxc
 #' @inheritParams pk.calc.tmax
 #' @param allow.tmax.in.half.life Allow the concentration point for tmax
 #'   to be included in the half-life slope calculation.
@@ -322,6 +324,15 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
   # --- Data preparation ---
   if (check) {
     assert_conc_time(conc = conc, time = time)
+  }
+  if (check && is_tobit) {
+    assert_conc_na_drop(
+      conc = conc,
+      conc.na = conc.na,
+      context = "Tobit half-life (hl_method = 'tobit')",
+      class = "pknca_error_tobit_conc_na_numeric",
+      alt = "use hl_method = 'log-linear'"
+    )
   }
   if (!missing(tmax)) {
     abort_invalid(

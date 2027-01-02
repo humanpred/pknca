@@ -11,7 +11,7 @@ pk.calc.ae(conc, volume, check = TRUE)
 
 \item{volume}{The volume (or mass) of the sample}
 
-\item{check}{Should the concentration and volume data be checked?}
+\item{check}{Run \code{\link[=assert_conc]{assert_conc()}}?}
 }
 \value{
 The amount excreted during the interval

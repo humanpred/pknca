@@ -39,6 +39,28 @@ clean.conc.na <- function(conc, time, ...,
   ret
 }
 
+# Stop when a numeric conc.na applies and `conc` has missing values.
+assert_conc_na_drop <- function(conc, conc.na, context, class, alt = NULL,
+                                call = rlang::caller_env()) {
+  if (is.numeric(conc.na) && anyNA(conc)) {
+    alt_text <- if (is.null(alt)) "" else paste0(", ", alt, ",")
+    msg <- sprintf(
+      paste0(
+        "%s only supports conc.na = 'drop', not a numeric value (%g), ",
+        "when concentrations contain NA. Set conc.na = 'drop'%s or ",
+        "replace missing concentrations before calculation."
+      ),
+      context, conc.na, alt_text
+    )
+    rlang::abort(
+      msg,
+      class = c(class, "pknca_error_conc_na_numeric"),
+      call = call
+    )
+  }
+  invisible(NULL)
+}
+
 #' Handle BLQ values in the concentration measurements as requested by the user.
 #'
 #' @inheritParams assert_conc_time
