@@ -150,7 +150,8 @@ exclude_rules_group_fixtures <-
     # tmax_coverage_conc())
     exclude_nca_tmax_coverage = function() {
       o_conc <- PKNCAconc(tmax_coverage_conc(), conc ~ time | subject, time.nominal = "time_nominal")
-      o_data <- PKNCAdata(o_conc, intervals = data.frame(start = 0, end = 24, cmax = TRUE))
+      o_dose <- PKNCAdose(data.frame(subject = 1:6, time = 0, dose = 1), dose ~ time | subject, route = "extravascular")
+      o_data <- PKNCAdata(o_conc, o_dose, intervals = data.frame(start = 0, end = 24, cmax = TRUE))
       parameters <- setdiff(names(get.interval.cols()), c("start", "end"))
       result <-
         rbind(

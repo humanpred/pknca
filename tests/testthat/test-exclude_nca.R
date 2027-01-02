@@ -660,10 +660,11 @@ collect_conditions <- function(expr, class) {
 }
 
 # The main fixture's Tmax values 1, 1, 2, 2, 2, and 8 have quartiles 1.25 and
-# 2:  the inner fences are 0.125 and 3.125 hours, and the outer fences -1 and
-# 4.25 hours
+# 2:  the inner fences are 0.125 and 3.125 hours (widened 10% to 0.1125 and
+# 3.4375), and the outer fences -1 and 4.25 hours (0 and 4.675 after limiting
+# at the interval start and widening 10%)
 tmax_coverage_reason_nominal <-
-  "no sample in the outer Tmax range of the group (nominal time 0 to 4.25 hr after the interval start, nearest sample at 8 hr)"
+  "no sample in the outer Tmax range of the group (nominal time 0 to 4.675 hr after the interval start, nearest sample at 8 hr)"
 
 test_that("exclude_nca_tmax_coverage excludes a subject with no sample within the outer fences and tells of one missing some", {
   o_nca <- tmax_coverage_results()
@@ -680,10 +681,10 @@ test_that("exclude_nca_tmax_coverage excludes a subject with no sample within th
   partial <- collected$conditions[[1]]
   expect_equal(
     conditionMessage(partial),
-    "Cmax and Tmax may be unreliable for start=0, end=24, subject=5:  no usable sample at nominal time 1 hr, within the inner Tmax range of the group (nominal time 0.125 to 3.125 hr after the interval start)"
+    "Cmax and Tmax may be unreliable for start=0, end=24, subject=5:  no usable sample at nominal time 1 hr, within the inner Tmax range of the group (nominal time 0.1125 to 3.4375 hr after the interval start)"
   )
   expect_equal(partial$group, data.frame(start = 0, end = 24, subject = 5))
-  expect_equal(partial$tmax_range, c(0.125, 3.125))
+  expect_equal(partial$tmax_range, c(0.1125, 3.4375))
   expect_equal(partial$time_nominal_missing, 1)
   expect_equal(partial$reason, "NA concentration")
 })
@@ -710,15 +711,17 @@ test_that("exclude_nca_tmax_coverage treats excluded concentrations as missing s
   # Subject 4 has its samples within the Tmax range excluded
   d_conc$excl[d_conc$subject == 4 & d_conc$time_nominal %in% c(0.5, 1, 2)] <- "Swap"
   o_conc <- PKNCAconc(d_conc, conc ~ time | subject, time.nominal = "time_nominal", exclude = "excl", timeu = "hr", concu = "ng/mL")
-  o_nca <- suppressMessages(pk.nca(PKNCAdata(o_conc, intervals = data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE))))
+  o_dose <- PKNCAdose(data.frame(subject = unique(d_conc$subject), time = 0, dose = 1), dose ~ time | subject, route = "extravascular")
+  o_nca <- suppressMessages(pk.nca(PKNCAdata(o_conc, o_dose, intervals = data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE))))
   collected <- collect_conditions(suppressWarnings(exclude(o_nca, FUN = exclude_nca_tmax_coverage())), "pknca_message_tmax_coverage_partial")
   outliers <- collect_conditions(suppressMessages(exclude(o_nca, FUN = exclude_nca_tmax_coverage())), "pknca_warning_tmax_coverage_outlier")
   result <- as.data.frame(collected$value)
   # Subject 4 now has Tmax at 4 hours:  the Tmax values 1, 1, 2, 4, 2, and 8
-  # have quartiles 1.25 and 3.5, so the inner range is 0 to 6.875 hours and the
-  # outer range 0 to 10.25 hours.  Without dose data, the predose sample of
-  # subject 6 does not count, and its 8-hour sample is only within the outer
-  # range, so it is flagged and not excluded.
+  # have quartiles 1.25 and 3.5, so the inner range is 0 to 6.875 hours (0 to
+  # 7.5625 widened) and the outer range 0 to 10.25 hours (0 to 11.275 widened).
+  # After an extravascular dose, the predose sample of subject 6 does not count,
+  # and its 8-hour sample is only within the outer range, so it is flagged and
+  # not excluded.
   expect_equal(result$PPORRES[result$subject == 4 & result$PPTESTCD == "tmax"], 4)
   expect_true(all(is.na(result$exclude)))
   expect_length(outliers$conditions, 1)
@@ -734,7 +737,7 @@ test_that("exclude_nca_tmax_coverage treats excluded concentrations as missing s
   expect_equal(collected$conditions[[1]]$reason, rep("excluded", 3))
   expect_match(
     conditionMessage(collected$conditions[[1]]),
-    "no usable sample at nominal time 0.5, 1, 2 hr, within the inner Tmax range of the group (nominal time 0 to 6.875 hr after the interval start)",
+    "no usable sample at nominal time 0.5, 1, 2 hr, within the inner Tmax range of the group (nominal time 0 to 7.5625 hr after the interval start)",
     fixed = TRUE
   )
 })
@@ -747,7 +750,7 @@ test_that("exclude_nca_tmax_coverage uses the actual times without nominal times
   result <- as.data.frame(collected$value)
   expect_equal(
     result$exclude[result$subject == 6],
-    rep("no sample in the outer Tmax range of the group (actual time 0 to 4.3 hr after the interval start, nearest sample at 8.05 hr)", 3)
+    rep("no sample in the outer Tmax range of the group (actual time 0 to 4.73 hr after the interval start, nearest sample at 8.05 hr)", 3)
   )
   expect_true(all(is.na(result$exclude[result$subject != 6])))
   # Without a schedule, a subject missing some samples gets no message
@@ -766,11 +769,11 @@ test_that("exclude_nca_tmax_coverage does not check a group with too few subject
     "Tmax coverage is not checked for start=0, end=24:  3 subject(s) have a Tmax, fewer than the 4 needed (min_subjects)"
   )
   # The group is checked when min_subjects allows it:  the Tmax values 1, 1,
-  # and 8 have quartiles 1 and 4.5, so the inner range is 0 to 9.75 hours, and
-  # subject 6 has a sample in it but is missing the others
+  # and 8 have quartiles 1 and 4.5, so the inner range is 0 to 9.75 hours (0 to
+  # 10.725 widened), and subject 6 has a sample in it but is missing the others
   expect_message(
     result_min3 <- as.data.frame(exclude(o_nca, FUN = exclude_nca_tmax_coverage(min_subjects = 3))),
-    regexp = "subject=6:  no usable sample at nominal time 0.5, 1, 2, 4 hr, within the inner Tmax range of the group (nominal time 0 to 9.75 hr after the interval start)",
+    regexp = "subject=6:  no usable sample at nominal time 0.5, 1, 2, 4 hr, within the inner Tmax range of the group (nominal time 0 to 10.725 hr after the interval start)",
     fixed = TRUE,
     class = "pknca_message_tmax_coverage_partial"
   )
@@ -799,13 +802,18 @@ test_that("exclude_nca_tmax_coverage checks each summary group on its own", {
   d_conc_b <- d_conc_b[rep(seq_len(nrow(d_conc_b)), 4), ]
   d_conc_b$subject <- rep(c(1, 2, 3, 6), each = 3)
   d_conc_b$treatment <- "B"
+  d_all <- rbind(d_conc_a, d_conc_b)
   o_conc <-
     PKNCAconc(
-      rbind(d_conc_a, d_conc_b),
+      d_all,
       conc ~ time | treatment + subject,
       time.nominal = "time_nominal", timeu = "hr", concu = "ng/mL"
     )
-  o_nca <- suppressMessages(pk.nca(PKNCAdata(o_conc, intervals = data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE))))
+  d_dose <- unique(d_all[, c("treatment", "subject")])
+  d_dose$time <- 0
+  d_dose$dose <- 1
+  o_dose <- PKNCAdose(d_dose, dose ~ time | treatment + subject, route = "extravascular")
+  o_nca <- suppressMessages(pk.nca(PKNCAdata(o_conc, o_dose, intervals = data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE))))
   result <- as.data.frame(suppressMessages(exclude(o_nca, FUN = exclude_nca_tmax_coverage())))
   excluded <- as.data.frame(unique(result[!is.na(result$exclude), c("treatment", "subject")]))
   rownames(excluded) <- NULL
@@ -846,23 +854,24 @@ test_that("exclude_nca_tmax_coverage reports a subject with no sample in the int
   o_nca <- tmax_coverage_results()
   # Subject 6 loses every concentration after the calculation, so its Tmax has
   # no sample to place it by and it does not enter the fences:  the Tmax values
-  # 1, 1, 2, 2, and 2 give the outer range 0 to 5 hours
+  # 1, 1, 2, 2, and 2 give the outer range 0 to 5 hours (0 to 5.5 widened)
   o_nca$data$conc$data$conc[o_nca$data$conc$data$subject == 6] <- NA
   result <- as.data.frame(suppressWarnings(exclude(o_nca, FUN = exclude_nca_tmax_coverage())))
   expect_equal(
     result$exclude[result$subject == 6],
-    rep("no sample in the outer Tmax range of the group (nominal time 0 to 5 hr after the interval start, no sample after the interval start)", 3)
+    rep("no sample in the outer Tmax range of the group (nominal time 0 to 5.5 hr after the interval start, no sample after the interval start)", 3)
   )
 })
 
 test_that("exclude_nca_tmax_coverage leaves the time unit out of the text when there is none", {
   d_conc <- tmax_coverage_conc()
   o_conc <- PKNCAconc(d_conc, conc ~ time | subject, time.nominal = "time_nominal")
-  o_nca <- suppressMessages(pk.nca(PKNCAdata(o_conc, intervals = data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE))))
+  o_dose <- PKNCAdose(data.frame(subject = unique(d_conc$subject), time = 0, dose = 1), dose ~ time | subject, route = "extravascular")
+  o_nca <- suppressMessages(pk.nca(PKNCAdata(o_conc, o_dose, intervals = data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE))))
   result <- as.data.frame(suppressWarnings(exclude(o_nca, FUN = exclude_nca_tmax_coverage())))
   expect_equal(
     result$exclude[result$subject == 6],
-    rep("no sample in the outer Tmax range of the group (nominal time 0 to 4.25 after the interval start, nearest sample at 8)", 2)
+    rep("no sample in the outer Tmax range of the group (nominal time 0 to 4.675 after the interval start, nearest sample at 8)", 2)
   )
 })
 
@@ -922,9 +931,12 @@ test_that("exclude_nca_tmax_coverage does not exclude when the nominal times res
       )
   }
   o_conc <- PKNCAconc(d_conc, conc ~ time | subject, time.nominal = "time_nominal", timeu = "hr", concu = "ng/mL")
+  d_dose <- data.frame(subject = rep(1:6, each = 2L), time = rep(c(0, 24), 6L), dose = 1)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject, route = "extravascular")
   o_nca <-
     suppressMessages(pk.nca(PKNCAdata(
       o_conc,
+      o_dose,
       intervals = data.frame(start = c(0, 24), end = c(24, 48), cmax = TRUE, tmax = TRUE)
     )))
   collected <- collect_conditions(exclude(o_nca, FUN = exclude_nca_tmax_coverage()), "warning")
@@ -1037,20 +1049,23 @@ test_that("exclude_nca_tmax_coverage judges the first dose by its own samples wh
   # them after the second dose, at the same nominal times
   d_conc <- d_conc[!(d_conc$subject == 6 & d_conc$time %in% c(1, 2, 4)), ]
   o_conc <- PKNCAconc(d_conc, conc ~ time | subject, time.nominal = "time_nominal", timeu = "hr", concu = "ng/mL")
+  d_dose <- data.frame(subject = rep(1:6, each = 2L), time = rep(c(0, 24), 6L), dose = 1)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject, route = "extravascular")
   o_nca <-
     suppressMessages(pk.nca(PKNCAdata(
       o_conc,
+      o_dose,
       intervals = data.frame(start = c(0, 24), end = c(24, 48), cmax = TRUE, tmax = TRUE)
     )))
   collected <- collect_conditions(exclude(o_nca, FUN = exclude_nca_tmax_coverage()), "warning")
   result <- as.data.frame(collected$value)
   # In the first interval, subject 6 has Tmax at 8 hours:  the Tmax values 1,
-  # 1, 2, 2, 1, and 8 give the outer range 0 to 5 hours, which subject 6 has
-  # no sample in
+  # 1, 2, 2, 1, and 8 give the outer range 0 to 5 hours (0 to 5.5 widened),
+  # which subject 6 has no sample in
   expect_equal(result$PPORRES[result$start == 0 & result$PPTESTCD == "tmax"], c(1, 1, 2, 2, 1, 8))
   expect_equal(
     result$exclude[!is.na(result$exclude)],
-    rep("no sample in the outer Tmax range of the group (nominal time 0 to 5 hr after the interval start, nearest sample at 8 hr)", 2)
+    rep("no sample in the outer Tmax range of the group (nominal time 0 to 5.5 hr after the interval start, nearest sample at 8 hr)", 2)
   )
   expect_equal(unique(result[!is.na(result$exclude), c("subject", "start")]), data.frame(subject = 6, start = 0), ignore_attr = TRUE)
   # The second interval is not checked
@@ -1075,7 +1090,8 @@ test_that("exclude_nca_tmax_coverage flags, and does not exclude, a subject with
   d_conc <- tmax_coverage_conc()
   # Subject 6 has samples at 0, 4, and 12 hours, so its Tmax is 4 hours:  the
   # Tmax values 1, 1, 2, 2, 2, and 4 have quartiles 1.25 and 2, so the inner
-  # range is 0.125 to 3.125 hours and the outer range 0 to 4.25 hours
+  # range is 0.125 to 3.125 hours (0.1125 to 3.4375 widened) and the outer
+  # range 0 to 4.25 hours (0 to 4.675 widened)
   d_conc <- d_conc[d_conc$subject != 6, ]
   d_conc <- rbind(d_conc, data.frame(subject = 6, time_nominal = c(0, 4, 12), time = c(0, 4, 12), conc = c(0, 3, 1)))
   o_nca <- tmax_coverage_results(d_conc)
@@ -1085,16 +1101,16 @@ test_that("exclude_nca_tmax_coverage flags, and does not exclude, a subject with
   outlier <- collected$conditions[[1]]
   expect_equal(
     conditionMessage(outlier),
-    "Possible data issue for start=0, end=24, subject=6:  no sample in the inner Tmax range of the group (nominal time 0.125 to 3.125 hr after the interval start, nearest sample at 4 hr); not excluded, since a sample is in the outer range"
+    "Possible data issue for start=0, end=24, subject=6:  no sample in the inner Tmax range of the group (nominal time 0.1125 to 3.4375 hr after the interval start, nearest sample at 4 hr); not excluded, since a sample is in the outer range"
   )
   expect_equal(outlier$group, data.frame(start = 0, end = 24, subject = 6))
-  expect_equal(outlier$tmax_range, c(0.125, 3.125))
+  expect_equal(outlier$tmax_range, c(0.1125, 3.4375))
   expect_equal(outlier$nearest_sample, 4)
   # With the outer fences at the inner fences, the same subject is excluded
   result_equal <- as.data.frame(suppressMessages(exclude(o_nca, FUN = exclude_nca_tmax_coverage(k_exclude = 1.5))))
   expect_equal(
     result_equal$exclude[!is.na(result_equal$exclude)],
-    rep("no sample in the outer Tmax range of the group (nominal time 0.125 to 3.125 hr after the interval start, nearest sample at 4 hr)", 3)
+    rep("no sample in the outer Tmax range of the group (nominal time 0.1125 to 3.4375 hr after the interval start, nearest sample at 4 hr)", 3)
   )
   expect_equal(result_equal$subject[!is.na(result_equal$exclude)], rep(6, 3))
 })
@@ -1116,14 +1132,14 @@ tmax_coverage_start_results <- function(peaks, ...) {
   suppressMessages(pk.nca(o_data))
 }
 
-test_that("exclude_nca_tmax_coverage counts a sample at the interval start only after an intravascular bolus", {
+test_that("exclude_nca_tmax_coverage counts a sample at the interval start after an intravascular bolus or without dose data", {
   # Subjects 1 to 5 have Tmax at 0, 1, 1, 2, and 2 hours, and subject 6 has
   # samples only at 0, 8, and 24 hours (Tmax at 8 hours).  The quartiles are 1
-  # and 2, so the inner range is 0 to 3.5 hours and the outer range 0 to 5
-  # hours.
+  # and 2, so the inner range is 0 to 3.5 hours (0 to 3.85 widened) and the
+  # outer range 0 to 5 hours (0 to 5.5 widened).
   peaks <- c(0, 1, 1, 2, 2)
   excluded_reason <-
-    rep("no sample in the outer Tmax range of the group (nominal time 0 to 5 hr after the interval start, nearest sample at 8 hr)", 2)
+    rep("no sample in the outer Tmax range of the group (nominal time 0 to 5.5 hr after the interval start, nearest sample at 8 hr)", 2)
   # After an extravascular dose, the predose sample does not count, even with a
   # Tmax at the interval start in the group
   o_nca_ev <- tmax_coverage_start_results(peaks, route = "extravascular")
@@ -1131,10 +1147,6 @@ test_that("exclude_nca_tmax_coverage counts a sample at the interval start only 
   expect_equal(result_ev$PPORRES[result_ev$PPTESTCD == "tmax"], c(0, 1, 1, 2, 2, 8))
   expect_equal(result_ev$exclude[!is.na(result_ev$exclude)], excluded_reason)
   expect_equal(result_ev$subject[!is.na(result_ev$exclude)], c(6, 6))
-  # Without dose data, the route is unknown, and it is treated as extravascular
-  o_nca_none <- tmax_coverage_start_results(peaks)
-  result_none <- as.data.frame(exclude(o_nca_none, FUN = exclude_nca_tmax_coverage()))
-  expect_equal(result_none$exclude, result_ev$exclude)
   # An infusion is not a bolus
   o_nca_infusion <- tmax_coverage_start_results(peaks, route = "intravascular", duration = 0.5)
   result_infusion <- as.data.frame(exclude(o_nca_infusion, FUN = exclude_nca_tmax_coverage()))
@@ -1148,9 +1160,22 @@ test_that("exclude_nca_tmax_coverage counts a sample at the interval start only 
   expect_length(collected$conditions, 1)
   expect_equal(
     conditionMessage(collected$conditions[[1]]),
-    "Cmax and Tmax may be unreliable for start=0, end=24, subject=6:  no usable sample at nominal time 0.5, 1, 2 hr, within the inner Tmax range of the group (nominal time 0 to 3.5 hr after the interval start)"
+    "Cmax and Tmax may be unreliable for start=0, end=24, subject=6:  no usable sample at nominal time 0.5, 1, 2 hr, within the inner Tmax range of the group (nominal time 0 to 3.85 hr after the interval start)"
   )
-  expect_equal(collected$conditions[[1]]$tmax_range, c(0, 3.5))
+  expect_equal(collected$conditions[[1]]$tmax_range, c(0, 3.85))
+  # Without dose data, PKNCA cannot know that time 0 is predose, so the sample
+  # at the interval start counts as it does for an intravascular bolus
+  o_nca_none <- tmax_coverage_start_results(peaks)
+  collected_none <- collect_conditions(
+    exclude(o_nca_none, FUN = exclude_nca_tmax_coverage()),
+    "pknca_message_tmax_coverage_partial"
+  )
+  expect_true(all(is.na(as.data.frame(collected_none$value)$exclude)))
+  expect_length(collected_none$conditions, 1)
+  expect_equal(
+    conditionMessage(collected_none$conditions[[1]]),
+    conditionMessage(collected$conditions[[1]])
+  )
 })
 
 test_that("exclude_nca_tmax_coverage uses the last dose at or before the interval start for the route", {
@@ -1165,11 +1190,15 @@ test_that("exclude_nca_tmax_coverage uses the last dose at or before the interva
   expect_true(exclude_nca_tmax_coverage_start_counts(subject_1, start = 0, tolerance = 1e-8, cache = cache))
   expect_true(exclude_nca_tmax_coverage_start_counts(subject_1, start = 12, tolerance = 1e-8, cache = cache))
   expect_false(exclude_nca_tmax_coverage_start_counts(subject_1, start = 24, tolerance = 1e-8, cache = cache))
-  # No dose at or before the interval start
-  expect_false(exclude_nca_tmax_coverage_start_counts(subject_1, start = -1, tolerance = 1e-8, cache = cache))
-  # No dose for the subject
-  expect_false(exclude_nca_tmax_coverage_start_counts(data.frame(subject = 3), start = 0, tolerance = 1e-8, cache = cache))
+  # No dose at or before the interval start counts as unknown route
+  expect_true(exclude_nca_tmax_coverage_start_counts(subject_1, start = -1, tolerance = 1e-8, cache = cache))
+  # No dose for the subject counts as unknown route
+  expect_true(exclude_nca_tmax_coverage_start_counts(data.frame(subject = 3), start = 0, tolerance = 1e-8, cache = cache))
   expect_true(exclude_nca_tmax_coverage_start_counts(data.frame(subject = 2), start = 0, tolerance = 1e-8, cache = cache))
+  # No dosing data in the results at all
+  cache_no_dose <- new.env(parent = emptyenv())
+  cache_no_dose$has_dose <- FALSE
+  expect_true(exclude_nca_tmax_coverage_start_counts(subject_1, start = 0, tolerance = 1e-8, cache = cache_no_dose))
 })
 
 # Concentration data for subjects with identical profiles peaking at the
@@ -1235,11 +1264,11 @@ test_that("exclude_nca_tmax_coverage does not judge a subject whose samples have
   )
   expect_equal(collected$conditions[[1]]$group, data.frame(start = 0, end = 24, subject = 3))
   # Subject 3 is not excluded and does not enter the fences:  the Tmax values
-  # 1, 1, 2, 2, and 8 give the outer range 0 to 5 hours
+  # 1, 1, 2, 2, and 8 give the outer range 0 to 5 hours (0 to 5.5 widened)
   expect_true(all(is.na(result$exclude[result$subject != 6])))
   expect_equal(
     result$exclude[result$subject == 6],
-    rep("no sample in the outer Tmax range of the group (nominal time 0 to 5 hr after the interval start, nearest sample at 8 hr)", 3)
+    rep("no sample in the outer Tmax range of the group (nominal time 0 to 5.5 hr after the interval start, nearest sample at 8 hr)", 3)
   )
 })
 
@@ -1868,4 +1897,753 @@ test_that("exclude_nca_tmax_coverage_nearest returns NA for empty input and near
   expect_equal(PKNCA:::exclude_nca_tmax_coverage_nearest(c(0, 2, 5), c(1, 3)), 2)
   # Equally near times return the first one
   expect_equal(PKNCA:::exclude_nca_tmax_coverage_nearest(c(0, 4), c(1, 3)), 0)
+})
+
+# NCA results with four peers peaking at 1 hr after `start` and subject 5
+# sampled at `sample_time` hr after `start` instead of 1 hr (actual times)
+tmax_coverage_shared_tmax_results <- function(sample_time, start = 0) {
+  peer_times <- start + c(0, 0.5, 1, 2, 4)
+  d_conc <- rbind(
+    data.frame(
+      subject = rep(1:4, each = length(peer_times)),
+      time = rep(peer_times, 4L),
+      conc = rep(c(0, 5, 10, 6, 2), 4L)
+    ),
+    data.frame(
+      subject = 5L,
+      time = start + c(0, 0.5, sample_time, 2, 4),
+      conc = c(0, 5, 10, 6, 2)
+    )
+  )
+  o_conc <- PKNCAconc(
+    d_conc,
+    conc ~ time | subject,
+    timeu = "hr",
+    concu = "ng/mL"
+  )
+  o_data <- PKNCAdata(
+    o_conc,
+    intervals = data.frame(
+      start = start,
+      end = start + 24,
+      cmax = TRUE,
+      tmax = TRUE,
+      auclast = TRUE
+    )
+  )
+  suppressMessages(pk.nca(o_data))
+}
+
+test_that("exclude_nca_tmax_coverage range_tolerance widens shared-Tmax ranges and is configurable", {
+  # Peers 1..4 all have Tmax = 1 hr, so quartiles are 1 and 1 (IQR = 0).
+  # Default range_tolerance = 0.1 widens [1, 1] to [0.9, 1.1].
+  o_105 <- tmax_coverage_shared_tmax_results(1.05)
+  collected_105 <- collect_conditions(
+    exclude(o_105, FUN = exclude_nca_tmax_coverage()),
+    c("warning", "message")
+  )
+  expect_true(all(is.na(as.data.frame(collected_105$value)$exclude)))
+  expect_length(collected_105$conditions, 0L)
+
+  # Nearest sample at 1.2 hr lies outside [0.9, 1.1] and is excluded
+  o_120 <- tmax_coverage_shared_tmax_results(1.2)
+  res_120 <- as.data.frame(exclude(o_120, FUN = exclude_nca_tmax_coverage()))
+  expect_true(all(is.na(res_120$exclude[res_120$subject != 5L])))
+  expect_equal(
+    res_120$exclude[res_120$subject == 5L],
+    rep(
+      "no sample in the outer Tmax range of the group (actual time 0.9 to 1.1 hr after the interval start, nearest sample at 1.2 hr)",
+      3L
+    )
+  )
+
+  # Larger tolerance (0.25 -> [0.75, 1.25]) keeps the 1.2 hr subject
+  res_120_wide <- as.data.frame(
+    exclude(o_120, FUN = exclude_nca_tmax_coverage(range_tolerance = 0.25))
+  )
+  expect_true(all(is.na(res_120_wide$exclude)))
+
+  # Exact boundary samples at 0.9 hr and 1.1 hr are kept at default 0.1
+  for (edge_time in c(0.9, 1.1)) {
+    o_edge <- tmax_coverage_shared_tmax_results(edge_time)
+    collected_edge <- collect_conditions(
+      exclude(o_edge, FUN = exclude_nca_tmax_coverage()),
+      c("warning", "message")
+    )
+    expect_true(
+      all(is.na(as.data.frame(collected_edge$value)$exclude)),
+      info = edge_time
+    )
+    expect_length(collected_edge$conditions, 0L)
+  }
+
+  # range_tolerance = 0 applies no widening and excludes the 1.05 hr subject
+  res_105_zero <- as.data.frame(
+    exclude(o_105, FUN = exclude_nca_tmax_coverage(range_tolerance = 0))
+  )
+  expect_true(all(is.na(res_105_zero$exclude[res_105_zero$subject != 5L])))
+  expect_equal(
+    res_105_zero$exclude[res_105_zero$subject == 5L],
+    rep(
+      "no sample in the outer Tmax range of the group (actual time 1 to 1 hr after the interval start, nearest sample at 1.05 hr)",
+      3L
+    )
+  )
+
+  # range_tolerance = 0 reproduces exact unwidened nominal-time ranges
+  o_nom <- tmax_coverage_results()
+  collected_nom_zero <- collect_conditions(
+    exclude(o_nom, FUN = exclude_nca_tmax_coverage(range_tolerance = 0)),
+    "pknca_message_tmax_coverage_partial"
+  )
+  res_nom_zero <- as.data.frame(collected_nom_zero$value)
+  expect_equal(
+    res_nom_zero$exclude[res_nom_zero$subject == 6L],
+    rep(
+      "no sample in the outer Tmax range of the group (nominal time 0 to 4.25 hr after the interval start, nearest sample at 8 hr)",
+      3L
+    )
+  )
+  expect_length(collected_nom_zero$conditions, 1L)
+  expect_equal(collected_nom_zero$conditions[[1]]$tmax_range, c(0.125, 3.125))
+
+  # Widening applies to ranges relative to a non-zero interval start
+  o_shifted_keep <- tmax_coverage_shared_tmax_results(1.05, start = 24)
+  expect_true(
+    all(is.na(as.data.frame(
+      exclude(o_shifted_keep, FUN = exclude_nca_tmax_coverage())
+    )$exclude))
+  )
+  o_shifted_excl <- tmax_coverage_shared_tmax_results(1.2, start = 24)
+  res_shifted_excl <- as.data.frame(
+    exclude(o_shifted_excl, FUN = exclude_nca_tmax_coverage())
+  )
+  expect_equal(
+    res_shifted_excl$exclude[res_shifted_excl$subject == 5L],
+    rep(
+      "no sample in the outer Tmax range of the group (actual time 0.9 to 1.1 hr after the interval start, nearest sample at 1.2 hr)",
+      3L
+    )
+  )
+})
+
+# Helper: NCA results with peers peaking at `start` (default 4 peers with
+# post-start samples at `peer_after`) and one test subject with samples at
+# `subject_times` (relative to `start`), optionally with nominal times and
+# route/duration
+tmax_coverage_zero_tmax_results <- function(
+  subject_times,
+  peer_after = c(0.25, 0.5, 1, 2),
+  route = "intravascular",
+  duration = 0,
+  start = 0,
+  n_peers = 4L,
+  peer_nominal = NULL,
+  subject_nominal = NULL
+) {
+  peer_rel <- c(0, peer_after)
+  peer_conc <- seq(10, by = -1, length.out = length(peer_rel))
+  subj_conc <- seq(10, by = -1, length.out = length(subject_times))
+  d_conc <- rbind(
+    data.frame(
+      subject = rep(seq_len(n_peers), each = length(peer_rel)),
+      time = rep(start + peer_rel, n_peers),
+      conc = rep(peer_conc, n_peers)
+    ),
+    data.frame(
+      subject = n_peers + 1L,
+      time = start + subject_times,
+      conc = subj_conc
+    )
+  )
+  o_conc <-
+    if (is.null(peer_nominal)) {
+      PKNCAconc(
+        d_conc,
+        conc ~ time | subject,
+        timeu = "hr",
+        concu = "ng/mL"
+      )
+    } else {
+      d_conc$time_nominal <- c(
+        rep(start + peer_nominal, n_peers),
+        start + subject_nominal
+      )
+      PKNCAconc(
+        d_conc,
+        conc ~ time | subject,
+        time.nominal = "time_nominal",
+        timeu = "hr",
+        concu = "ng/mL"
+      )
+    }
+  intervals <- data.frame(
+    start = start,
+    end = start + 24,
+    cmax = TRUE,
+    tmax = TRUE
+  )
+  o_data <-
+    if (is.null(route)) {
+      PKNCAdata(o_conc, intervals = intervals)
+    } else {
+      d_dose <- data.frame(
+        subject = seq_len(n_peers + 1L),
+        time = start,
+        dose = 100
+      )
+      o_dose <- PKNCAdose(
+        d_dose,
+        dose ~ time | subject,
+        route = route,
+        duration = duration
+      )
+      PKNCAdata(o_conc, o_dose, intervals = intervals)
+    }
+  suppressMessages(pk.nca(o_data))
+}
+
+test_that("exclude_nca_tmax_coverage keeps an IV bolus subject first sampled before the group's next time after 0", {
+  # Peers 1..4 peak at t = 0 with next sample at 0.25 hr; subject 5 first
+  # sampled at 3 minutes (0.05 hr) is kept with default range_tolerance and
+  # other positive values, without warnings or messages
+  o_res_3min <- tmax_coverage_zero_tmax_results(c(0.05, 0.25, 0.5, 1, 2))
+  for (tol in c(0.1, 0.5)) {
+    collected <- collect_conditions(
+      exclude(o_res_3min, FUN = exclude_nca_tmax_coverage(range_tolerance = tol)),
+      c("warning", "message")
+    )
+    expect_true(all(is.na(as.data.frame(collected$value)$exclude)), info = tol)
+    expect_length(collected$conditions, 0L)
+  }
+
+  # range_tolerance = 0 switches off the 0-to-0 early-sample rule
+  res_tol0 <- as.data.frame(
+    exclude(o_res_3min, FUN = exclude_nca_tmax_coverage(range_tolerance = 0))
+  )
+  expect_true(all(is.na(res_tol0$exclude[res_tol0$subject != 5L])))
+  expect_equal(
+    res_tol0$exclude[res_tol0$subject == 5L],
+    rep(
+      "no sample in the outer Tmax range of the group (actual time 0 to 0 hr after the interval start, nearest sample at 0.05 hr)",
+      2L
+    )
+  )
+
+  # First sample at 0.25 hr (equal to next sampling time) is excluded as before
+  o_res_025 <- tmax_coverage_zero_tmax_results(c(0.25, 0.5, 1, 2))
+  res_025 <- as.data.frame(exclude(o_res_025, FUN = exclude_nca_tmax_coverage()))
+  expect_true(all(is.na(res_025$exclude[res_025$subject != 5L])))
+  expect_equal(
+    res_025$exclude[res_025$subject == 5L],
+    rep(
+      "no sample in the outer Tmax range of the group (actual time 0 to 0 hr after the interval start, nearest sample at 0.25 hr)",
+      2L
+    )
+  )
+
+  # First sample at 0.5 hr (after next sampling time) is excluded as before
+  o_res_050 <- tmax_coverage_zero_tmax_results(c(0.5, 1, 2))
+  res_050 <- as.data.frame(exclude(o_res_050, FUN = exclude_nca_tmax_coverage()))
+  expect_true(all(is.na(res_050$exclude[res_050$subject != 5L])))
+  expect_equal(
+    res_050$exclude[res_050$subject == 5L],
+    rep(
+      "no sample in the outer Tmax range of the group (actual time 0 to 0 hr after the interval start, nearest sample at 0.5 hr)",
+      2L
+    )
+  )
+
+  # Non-zero interval start: relative times 0.05 hr kept, 0.25 hr excluded
+  o_res_shift_keep <- tmax_coverage_zero_tmax_results(
+    c(0.05, 0.25, 0.5, 1, 2),
+    start = 24
+  )
+  expect_true(
+    all(is.na(as.data.frame(
+      exclude(o_res_shift_keep, FUN = exclude_nca_tmax_coverage())
+    )$exclude))
+  )
+  o_res_shift_excl <- tmax_coverage_zero_tmax_results(
+    c(0.25, 0.5, 1, 2),
+    start = 24
+  )
+  res_shift_excl <- as.data.frame(
+    exclude(o_res_shift_excl, FUN = exclude_nca_tmax_coverage())
+  )
+  expect_equal(
+    res_shift_excl$exclude[res_shift_excl$subject == 5L],
+    rep(
+      "no sample in the outer Tmax range of the group (actual time 0 to 0 hr after the interval start, nearest sample at 0.25 hr)",
+      2L
+    )
+  )
+
+  # Two subjects first sampled at 3 min in a 9-subject IV bolus group (7 peers
+  # sampled at 0, 0.25, ...) are both kept against the 0.25 hr next time
+  d_two_early <- rbind(
+    data.frame(
+      subject = rep(1:7, each = 4L),
+      time = rep(c(0, 0.25, 0.5, 1), 7L),
+      conc = rep(c(10, 8, 6, 4), 7L)
+    ),
+    data.frame(
+      subject = rep(8:9, each = 4L),
+      time = rep(c(0.05, 0.25, 0.5, 1), 2L),
+      conc = rep(c(10, 8, 6, 4), 2L)
+    )
+  )
+  o_two_early <- suppressMessages(pk.nca(PKNCAdata(
+    PKNCAconc(d_two_early, conc ~ time | subject, timeu = "hr", concu = "ng/mL"),
+    PKNCAdose(
+      data.frame(subject = 1:9, time = 0, dose = 100),
+      dose ~ time | subject,
+      route = "intravascular"
+    ),
+    intervals = data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE)
+  )))
+  expect_true(
+    all(is.na(as.data.frame(
+      exclude(o_two_early, FUN = exclude_nca_tmax_coverage())
+    )$exclude))
+  )
+
+  # When every subject has Tmax = 0 after an IV bolus, all are kept cleanly
+  d_all0 <- data.frame(
+    subject = rep(1:4, each = 4L),
+    time = rep(c(0, 0.25, 0.5, 1), 4L),
+    conc = rep(c(10, 8, 6, 4), 4L)
+  )
+  o_res_all0 <- suppressMessages(pk.nca(PKNCAdata(
+    PKNCAconc(d_all0, conc ~ time | subject, timeu = "hr", concu = "ng/mL"),
+    PKNCAdose(
+      data.frame(subject = 1:4, time = 0, dose = 100),
+      dose ~ time | subject,
+      route = "intravascular"
+    ),
+    intervals = data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE)
+  )))
+  collected_all0 <- collect_conditions(
+    exclude(o_res_all0, FUN = exclude_nca_tmax_coverage()),
+    c("warning", "message")
+  )
+  expect_true(all(is.na(as.data.frame(collected_all0$value)$exclude)))
+  expect_length(collected_all0$conditions, 0L)
+})
+
+test_that("exclude_nca_tmax_coverage 0-to-0 rule uses nominal times when present", {
+  # Peers have nominal 0, 0.25, 0.5, 1 (actual 0, 0.20, 0.5, 1).
+  # Subject 5 has nominal 0.22 (actual 0.22): > actual 0.20, < nominal 0.25 ->
+  # kept on nominal times (with partial-coverage message for missing nominal 0)
+  o_nom_keep <- tmax_coverage_zero_tmax_results(
+    subject_times = c(0.22, 0.5, 1),
+    peer_after = c(0.20, 0.5, 1),
+    peer_nominal = c(0, 0.25, 0.5, 1),
+    subject_nominal = c(0.22, 0.5, 1)
+  )
+  collected_nom <- collect_conditions(
+    exclude(o_nom_keep, FUN = exclude_nca_tmax_coverage()),
+    c("warning", "message")
+  )
+  expect_true(all(is.na(as.data.frame(collected_nom$value)$exclude)))
+  expect_length(collected_nom$conditions, 1L)
+  expect_s3_class(
+    collected_nom$conditions[[1]],
+    "pknca_message_tmax_coverage_partial"
+  )
+  expect_equal(collected_nom$conditions[[1]]$time_nominal_missing, 0)
+
+  # Subject 5 has nominal 0.25 (actual 0.22): < actual 0.25, == nominal 0.25 ->
+  # excluded on nominal times
+  o_nom_excl <- tmax_coverage_zero_tmax_results(
+    subject_times = c(0.22, 0.5, 1),
+    peer_after = c(0.25, 0.5, 1),
+    peer_nominal = c(0, 0.25, 0.5, 1),
+    subject_nominal = c(0.25, 0.5, 1)
+  )
+  res_nom_excl <- as.data.frame(
+    exclude(o_nom_excl, FUN = exclude_nca_tmax_coverage())
+  )
+  expect_true(all(is.na(res_nom_excl$exclude[res_nom_excl$subject != 5L])))
+  expect_equal(
+    res_nom_excl$exclude[res_nom_excl$subject == 5L],
+    rep(
+      "no sample in the outer Tmax range of the group (nominal time 0 to 0 hr after the interval start, nearest sample at 0.25 hr)",
+      2L
+    )
+  )
+})
+
+test_that("exclude_nca_tmax_coverage 0-to-0 rule handles extravascular, lone subject, and peers without later samples", {
+  # Extravascular: time 0 does not count, so 3-minute subject is excluded
+  o_ev <- tmax_coverage_zero_tmax_results(
+    c(0.05, 0.25, 0.5, 1, 2),
+    route = "extravascular"
+  )
+  res_ev <- as.data.frame(exclude(o_ev, FUN = exclude_nca_tmax_coverage()))
+  expect_equal(
+    res_ev$exclude[res_ev$subject == 5L],
+    rep(
+      "no sample in the outer Tmax range of the group (actual time 0 to 0 hr after the interval start, nearest sample at 0.05 hr)",
+      2L
+    )
+  )
+
+  # IV infusion (duration > 0): not a bolus, so 3-minute subject is excluded
+  o_inf <- tmax_coverage_zero_tmax_results(
+    c(0.05, 0.25, 0.5, 1, 2),
+    route = "intravascular",
+    duration = 0.5
+  )
+  res_inf <- as.data.frame(exclude(o_inf, FUN = exclude_nca_tmax_coverage()))
+  expect_equal(
+    res_inf$exclude[res_inf$subject == 5L],
+    rep(
+      "no sample in the outer Tmax range of the group (actual time 0 to 0 hr after the interval start, nearest sample at 0.05 hr)",
+      2L
+    )
+  )
+
+  # One subject alone (IV bolus peaking at 0): skipped by min_subjects cleanly
+  d_one <- data.frame(subject = 1L, time = c(0, 0.25, 0.5), conc = c(10, 8, 6))
+  o_one <- suppressMessages(pk.nca(PKNCAdata(
+    PKNCAconc(d_one, conc ~ time | subject, timeu = "hr", concu = "ng/mL"),
+    PKNCAdose(
+      data.frame(subject = 1L, time = 0, dose = 100),
+      dose ~ time | subject,
+      route = "intravascular"
+    ),
+    intervals = data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE)
+  )))
+  collected_one <- collect_conditions(
+    exclude(o_one, FUN = exclude_nca_tmax_coverage()),
+    "pknca_message_tmax_coverage_few_subjects"
+  )
+  expect_true(all(is.na(as.data.frame(collected_one$value)$exclude)))
+  expect_length(collected_one$conditions, 1L)
+
+  # Peers have only a sample at t = 0 (no later sample): no next sampling time
+  # after 0, so subject 5 (first sampled at 0.05 hr) is excluded
+  o_no_later <- tmax_coverage_zero_tmax_results(
+    c(0.05, 0.25, 0.5),
+    peer_after = numeric(0)
+  )
+  res_no_later <- as.data.frame(
+    exclude(o_no_later, FUN = exclude_nca_tmax_coverage())
+  )
+  expect_true(all(is.na(res_no_later$exclude[res_no_later$subject != 5L])))
+  expect_equal(
+    res_no_later$exclude[res_no_later$subject == 5L],
+    rep(
+      "no sample in the outer Tmax range of the group (actual time 0 to 0 hr after the interval start, nearest sample at 0.05 hr)",
+      2L
+    )
+  )
+
+  # Direct degenerate checks on the 0-to-0 helpers
+  expect_identical(
+    PKNCA:::exclude_nca_tmax_next_time_after_start(list(), tolerance = 1e-8),
+    NA_real_
+  )
+  expect_identical(
+    PKNCA:::exclude_nca_tmax_next_time_after_start(
+      list(list(position = 0)),
+      tolerance = 1e-8
+    ),
+    NA_real_
+  )
+  expect_identical(
+    PKNCA:::exclude_nca_tmax_next_time_after_start(
+      list(list(position = c(0.05, 0.25))),
+      tolerance = 1e-8
+    ),
+    NA_real_
+  )
+  expect_equal(
+    PKNCA:::exclude_nca_tmax_next_time_after_start(
+      list(list(position = c(0, 0.25, 0.5)), list(position = c(0.05, 0.25))),
+      tolerance = 1e-8
+    ),
+    0.25
+  )
+  expect_false(
+    PKNCA:::exclude_nca_tmax_zero_range_covered(
+      position = numeric(0),
+      tmax_range = c(0, 0),
+      start_counts = TRUE,
+      next_time = 0.25,
+      range_tolerance = 0.1,
+      tolerance = 1e-8
+    )
+  )
+  # A negative (predose) nominal time does not count as an early post-start sample
+  expect_false(
+    PKNCA:::exclude_nca_tmax_zero_range_covered(
+      position = c(-0.1, 0.5),
+      tmax_range = c(0, 0),
+      start_counts = TRUE,
+      next_time = 0.25,
+      range_tolerance = 0.1,
+      tolerance = 1e-8
+    )
+  )
+})
+
+test_that("exclude_nca_tmax_coverage validates range_tolerance with a classed error", {
+  # Boundary valid values succeed
+  expect_true(is.function(exclude_nca_tmax_coverage(range_tolerance = 0)))
+  expect_true(is.function(exclude_nca_tmax_coverage(range_tolerance = 0L)))
+  expect_true(is.function(exclude_nca_tmax_coverage(range_tolerance = 0.99)))
+
+  bad_values <- list(
+    -0.1,
+    1,
+    1L,
+    1.5,
+    Inf,
+    -Inf,
+    NA,
+    NA_real_,
+    NaN,
+    "0.1",
+    NULL,
+    TRUE,
+    c(0.1, 0.2),
+    numeric(0)
+  )
+  for (bad in bad_values) {
+    expect_error(
+      exclude_nca_tmax_coverage(range_tolerance = bad),
+      class = "pknca_error_numeric_between"
+    )
+  }
+
+  # Registered rule metadata records range_tolerance last with default 0.1
+  rules <- pknca_exclude_rules()
+  tmax_args <- rules$arguments[[which(rules$rule == "exclude_nca_tmax_coverage")]]
+  expect_equal(
+    tmax_args$argument,
+    c("min_subjects", "k_warn", "k_exclude", "range_tolerance")
+  )
+  expect_equal(tmax_args$default[4L], "0.1")
+})
+
+test_that("exclude_nca_tmax_coverage handles degenerate single-point and NA profiles", {
+  # Single-point profiles for four subjects all peaking at 1 hr (kept)
+  d_single <- data.frame(
+    subject = 1:4,
+    time = c(1, 1, 1, 1.05),
+    conc = c(10, 10, 10, 10)
+  )
+  o_single <- suppressMessages(pk.nca(PKNCAdata(
+    PKNCAconc(d_single, conc ~ time | subject, timeu = "hr", concu = "ng/mL"),
+    intervals = data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE)
+  )))
+  expect_true(
+    all(is.na(as.data.frame(
+      exclude(o_single, FUN = exclude_nca_tmax_coverage())
+    )$exclude))
+  )
+
+  # All-NA Tmax results return NA exclusions without error
+  o_na <- o_single
+  o_na$result$PPORRES[o_na$result$PPTESTCD == "tmax"] <- NA_real_
+  expect_true(
+    all(is.na(as.data.frame(
+      exclude(o_na, FUN = exclude_nca_tmax_coverage())
+    )$exclude))
+  )
+})
+
+test_that("exclude_nca_tmax_coverage counts time 0 without dosing data and notes predose for extravascular 0 to 0", {
+  times <- c(0, 0.25, 0.5, 1, 2, 4, 8)
+  d_conc <- data.frame(
+    subject = rep(1:6, each = length(times)),
+    time = rep(times, 6L),
+    conc = rep(c(10, 8, 6, 4, 2, 1, 0.5), 6L)
+  )
+  o_conc <- PKNCAconc(
+    d_conc,
+    conc ~ time | subject,
+    timeu = "hr",
+    concu = "ng/mL"
+  )
+  intervals <- data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE)
+
+  # 1. No dosing data: 0 of 6 excluded, no warnings or messages
+  res_none <- suppressMessages(pk.nca(PKNCAdata(o_conc, intervals = intervals)))
+  collected_none <- collect_conditions(
+    exclude(res_none, FUN = exclude_nca_tmax_coverage()),
+    c("warning", "message")
+  )
+  df_none <- as.data.frame(collected_none$value)
+  expect_true(all(is.na(df_none$exclude)))
+  expect_length(collected_none$conditions, 0L)
+
+  # exclude_nca_tmax_0() is unchanged without dosing data (still excludes all 6)
+  df_tmax0 <- as.data.frame(exclude(res_none, FUN = exclude_nca_tmax_0()))
+  expect_equal(
+    df_tmax0$exclude,
+    rep(
+      "tmax <= 0 (likely missed dose, insufficient PK samples, or PK sample swap)",
+      nrow(df_tmax0)
+    )
+  )
+
+  # 2. IV bolus: 0 of 6 excluded, no warnings or messages
+  d_dose <- data.frame(subject = 1:6, time = 0, dose = 100)
+  o_dose_bolus <- PKNCAdose(
+    d_dose,
+    dose ~ time | subject,
+    route = "intravascular"
+  )
+  res_bolus <- suppressMessages(
+    pk.nca(PKNCAdata(o_conc, o_dose_bolus, intervals = intervals))
+  )
+  collected_bolus <- collect_conditions(
+    exclude(res_bolus, FUN = exclude_nca_tmax_coverage()),
+    c("warning", "message")
+  )
+  expect_true(all(is.na(as.data.frame(collected_bolus$value)$exclude)))
+  expect_length(collected_bolus$conditions, 0L)
+
+  # 3. Extravascular: 6 of 6 excluded, with predose reason
+  o_dose_ev <- PKNCAdose(
+    d_dose,
+    dose ~ time | subject,
+    route = "extravascular"
+  )
+  res_ev <- suppressMessages(
+    pk.nca(PKNCAdata(o_conc, o_dose_ev, intervals = intervals))
+  )
+  df_ev <- as.data.frame(exclude(res_ev, FUN = exclude_nca_tmax_coverage()))
+  expected_ev_reason <-
+    "no sample in the outer Tmax range of the group (actual time 0 to 0 hr after the interval start, nearest sample at 0.25 hr; sample at time 0 is taken as predose)"
+  expect_equal(df_ev$exclude, rep(expected_ev_reason, nrow(df_ev)))
+  expect_equal(length(unique(df_ev$subject[!is.na(df_ev$exclude)])), 6L)
+
+  # Subject without a dose row in PKNCAdose still counts time 0 while dosed
+  # extravascular peers are excluded
+  o_dose_partial <- PKNCAdose(
+    d_dose[d_dose$subject %in% 1:5, ],
+    dose ~ time | subject,
+    route = "extravascular"
+  )
+  res_partial <- suppressMessages(
+    pk.nca(PKNCAdata(o_conc, o_dose_partial, intervals = intervals))
+  )
+  df_partial <- as.data.frame(
+    exclude(res_partial, FUN = exclude_nca_tmax_coverage())
+  )
+  expect_equal(
+    df_partial$exclude[df_partial$subject %in% 1:5],
+    rep(expected_ev_reason, 10L)
+  )
+  expect_true(all(is.na(df_partial$exclude[df_partial$subject == 6L])))
+
+  # Degenerate extravascular profiles with only a sample at time 0
+  d_conc_only0 <- data.frame(subject = 1:6, time = 0, conc = 10)
+  res_only0 <- suppressMessages(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_only0, conc ~ time | subject, timeu = "hr", concu = "ng/mL"),
+    o_dose_ev,
+    intervals = intervals
+  )))
+  df_only0 <- as.data.frame(
+    exclude(res_only0, FUN = exclude_nca_tmax_coverage())
+  )
+  expect_equal(
+    df_only0$exclude,
+    rep(
+      "no sample in the outer Tmax range of the group (actual time 0 to 0 hr after the interval start, no sample after the interval start; sample at time 0 is taken as predose)",
+      nrow(df_only0)
+    )
+  )
+})
+
+test_that("exclude_nca_tmax_coverage excludes a subject without samples near Tmax without dosing data", {
+  intervals <- data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE)
+
+  # Five subjects peak at 1 hr (outer range 0.9 to 1.1 hr); subject 6 has
+  # samples only at 0 and 8 hr and is excluded even without dosing data
+  peer_times <- c(0, 0.25, 0.5, 1, 2, 4, 8)
+  peer_conc <- c(0, 2, 5, 10, 6, 3, 1)
+  d_conc_peak1 <- rbind(
+    data.frame(
+      subject = rep(1:5, each = length(peer_times)),
+      time = rep(peer_times, 5L),
+      conc = rep(peer_conc, 5L)
+    ),
+    data.frame(subject = 6L, time = c(0, 8), conc = c(0, 1))
+  )
+  res_peak1 <- suppressMessages(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_peak1, conc ~ time | subject, timeu = "hr", concu = "ng/mL"),
+    intervals = intervals
+  )))
+  df_peak1 <- as.data.frame(
+    exclude(res_peak1, FUN = exclude_nca_tmax_coverage())
+  )
+  expect_true(all(is.na(df_peak1$exclude[df_peak1$subject %in% 1:5])))
+  expect_equal(
+    df_peak1$exclude[df_peak1$subject == 6L],
+    rep(
+      "no sample in the outer Tmax range of the group (actual time 0.9 to 1.1 hr after the interval start, nearest sample at 0 hr)",
+      2L
+    )
+  )
+
+  # Five subjects peak at 0 hr (outer range 0 to 0 hr, next time 0.25 hr);
+  # subject 6 first sampled at 0.5 hr is excluded without dosing data
+  d_conc_peak0 <- rbind(
+    data.frame(
+      subject = rep(1:5, each = length(peer_times)),
+      time = rep(peer_times, 5L),
+      conc = rep(c(10, 8, 6, 4, 2, 1, 0.5), 5L)
+    ),
+    data.frame(
+      subject = 6L,
+      time = c(0.5, 1, 2, 4, 8),
+      conc = c(6, 4, 2, 1, 0.5)
+    )
+  )
+  res_peak0 <- suppressMessages(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_peak0, conc ~ time | subject, timeu = "hr", concu = "ng/mL"),
+    intervals = intervals
+  )))
+  df_peak0 <- as.data.frame(
+    exclude(res_peak0, FUN = exclude_nca_tmax_coverage())
+  )
+  expect_true(all(is.na(df_peak0$exclude[df_peak0$subject %in% 1:5])))
+  expect_equal(
+    df_peak0$exclude[df_peak0$subject == 6L],
+    rep(
+      "no sample in the outer Tmax range of the group (actual time 0 to 0 hr after the interval start, nearest sample at 0.5 hr)",
+      2L
+    )
+  )
+
+  # Subject 6 with no sample at time 0 and only late samples (8, 12 hr) is
+  # excluded when outer range starts at 0 without dosing data
+  d_no0 <- tmax_coverage_conc()
+  d_no0 <- d_no0[!(d_no0$subject == 6 & d_no0$time == 0), ]
+  res_no0 <- suppressMessages(pk.nca(PKNCAdata(
+    PKNCAconc(
+      d_no0,
+      conc ~ time | subject,
+      time.nominal = "time_nominal",
+      timeu = "hr",
+      concu = "ng/mL"
+    ),
+    intervals = intervals
+  )))
+  df_no0 <- as.data.frame(
+    suppressMessages(exclude(res_no0, FUN = exclude_nca_tmax_coverage()))
+  )
+  expect_true(all(is.na(df_no0$exclude[df_no0$subject %in% 1:5])))
+  expect_equal(
+    df_no0$exclude[df_no0$subject == 6L],
+    rep(
+      "no sample in the outer Tmax range of the group (nominal time 0 to 4.675 hr after the interval start, nearest sample at 8 hr)",
+      2L
+    )
+  )
 })

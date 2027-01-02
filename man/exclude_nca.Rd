@@ -36,7 +36,12 @@ exclude_nca_tmax_early(tmax_early = 0)
 
 exclude_nca_tmax_0()
 
-exclude_nca_tmax_coverage(min_subjects = 4, k_warn = 1.5, k_exclude = 3)
+exclude_nca_tmax_coverage(
+  min_subjects = 4,
+  k_warn = 1.5,
+  k_exclude = 3,
+  range_tolerance = 0.1
+)
 }
 \arguments{
 \item{min.span.ratio}{The minimum acceptable span ratio (uses PKNCA.options("min.span.ratio") if not provided).}
@@ -62,6 +67,8 @@ exclude_nca_tmax_coverage(min_subjects = 4, k_warn = 1.5, k_exclude = 3)
 \item{k_warn}{The multiple of the interquartile range that sets the inner fences; a subject with no sample within them gets a warning}
 
 \item{k_exclude}{The multiple of the interquartile range that sets the outer fences (at least k_warn); a subject with no sample within them is excluded}
+
+\item{range_tolerance}{The relative tolerance (at least 0 and less than 1, default 0.1) that widens each Tmax range by lowering its start by this fraction and raising its end by this fraction; when a range is 0 to 0 and a sample at the interval start counts (an intravascular bolus or no dosing data), a positive value keeps a subject first sampled before the group's next sampling time after 0, and 0 switches both off}
 }
 \value{
 A function to give to \code{\link[=exclude]{exclude()}} as \code{FUN}.  Its
@@ -92,7 +99,7 @@ Exclude NCA parameters based on examining the parameter set.
 
 \item \code{exclude_nca_tmax_0()}: Exclude based on a Tmax of 0 or less (unlike exclude_nca_tmax_early() with its default of 0, which excludes only a Tmax below 0)
 
-\item \code{exclude_nca_tmax_coverage()}: Exclude based on whether a subject has a sample within Tukey's fences around the Tmax values of its group; the rule flags a subject with no sample within the inner fences, and excludes only a subject with no sample within the outer fences
+\item \code{exclude_nca_tmax_coverage()}: Exclude based on whether a subject has a sample within Tukey's fences around the Tmax values of its group (widened by range_tolerance); the rule flags a subject with no sample within the inner fences, and excludes only a subject with no sample within the outer fences
 
 }}
 \section{Half-life fit rules}{
@@ -146,11 +153,23 @@ types differ (Tmax values of 1, 1, 2, 2, 1, and 8 give a third quartile
 of 2 with type 7, 3.5 with type 6, and 2.5 with type 8).  Tmax values
 that are missing or already excluded are not used.  The ranges never
 start before the interval start, where a reported range starts when its
-lower fence is below it.  A sample at the interval start counts only when
-the subject's dose at or before the interval start is an intravascular
-bolus (route intravascular and no duration or a duration of zero in
-\code{\link[=PKNCAdose]{PKNCAdose()}}), so a predose sample does not count after an extravascular
-dose or when the results have no dose data.
+lower fence is below it.  Each range \verb{[a, b]} (inner and outer) is then
+widened by the relative tolerance \code{range_tolerance} (default \code{0.1}, 10\%)
+to \verb{[a * (1 - range_tolerance), b * (1 + range_tolerance)]}, for actual
+and nominal times alike (\code{range_tolerance = 0} applies no widening), so
+small sampling deviations are kept for a shared Tmax after the interval
+start.  When a range is \code{0} to \code{0} (at the interval start) and
+\code{range_tolerance > 0}, a subject for whom a sample at the interval start
+counts is still kept if its earliest sample after \code{0} comes before the
+group's next sampling time after \code{0} (the earliest post-start sample of
+the other subjects sampled at \code{0}, on the same time basis); a subject
+first sampled at or after that time is judged against \code{0} to \code{0}.
+The exclusion reasons, warnings, and messages show the widened range.  A
+sample at the interval start counts when the results have no dosing data
+(or the subject has no dose at or before the interval start), or when that
+dose is an intravascular bolus (route intravascular and no duration or a
+duration of zero in \code{\link[=PKNCAdose]{PKNCAdose()}}); after an extravascular dose or an
+intravascular infusion, it is taken as predose and does not count.
 
 The samples are the concentration rows with an actual time within the
 interval (the rows that \code{\link[=pk.nca]{pk.nca()}} used) that have a concentration and
