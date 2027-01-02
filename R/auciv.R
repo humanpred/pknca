@@ -191,7 +191,14 @@ pknca_concept(pk.calc.auciv) <- "auc"
 #'   AUXCint then already starts from it and is returned unchanged); at or
 #'   below it, it is the trough measured before the dose.  A concentration that
 #'   imputation put at the dose time is not a measurement of \eqn{C_0}:  the
-#'   concentrations measured before imputation (`conc.measured`) are used.
+#'   concentrations measured before imputation (`conc.measured`) are used.  A
+#'   post-bolus sample at a later IV bolus dose (strictly above both the
+#'   previous measured sample and that dose's next measured sample in the same
+#'   profile, or strictly above the next when there is no previous sample; BLQ
+#'   counts as 0 and missing values are skipped regardless of `conc.blq` and
+#'   `conc.na`) belongs only to the later dose and is excluded from this
+#'   interval's \eqn{C_0} and AUXC; a sample at or below a higher previous
+#'   sample (such as from a larger earlier dose) is kept as predose.
 #'
 #'   An interval that starts at an IV infusion has nothing to back-extrapolate,
 #'   so the AUXCint is returned unchanged; an interval that does not start at an
@@ -256,8 +263,30 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
   if (is.null(duration.dose)) {
     duration.dose <- 0
   }
-  route <- rep_len(route, length(time.dose))
-  duration.dose <- rep_len(duration.dose, length(time.dose))
+  blq_iv_bolus_times(time.dose, route, duration.dose)
+  if (is.null(attr(options, "pknca_post_bolus_times", exact = TRUE))) {
+    bounds <- c(start, end)
+    time.dose <- snap_time(time.dose, bounds)
+    targets <- c(bounds, time.dose)
+    same_measured <- identical(time.measured, time)
+    time <- snap_time(time, targets)
+    time.measured <- if (same_measured) {
+      time
+    } else {
+      snap_time(time.measured, targets)
+    }
+    pb_raw <- post_bolus_sample_mask(
+      conc.measured, time.measured, time.dose, route, duration.dose,
+      include_first = TRUE, snap = FALSE
+    )
+    attr(options, "pknca_post_bolus_times") <- unique(time.measured[pb_raw])
+  }
+  if (length(route) == 1L) {
+    route <- rep(route, length(time.dose))
+  }
+  if (length(duration.dose) == 1L) {
+    duration.dose <- rep(duration.dose, length(time.dose))
+  }
   # The AUXCint that `auxc` is:  its method says how the region after Tlast was
   # handled, which an AUCinf-type form reports as its own
   method_args <-
@@ -296,17 +325,30 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
   }
   # The concentrations the AUCint integrates:  up to the first dose at or after
   # the end of the interval, cleaned of BLQ and missing values the same way
-  dose_after_end <- time.dose[!is.na(time.dose) & time.dose >= end]
-  window_end <- min(c(dose_after_end, Inf))
-  mask_window <- time <= window_end
-  data <-
-    clean.conc.blq(
-      conc = conc[mask_window], time = time[mask_window], options = options, check = FALSE
-    )
+  win <- auxcint_clean_window(
+    conc = conc, time = time, interval = c(start, end),
+    time.dose = time.dose, route = route, duration.dose = duration.dose,
+    options = options, check = TRUE, dose_aware = TRUE
+  )
+  data <- if (win$no_data_before_dose) {
+    clean_conc_blq_df(numeric(0), numeric(0))
+  } else {
+    win$data
+  }
+  post_bolus_times <-
+    if (win$no_data_before_dose) numeric(0) else win$post_bolus_times
   # The profile after the dose at the start of the interval:  within the
-  # interval and before the next dose
+  # interval and before the next dose (excluding a post-bolus sample at the
+  # next dose, which belongs only to that dose)
   next_dose <- min(c(time.dose[!is.na(time.dose) & time.dose > start], Inf))
-  data_after <- data[data$time > start & data$time <= min(end, next_dose), , drop = FALSE]
+  c0_end <- min(end, next_dose)
+  next_dose_is_post_bolus <-
+    is.finite(next_dose) && next_dose %in% post_bolus_times
+  mask_after <-
+    data$time > start &
+    data$time <= c0_end &
+    !(next_dose_is_post_bolus & data$time == next_dose)
+  data_after <- data[mask_after, , drop = FALSE]
   if (nrow(data_after) == 0) {
     return(
       auxciv_int_result(
@@ -323,7 +365,9 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
   # back-extrapolated.  They are the concentrations before imputation, as an
   # imputed concentration is never C0 (see design/iv-auc-basis.md).
   mask_c0 <-
-    (time.measured >= start & time.measured <= min(end, next_dose)) %in% TRUE
+    (time.measured >= start &
+      time.measured <= c0_end &
+      !(next_dose_is_post_bolus & time.measured == next_dose)) %in% TRUE
   c0 <-
     pk.calc.c0(
       conc = conc.measured[mask_c0], time = time.measured[mask_c0],

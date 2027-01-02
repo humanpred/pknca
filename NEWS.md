@@ -48,6 +48,39 @@ the dosing including dose amount and route.
   `set_intervals()`, `assert_intervals()`, or `pknca_interval_table()` (the
   error message states this).
 
+* `pk.calc.auxcint()` (`pk.calc.aucint*()` and `pk.calc.aumcint*()`),
+  `pk.calc.auxciv.int()` (`pk.calc.auciv.int()` and `pk.calc.aumciv.int()`),
+  and `interp.extrap.conc.dose()` now apply `conc.blq` per dose profile when
+  dose times are given, rather than once across all doses.  Previously, a
+  measured zero between two positive doses was treated as a "middle" BLQ and
+  dropped under the default rules, causing an interval starting at the later
+  dose to extrapolate across the washout from the earlier dose instead of
+  starting from the measured zero, and causing `AUCall` interpolation before a
+  later dose to return `0` instead of interpolating down to the washout zero.
+  A point-in-time concentration sample at a dose time is treated as predose
+  and counts for both adjacent doses, except at an IV bolus where a sample
+  strictly above both the previous and next measured samples in the same
+  profile (or strictly above the next when there is no previous sample; BLQ
+  counts as 0 and missing values are skipped regardless of `conc.blq` and
+  `conc.na`, decided once on the measured total concentrations and reused for
+  total, unbound, and sparse parameters) is treated as drawn just after
+  injection and counts only for the new dose across `pk.nca()`, BLQ cleaning,
+  interval AUC/AUMC, and dose-aware interpolation/extrapolation; a sample at
+  or below a higher previous sample (such as a falling metabolite or a smaller
+  bolus after a larger earlier dose) is kept as predose, and collection data
+  with a volume or positive duration (such as urine or feces) are never
+  excluded by this rule.  In `pk.nca()`, every parameter leaves a post-bolus
+  sample out of an interval ending at the bolus and keeps it in intervals
+  starting at or containing the bolus, while `pk.calc.auxcint()` splits an
+  interval spanning the bolus so the piece before it integrates as if the
+  interval ended there.  Sample, dose, output, and interval-bound times that
+  differ only by floating-point rounding are matched consistently across all
+  dosing routes (within subject for sparse data, with an exact match taking
+  precedence over another distinct sample within tolerance).  Results without
+  `time.dose`,
+  or with a single dose at or before the earliest sample (except intervals
+  ending at an IV bolus with a post-bolus sample), are unchanged.
+
 * `pk.tss()`, `pk.tss.monoexponential()`, and `pk.tss.stepwise.linear()` now
   work from and return time since each subject's first dose (the earliest of
   that subject's `time.dosing` when `subject.dosing` is given, or the earliest
@@ -2781,6 +2814,11 @@ analysis that relied on the generated intervals:
   as well, dose times that differ from an interval bound only by rounding
   count as at that bound when selecting the interval's governing dose.
 
+* `interp.extrap.conc.dose()` now sorts its internal timeline numerically and
+  removes duplicate dose times rather than relying on `merge()`'s character
+  order, so unsorted or duplicated `time.out` or `time.dose` values return the
+  same result as evaluating each `time.out` individually.
+
 * `pk.calc.cav()` (and `cav.*` parameters in `pk.nca()`) over an infinite
   interval (such as `end = Inf`) with a finite `auc` still returns `0`, and now
   signals `pknca_warning_cav_infinite_interval` and attaches `"The interval has
@@ -2961,9 +2999,10 @@ analysis that relied on the generated intervals:
 * `getGroups()` on a `PKNCAresults` object now handles zero and negative
   numeric `level` values (such as `level = -1` to drop the first grouping
   level) the same way as `PKNCAconc` and `PKNCAdose` objects instead of
-  erroring or returning the first group, and `print()` on `PKNCAconc` and
-  `PKNCAdose` objects clamps negative row counts (`n < -nrow(x)`) to zero
-  instead of printing a negative count (matching `summary()` on `PKNCAdose`).
+  stopping with an error or returning the first group, and `print()` on
+  `PKNCAconc` and `PKNCAdose` objects clamps negative row counts
+  (`n < -nrow(x)`) to zero instead of printing a negative count (matching
+  `summary()` on `PKNCAdose`).
 
 * Group keys throughout the package now keep missing (`NA`) values distinct
   from the literal string `"NA"` (and from numeric `NaN`) in grouping columns:

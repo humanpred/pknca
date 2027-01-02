@@ -30,7 +30,7 @@ R/exclude.R	exclude_group_cols	1	Selects interval boundary and kept columns pres
 R/half.life.R	get_halflife_fit.PKNCAresults	1	Left-joins pivoted half-life fit parameters onto unique group and interval keys (one-to-one on group_cols)
 R/half.life.R	get_halflife_points.PKNCAresults	4	Pairs nested concentration data with nested results by shared group keys via join_unify_factor_keys(join_fun = dplyr::inner_join) or tidyr::crossing() when ungrouped
 R/half.life.R	only_parameter_PKNCAdata	1	Selects registered parameter columns in intervals to disable non-target parameters (no table join)
-R/interpolate.conc.R	interp.extrap.conc.dose	3	Intentionally expands IV bolus events and builds a combined event timeline with outer merge(all = TRUE)
+R/interpolate.conc.R	iecd_build_timeline	2	Builds the combined concentration, dose, and output event timeline with outer merge(all = TRUE) in the fallback path
 R/interval-consistency.R	interval_consistent_sets	1	Builds the dosing, AUC-type, and clast-type basis parameter-consistency grid via expand.grid() (no data table join)
 R/intervals_support.R	interval_param_cols	1	Selects registered parameter columns present in an intervals data.frame (no table join)
 R/intervals_support.R	interval_wider	1	Orders pivoted columns to match the template column order (no table join)

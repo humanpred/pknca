@@ -3234,3 +3234,20 @@ test_that("resolve_interval_governing_doses covers all governing-dose cases cons
   expect_equal(res_coarse$time, c(0, 0, NA_real_))
   expect_equal(res_coarse$route_class, c("iv_bolus", NA_character_, "extravascular"))
 })
+
+test_that("time_in_times matches within floating-point tolerance and handles degenerate inputs", {
+  t_noisy <- 0.1 + 0.2
+  expect_identical(time_in_times(numeric(0), 0.3), logical(0))
+  expect_identical(time_in_times(0.3, numeric(0)), FALSE)
+  expect_identical(time_in_times(c(0.3, 0.4), numeric(0)), c(FALSE, FALSE))
+  expect_identical(time_in_times(0.3, c(0, t_noisy)), TRUE)
+  expect_identical(time_in_times(t_noisy, c(0, 0.3)), TRUE)
+  expect_identical(time_in_times(0.4, c(0, 0.3)), FALSE)
+  expect_identical(time_in_times(NA_real_, c(0, 0.3, NA_real_)), FALSE)
+  expect_identical(time_in_times(Inf, c(0, 0.3)), FALSE)
+  expect_identical(time_in_times(Inf, c(0, Inf)), TRUE)
+  expect_identical(
+    time_in_times(c(0, 0.3, 0.4, NA_real_, Inf), c(t_noisy, NA_real_)),
+    c(FALSE, TRUE, FALSE, FALSE, FALSE)
+  )
+})

@@ -13,7 +13,8 @@ pk.nca.intervals(
   data_sparse_conc = NULL,
   verbose = FALSE,
   timeu = NULL,
-  warning_prefix = ""
+  warning_prefix = "",
+  post_bolus_times = NULL
 )
 }
 \arguments{
@@ -45,6 +46,9 @@ intervals for that unit (see \code{\link[=find.dose.regimen]{find.dose.regimen()
 
 \item{warning_prefix}{The text naming the group, put before each dose regimen
 warning}
+
+\item{post_bolus_times}{Optional numeric vector of precomputed post-bolus
+sample times for this group, decided on measured total concentrations}
 }
 \value{
 A list with elements "dense" and "sparse", each a data.frame of the

@@ -259,7 +259,18 @@ estimate does not interpolate across a dose either (see
 Only \code{start} and \code{end} are estimated.  A dose within the interval is
 integrated across using the concentrations measured on either side of it,
 because the interval asks for the profiles on both sides of that dose to be
-integrated together.
+integrated together.  A sample measured at an IV bolus dose time that is
+strictly above both the previous and next measured samples in the same
+profile (or strictly above the next when there is no previous sample; BLQ
+counts as 0 and missing values are skipped regardless of \code{conc.blq} and
+\code{conc.na}) belongs only to
+that bolus:  an interval ending at or before the bolus excludes it (so
+\code{AUCall} and \code{AUCinf} extrapolate from the earlier dose's last sample), and
+when the bolus falls inside the interval the interval is split at the bolus
+so the piece before it is integrated as if the interval ended there.  A
+sample at or below the previous sample (such as a falling metabolite, or a
+smaller bolus after a larger earlier dose whose sample is higher) is kept as
+predose.
 }
 
 \section{The region after Tlast}{

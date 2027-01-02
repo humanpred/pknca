@@ -1662,6 +1662,14 @@ get_halflife_points.PKNCAresults <- function(object) {
 
   # Find the concentrations and results that go together
   splitdata <- full_join_PKNCAdata(as_PKNCAdata(object), extra_conc_cols = rowid_col)
+  options_validated <- validate_pknca_options(object$data$options %||% list())
+  options <- mark_pknca_options_merged(
+    merge_pknca_options(options = options_validated)
+  )
+  splitdata$post_bolus_times <-
+    splitdata_post_bolus_times(
+      splitdata = splitdata, sparse = sparse
+    )
   nest_keep <- c(intersect(names(splitresults_prep), names(splitdata)), "start", "end")
   splitresults <-
     tidyr::nest(
@@ -1680,10 +1688,6 @@ get_halflife_points.PKNCAresults <- function(object) {
     }
 
   exclude_col <- object$columns$exclude
-  options_validated <- validate_pknca_options(object$data$options %||% list())
-  options <- mark_pknca_options_merged(
-    merge_pknca_options(options = options_validated)
-  )
 
   ret <- rep(NA, nrow(conc_df))
   for (idx in seq_len(nrow(base_results))) {
@@ -1697,7 +1701,8 @@ get_halflife_points.PKNCAresults <- function(object) {
         data_dose = base_results$data_dose[[idx]],
         options = options,
         exclude_col = exclude_col,
-        conc_sparse = if (sparse) base_results$data_sparse_conc[[idx]] else NULL
+        conc_sparse = if (sparse) base_results$data_sparse_conc[[idx]] else NULL,
+        post_bolus_times = base_results$post_bolus_times[[idx]]
       )
     if (nrow(ret_current) == 0L || all(is.na(ret_current$hl_used))) {
       next
@@ -1760,22 +1765,6 @@ halflife_only_PKNCAdata <- function(object) {
     object <- only_parameter_PKNCAdata(object, "half.life")
   }
   object
-}
-
-# Test whether each time in `times` matches any time in `target` within
-# floating-point tolerance (`time_same()`).
-time_in_times <- function(times, target) {
-  if (length(times) == 0L) {
-    return(logical(0))
-  }
-  if (length(target) == 0L) {
-    return(rep(FALSE, length(times)))
-  }
-  out <- rep(FALSE, length(times))
-  for (t_ref in target) {
-    out <- out | (time_same(times, t_ref) %in% TRUE)
-  }
-  out
 }
 
 # Which rows of one interval's concentrations entered its half-life fit:  `NA`
@@ -1866,13 +1855,22 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
                                        rowid_col, data_dose = NULL,
                                        options = list(),
                                        exclude_col = "exclude",
-                                       conc_sparse = NULL) {
+                                       conc_sparse = NULL,
+                                       post_bolus_times = NULL) {
   checkmate::assert_number(time_start, na.ok = FALSE, finite = TRUE, null.ok = FALSE)
   checkmate::assert_number(time_end, na.ok = FALSE, null.ok = FALSE)
   checkmate::assert_true(time_start < time_end)
+  if (is.null(post_bolus_times)) {
+    post_bolus_times <- group_post_bolus_times(
+      data_conc = conc, data_dose = data_dose,
+      data_sparse_conc = conc_sparse
+    )
+  }
+  include_end <- !time_in_times(time_end, post_bolus_times)
   # Values for the current group outside of the interval time range are not
   # included in the current half-life calculations.
-  if (!is.null(conc_sparse) && nrow(conc_sparse) > 0L) {
+  has_sparse <- !is.null(conc_sparse) && nrow(conc_sparse) > 0L
+  if (has_sparse) {
     dose_interval <-
       if (is.data.frame(data_dose) && nrow(data_dose) > 0L) {
         filter_interval(
@@ -1901,7 +1899,10 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
     if (is.null(conc)) {
       data.frame()
     } else {
-      filter_interval(conc, start = time_start, end = time_end)
+      filter_interval(
+        conc, start = time_start, end = time_end, include_end = include_end,
+        snap = !has_sparse
+      )
     }
   profile_used <-
     hl_used_in_profile(
@@ -1919,7 +1920,9 @@ get_halflife_points_single <- function(conc, results, time_start, time_end,
         conc_sparse,
         start = time_start,
         end = time_end,
-        by = conc_sparse$subject
+        include_end = include_end,
+        by = conc_sparse$subject,
+        snap = !has_sparse
       )
     if (!("half.life" %in% results$PPTESTCD)) {
       hl_used <- rep(NA, nrow(sparse_included))

@@ -6747,6 +6747,63 @@ test_that("get_halflife_points() handles NULL options, mixed sparse intervals, a
   expect_identical(res_null_conc$hl_used, logical(0))
 })
 
+test_that("get_halflife_points, fit, and curve agree with pk.nca on post-bolus samples", {
+  t_obs <- c(0, 2, 4, 8, 12, 20, 24, 26, 30, 36)
+  c_obs <- c(100, 80, 64, 41, 26, 11, 95, 76, 49, 25)
+  d_conc <- data.frame(id = 1, time = t_obs, conc = c_obs)
+  d_dose <- data.frame(id = 1, time = c(0, 24), dose = 100)
+  o_nca <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(start = 0, end = 24, half.life = TRUE)
+  ))
+  o_no24 <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc[d_conc$time != 24, ], conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(start = 0, end = 24, half.life = TRUE)
+  ))
+  # Post-bolus row 7 (t = 24) is excluded from [0, 24], so its point flag is NA
+  expect_identical(
+    get_halflife_points(o_nca),
+    c(FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, NA, NA, NA, NA)
+  )
+  expect_equal(get_halflife_fit(o_nca), get_halflife_fit(o_no24), tolerance = 1e-12)
+  expect_equal(
+    get_halflife_curve(o_nca, tout = c(8, 12, 20)),
+    get_halflife_curve(o_no24, tout = c(8, 12, 20)),
+    tolerance = 1e-12
+  )
+  # Both [0, 24] and [24, 36] together have no row conflict at t = 24
+  o_both <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(start = c(0, 24), end = c(24, 36), half.life = TRUE)
+  ))
+  expect_identical(
+    get_halflife_points(o_both),
+    c(FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE)
+  )
+
+  # With frac_unbound, total and unbound share the total-concentration decision
+  # so get_halflife_points() has no conflict at t = 24.
+  d_fu <- data.frame(
+    id = 1,
+    time = c(0, 2, 4, 8, 12, 20, 24, 26, 30),
+    conc = c(100, 80, 64, 41, 26, 11, 8, 9, 4),
+    fu = c(0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.1, 0.1)
+  )
+  o_fu <- pk.nca(PKNCAdata(
+    PKNCAconc(d_fu, conc ~ time | id, frac_unbound = "fu"),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(start = 0, end = 24, half.life = TRUE)
+  ))
+  # Total keeps (24, 8) <= (26, 9); unbound keeps (24, 1.6) even though 1.6 > 0.9
+  expect_identical(
+    get_halflife_points(o_fu),
+    c(FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, NA, NA)
+  )
+})
+
 test_that("min.hl.points = 2 warns only when a 2-point fit is chosen, across pk.calc.half.life() and pk.nca()", {
   # 5 points used with min.hl.points = 2: no warning in direct call or pk.nca()
   time_5 <- c(0, 1, 2, 4, 8, 12, 24)
@@ -8005,4 +8062,60 @@ test_that("no-data and 2-point half-life warnings carry no call", {
     c("pknca_warning_tobit_lloq_na", "pknca_warning_no_halflife_data_tobit")
   )
   expect_null(conditionCall(out_nca_tb_empty$warnings[[2L]]))
+})
+
+test_that("get_halflife_points excludes post-bolus samples at rounded interval ends", {
+  t_noisy <- 0.1 + 0.2
+  vals <- c(0.3, t_noisy)
+  conc_base <- c(100, 80, 60, 40, 95, 70, 50)
+  expected_dense <- c(FALSE, TRUE, TRUE, TRUE, NA, NA, NA)
+  expected_sparse <- rep(expected_dense, 3L)
+
+  for (ts in vals) {
+    for (td in vals) {
+      for (iv_end in vals) {
+        tag <- sprintf("ts=%a td=%a end=%a", ts, td, iv_end)
+        d_conc <- data.frame(
+          id = 1L,
+          time = c(0, 0.05, 0.1, 0.2, ts, 0.4, 0.5),
+          conc = conc_base
+        )
+        d_dose <- data.frame(id = 1L, time = c(0, td), dose = 100)
+        iv <- data.frame(start = 0, end = iv_end, half.life = TRUE)
+        o_dense <- PKNCAdata(
+          PKNCAconc(d_conc, conc ~ time | id),
+          PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+          intervals = iv
+        )
+        res_dense <- suppressWarnings(suppressMessages(pk.nca(o_dense)))
+        expect_identical(
+          get_halflife_points(res_dense),
+          expected_dense,
+          info = tag
+        )
+
+        d_sp <- data.frame(
+          trt = "A",
+          id = rep(1:3, each = 7L),
+          time = rep(c(0, 0.05, 0.1, 0.2, ts, 0.4, 0.5), 3L),
+          conc = c(conc_base - 1, conc_base, conc_base + 1)
+        )
+        o_sp <- PKNCAdata(
+          PKNCAconc(d_sp, conc ~ time | trt + id, sparse = TRUE),
+          PKNCAdose(
+            data.frame(trt = "A", time = c(0, td), dose = 100),
+            dose ~ time | trt,
+            route = "intravascular"
+          ),
+          intervals = iv
+        )
+        res_sp <- suppressWarnings(suppressMessages(pk.nca(o_sp)))
+        expect_identical(
+          get_halflife_points(res_sp),
+          expected_sparse,
+          info = tag
+        )
+      }
+    }
+  }
 })

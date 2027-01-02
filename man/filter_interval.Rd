@@ -10,7 +10,8 @@ filter_interval(
   end,
   include_na = FALSE,
   include_end = TRUE,
-  by = NULL
+  by = NULL,
+  snap = TRUE
 )
 }
 \arguments{
@@ -25,6 +26,9 @@ a column named \code{duration}, which is ignored during selection)}
 
 \item{by}{Optional grouping vector (such as subject identifiers for sparse
 PK) passed to \code{snap_time()} so boundary snapping runs within each group}
+
+\item{snap}{Should \code{data$time} be snapped to \code{c(start, end)} before
+filtering? Pass \code{FALSE} when the caller already snapped \code{data$time}.}
 }
 \value{
 The rows of \code{data} selected for the interval

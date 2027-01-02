@@ -175,7 +175,15 @@ precisely, estimating \code{lambda.z}).  Finally, \code{out.after} can change th
 direction of interpolation in cases with \code{route.dose == "intravascular"} and
 \code{duration.dose == 0}.  When \code{out.after} is \code{FALSE}, interpolation occurs
 only with data before the dose (as is the case for \code{route.dose == "extravascular"}), and when \code{out.after} is \code{TRUE}, interpolation occurs
-from the data after dosing.
+from the data after dosing.  A sample measured at an IV bolus dose time that
+is strictly above both the previous and next measured samples in the same
+profile (or strictly above the next when there is no previous sample; BLQ
+counts as 0 and missing values are skipped regardless of \code{conc.blq} and
+\code{conc.na}) is treated as drawn just after injection (\code{out_after = TRUE}) and
+counts only for the new dose, so times before that bolus extrapolate from
+the earlier dose's samples rather than interpolating to it; a sample at or
+below a higher previous sample (such as a falling metabolite or a smaller
+bolus after a larger earlier dose) is kept as predose.
 }
 \section{Functions}{
 \itemize{

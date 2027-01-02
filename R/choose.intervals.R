@@ -17,6 +17,24 @@ time_same <- function(x, y) {
   (x == y) | dplyr::near(x, y, tol = time_tolerance(x, y))
 }
 
+# Does each value in `times` match any value in `target` within `time_same()`?
+time_in_times <- function(times, target) {
+  if (length(times) == 0L) {
+    return(logical(0))
+  }
+  if (length(target) == 0L) {
+    return(rep(FALSE, length(times)))
+  }
+  if (length(times) == 1L) {
+    return(any(time_same(target, times) %in% TRUE))
+  }
+  out <- rep(FALSE, length(times))
+  for (t_ref in target) {
+    out <- out | (time_same(times, t_ref) %in% TRUE)
+  }
+  out
+}
+
 # Snap values in `x` to exact values in `target` when they agree within
 # `time_same()` and `target` is not already present in `all_x` (default `x`).
 #

@@ -830,6 +830,8 @@ exclude_nca_tmax_coverage_prepare <- function(object, cache) {
   prepared$conc_col <- o_conc$columns$concentration
   prepared$actual_col <- o_conc$columns$time
   prepared$nominal_col <- o_conc$columns$time.nominal
+  prepared$volume_col <- o_conc$columns[["volume"]]
+  prepared$duration_col <- o_conc$columns$duration
   prepared$use_nominal <- !is.null(prepared$nominal_col)
   prepared$time_col <- if (prepared$use_nominal) prepared$nominal_col else prepared$actual_col
   prepared$time_type <- if (prepared$use_nominal) "nominal" else "actual"
@@ -956,6 +958,11 @@ exclude_nca_tmax_coverage_group <- function(current, group_key, settings, cache)
   # their actual time; with nominal times, they are then placed by those
   actual <- conc_data[[cache$actual_col]]
   in_interval <- is_group & !is.na(actual) & actual >= start - tolerance & actual <= end + tolerance
+  if (cache$has_dose && is.finite(end)) {
+    in_interval <- exclude_nca_tmax_coverage_drop_post_bolus(
+      in_interval = in_interval, end = end, cache = cache
+    )
+  }
   if (cache$use_nominal) {
     mismatch <-
       exclude_nca_tmax_coverage_nominal_mismatch(
@@ -1331,6 +1338,48 @@ exclude_nca_tmax_in_range <- function(position, tmax_range, start_counts, tolera
   position >= tmax_range[1] - tolerance &
     position <= tmax_range[2] + tolerance &
     (start_counts | position > tolerance)
+}
+
+# Drop post-bolus samples at `end` from `in_interval`, matching pk.nca().
+exclude_nca_tmax_coverage_drop_post_bolus <- function(
+  in_interval, end, cache
+) {
+  actual <- cache$conc_data[[cache$actual_col]]
+  at_end <- which(in_interval & (time_same(actual, end) %in% TRUE))
+  dose_at_end <-
+    !is.na(cache$dose_time) & (time_same(cache$dose_time, end) %in% TRUE) &
+    as.character(cache$dose_route) %in% "intravascular" &
+    (is.na(cache$dose_duration) | cache$dose_duration %in% 0)
+  if (length(at_end) == 0L || !any(dose_at_end)) return(in_interval)
+  subj_keys <- pknca_interval_group_key(cache$conc_data, cache$conc_group_cols)
+  dose_keys <- pknca_interval_group_key(cache$conc_data, cache$dose_key_cols)
+  for (sk in unique(subj_keys[at_end])) {
+    s_rows <- which(subj_keys == sk & !cache$conc_excluded)
+    d_rows <- which(cache$dose_key == dose_keys[s_rows[1L]])
+    if (length(s_rows) == 0L || length(d_rows) == 0L) next
+    subj_conc <- data.frame(
+      conc = cache$conc_data[[cache$conc_col]][s_rows],
+      time = actual[s_rows]
+    )
+    if (!is.null(cache$volume_col)) {
+      subj_conc$volume <- cache$conc_data[[cache$volume_col]][s_rows]
+    }
+    if (!is.null(cache$duration_col)) {
+      subj_conc$duration <- cache$conc_data[[cache$duration_col]][s_rows]
+    }
+    pb_times <- group_post_bolus_times(
+      subj_conc,
+      data.frame(
+        time = cache$dose_time[d_rows], route = cache$dose_route[d_rows],
+        duration = cache$dose_duration[d_rows]
+      )
+    )
+    if (time_in_times(end, pb_times)) {
+      snapped <- snap_time(actual[s_rows], end)
+      in_interval[s_rows[snapped %in% end]] <- FALSE
+    }
+  }
+  in_interval
 }
 
 #' The earliest post-start sample time among subjects sampled at interval start

@@ -2458,6 +2458,116 @@ test_that("exclude_nca_tmax_coverage handles degenerate single-point and NA prof
   )
 })
 
+test_that("exclude_nca rules agree with pk.nca when a post-bolus sample sits at interval end", {
+  t_obs <- c(0, 2, 4, 8, 12, 20, 24, 26, 30, 36)
+  c_obs <- c(100, 80, 64, 41, 26, 11, 95, 76, 49, 25)
+  d_conc <- data.frame(
+    subject = rep(1:4, each = length(t_obs)),
+    time = rep(t_obs, 4L),
+    conc = rep(c_obs, 4L)
+  )
+  d_dose <- data.frame(
+    subject = rep(1:4, each = 2L),
+    time = rep(c(0, 24), 4L),
+    dose = 100
+  )
+  ivl <- data.frame(
+    start = 0, end = 24,
+    half.life = TRUE, span.ratio = TRUE, aucinf.obs = TRUE,
+    aucpext.inf.obs = TRUE, cmax = TRUE, tmax = TRUE,
+    count.conc.measured = TRUE
+  )
+  res_pb <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject, route = "intravascular"),
+    intervals = ivl
+  ))
+  res_no24 <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc[d_conc$time != 24, ], conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject, route = "intravascular"),
+    intervals = ivl
+  ))
+  for (rule in list(
+    exclude_nca_span.ratio(min.span.ratio = 2),
+    exclude_nca_max.aucinf.pext(max.aucinf.pext = 20),
+    exclude_nca_count_conc_measured(min_count = 7),
+    exclude_nca_tmax_coverage()
+  )) {
+    expect_equal(
+      as.data.frame(exclude(res_pb, FUN = rule))$exclude,
+      as.data.frame(exclude(res_no24, FUN = rule))$exclude
+    )
+  }
+  # With post-bolus (24, 95) excluded, only 6 measured samples are in [0, 24],
+  # so min_count = 7 excludes AUC parameters (it would not if t = 24 stayed).
+  df_cnt <- as.data.frame(exclude(
+    res_pb, FUN = exclude_nca_count_conc_measured(min_count = 7)
+  ))
+  expect_true(all(!is.na(df_cnt$exclude[df_cnt$PPTESTCD == "aucinf.obs"])))
+})
+
+test_that("exclude_nca_tmax_coverage excludes a subject whose only in-range sample is a post-bolus sample at end", {
+  # Extravascular dose at 0, IV bolus at 24.  Subjects 1-2 peak at 20, 3-4 at
+  # 22; subject 5 has only (2, 10) plus post-bolus (24, 95) > (26, 40).
+  # Quartiles of c(20, 20, 22, 22, 2) are Q1 = 20, Q3 = 22, IQR = 2, so the
+  # widened outer range is [12.6, 30.8] and inner range is [15.3, 27.5].
+  d_conc <- rbind(
+    data.frame(subject = 1, time = c(0, 4, 20, 24, 26), conc = c(0, 10, 50, 95, 40)),
+    data.frame(subject = 2, time = c(0, 4, 20, 24, 26), conc = c(0, 10, 50, 95, 40)),
+    data.frame(subject = 3, time = c(0, 4, 22, 24, 26), conc = c(0, 10, 50, 95, 40)),
+    data.frame(subject = 4, time = c(0, 4, 22, 24, 26), conc = c(0, 10, 50, 95, 40)),
+    data.frame(subject = 5, time = c(0, 2, 24, 26), conc = c(0, 10, 95, 40))
+  )
+  d_dose <- data.frame(
+    subject = rep(1:5, each = 2L),
+    time = rep(c(0, 24), 5L),
+    dose = 100,
+    route = rep(c("extravascular", "intravascular"), 5L),
+    duration = 0
+  )
+  ivl <- data.frame(start = 0, end = 24, cmax = TRUE, tmax = TRUE)
+  res_bolus <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject, route = "route", duration = "duration"),
+    intervals = ivl
+  ))
+  df_bolus <- as.data.frame(exclude(res_bolus, FUN = exclude_nca_tmax_coverage()))
+  expect_true(all(is.na(df_bolus$exclude[df_bolus$subject %in% 1:4])))
+  expect_identical(
+    unique(df_bolus$exclude[df_bolus$subject == 5]),
+    paste0(
+      "no sample in the outer Tmax range of the group ",
+      "(actual time 12.6 to 30.8 after the interval start, nearest sample at 2)"
+    )
+  )
+
+  # Control: IV infusion at 24 keeps (24, 95) inside [0, 24], so subject 5 has
+  # a sample at 24 inside the inner range and is not excluded.
+  d_dose_inf <- d_dose
+  d_dose_inf$duration[d_dose_inf$time == 24] <- 1
+  res_inf <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    PKNCAdose(
+      d_dose_inf, dose ~ time | subject, route = "route", duration = "duration"
+    ),
+    intervals = ivl
+  ))
+  df_inf <- as.data.frame(exclude(res_inf, FUN = exclude_nca_tmax_coverage()))
+  expect_true(all(is.na(df_inf$exclude)))
+
+  # Collection data (volume/duration) never drop the t = 24 row as post-bolus.
+  d_coll <- d_conc
+  d_coll$vol <- 100
+  d_coll$dur <- 4
+  res_coll <- pk.nca(PKNCAdata(
+    PKNCAconc(d_coll, conc ~ time | subject, volume = "vol", duration = "dur"),
+    PKNCAdose(d_dose, dose ~ time | subject, route = "route", duration = "duration"),
+    intervals = ivl
+  ))
+  df_coll <- as.data.frame(exclude(res_coll, FUN = exclude_nca_tmax_coverage()))
+  expect_true(all(is.na(df_coll$exclude)))
+})
+
 test_that("exclude_nca_tmax_coverage_start_counts ignores excluded doses, supports untimed doses, and handles ties and rounding", {
   d_conc <- data.frame(
     subject = rep(1:2, each = 3),
@@ -2797,4 +2907,79 @@ test_that("exclude_nca_tmax_coverage matches mixed integer and double subject ID
       )
     )
   }
+})
+
+test_that("exclude_nca_tmax_coverage drops post-bolus samples at rounded interval ends", {
+  t_noisy <- 0.1 + 0.2
+  vals <- c(0.3, t_noisy)
+  # Peers peak at t = 0.2; subject 5 has its last pre-bolus sample at 0.05 and
+  # a post-bolus sample at 0.3 / 0.1 + 0.2, so subject 5 has no sample covering
+  # Tmax = 0.2 once the post-bolus sample is excluded.
+  for (ts in vals) {
+    for (td in vals) {
+      for (iv_end in vals) {
+        tag <- sprintf("ts=%a td=%a end=%a", ts, td, iv_end)
+        d_peers <- data.frame(
+          subject = rep(1:4, each = 6L),
+          time = rep(c(0, 0.05, 0.2, ts, 0.4, 0.5), 4L),
+          conc = rep(c(10, 40, 80, 95, 70, 50), 4L)
+        )
+        d_s5 <- data.frame(
+          subject = 5L,
+          time = c(0, 0.05, ts, 0.4, 0.5),
+          conc = c(10, 40, 95, 70, 50)
+        )
+        d_conc <- rbind(d_peers, d_s5)
+        d_dose <- data.frame(
+          subject = rep(1:5, each = 2L),
+          time = rep(c(0, td), 5L),
+          dose = 100
+        )
+        o_res <- suppressWarnings(suppressMessages(pk.nca(PKNCAdata(
+          PKNCAconc(d_conc, conc ~ time | subject),
+          PKNCAdose(d_dose, dose ~ time | subject, route = "intravascular"),
+          intervals = data.frame(start = 0, end = iv_end, cmax = TRUE, tmax = TRUE)
+        ))))
+        df_excl <- as.data.frame(
+          exclude(o_res, FUN = exclude_nca_tmax_coverage(range_tolerance = 0))
+        )
+        expect_true(all(is.na(df_excl$exclude[df_excl$subject != 5L])), info = tag)
+        expect_identical(
+          df_excl$exclude[df_excl$subject == 5L],
+          rep(
+            "no sample in the outer Tmax range of the group (actual time 0.2 to 0.2 after the interval start, nearest sample at 0.05)",
+            2L
+          ),
+          info = tag
+        )
+      }
+    }
+  }
+
+  # Two distinct samples within tolerance: exact 0.3 (post-bolus) is dropped,
+  # while 0.3 - 1e-9 (predose) stays and covers a group Tmax at 0.3 - 1e-9.
+  d_two_peers <- data.frame(
+    subject = rep(1:4, each = 5L),
+    time = rep(c(0, 0.1, 0.3 - 1e-9, 0.3, 0.4), 4L),
+    conc = rep(c(10, 30, 50, 95, 70), 4L)
+  )
+  d_two_s5 <- data.frame(
+    subject = 5L,
+    time = c(0, 0.1, 0.3 - 1e-9, 0.3, 0.4),
+    conc = c(10, 30, 50, 95, 70)
+  )
+  d_two_dose <- data.frame(
+    subject = rep(1:5, each = 2L),
+    time = rep(c(0, 0.3), 5L),
+    dose = 100
+  )
+  o_two <- suppressWarnings(suppressMessages(pk.nca(PKNCAdata(
+    PKNCAconc(rbind(d_two_peers, d_two_s5), conc ~ time | subject),
+    PKNCAdose(d_two_dose, dose ~ time | subject, route = "intravascular"),
+    intervals = data.frame(start = 0, end = 0.3, cmax = TRUE, tmax = TRUE)
+  ))))
+  df_two <- as.data.frame(
+    exclude(o_two, FUN = exclude_nca_tmax_coverage(range_tolerance = 0))
+  )
+  expect_true(all(is.na(df_two$exclude)))
 })

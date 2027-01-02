@@ -18,7 +18,18 @@
 #' Only `start` and `end` are estimated.  A dose within the interval is
 #' integrated across using the concentrations measured on either side of it,
 #' because the interval asks for the profiles on both sides of that dose to be
-#' integrated together.
+#' integrated together.  A sample measured at an IV bolus dose time that is
+#' strictly above both the previous and next measured samples in the same
+#' profile (or strictly above the next when there is no previous sample; BLQ
+#' counts as 0 and missing values are skipped regardless of `conc.blq` and
+#' `conc.na`) belongs only to
+#' that bolus:  an interval ending at or before the bolus excludes it (so
+#' `AUCall` and `AUCinf` extrapolate from the earlier dose's last sample), and
+#' when the bolus falls inside the interval the interval is split at the bolus
+#' so the piece before it is integrated as if the interval ended there.  A
+#' sample at or below the previous sample (such as a falling metabolite, or a
+#' smaller bolus after a larger earlier dose whose sample is higher) is kept as
+#' predose.
 #'
 #' # The region after Tlast
 #'
@@ -152,257 +163,380 @@ pk.calc.auxcint <- function(conc, time,
   interval <- assert_intervaltime_single(interval = interval, start = start, end = end)
   # The errors name the argument of the calling function (pk.calc.aucint() and
   # the others), which has the same name; lambda.z is checked where it is used
-  if (dose_aware) {
-    # A concentration measured after the dose that follows the interval is
-    # affected by that dose, so it is neither integrated nor interpolated or
-    # extrapolated into this interval (#508).  Dropping it here is also what
-    # makes Tlast the Tlast of the profile being integrated, which is what says
-    # whether the interval reaches past it.
-    #
-    # The dose that starts the interval is not a bound in the same way:  the
-    # concentration at the start of the interval is estimated from the profile
-    # before it, which interp.extrap.conc.dose() does without interpolating
-    # across the dose.  A concentration measured at the same time as a dose is
-    # taken to be measured before it, matching interp.extrap.conc.dose().
-    dose_after <- time.dose[time.dose >= interval[2]]
-    window_end <- if (length(dose_after) > 0) min(dose_after) else Inf
-    mask_conc <- time <= window_end
-    conc <- conc[mask_conc]
-    time <- time[mask_conc]
-    mask_dose <- time.dose <= window_end
-    if (length(route) == length(time.dose)) {
-      route <- route[mask_dose]
-    }
-    if (length(duration.dose) == length(time.dose)) {
-      duration.dose <- duration.dose[mask_dose]
-    }
-    time.dose <- time.dose[mask_dose]
+  call <- rlang::caller_env()
+  win <- auxcint_clean_window(
+    conc = conc, time = time, interval = interval,
+    time.dose = time.dose, route = route, duration.dose = duration.dose,
+    conc.blq = conc.blq, conc.na = conc.na, options = options,
+    check = check, dose_aware = dose_aware
+  )
+  if (win$no_data_before_dose) {
+    return(structure(
+      NA_real_,
+      exclude = "no concentration data before the dose after the interval"
+    ))
   }
-  if (length(conc) == 0) {
-    return(structure(NA_real_, exclude = "no concentration data before the dose after the interval"))
+  data <- win$data
+  post_bolus <- win$post_bolus
+  time.dose <- win$time.dose
+  route <- win$route
+  duration.dose <- win$duration.dose
+  if (
+    dose_aware && is.null(attr(options, "pknca_post_bolus_times", exact = TRUE))
+  ) {
+    attr(options, "pknca_post_bolus_times") <- win$post_bolus_times
   }
-  if (check) {
-    data <-
-      clean.conc.blq(
-        conc = conc, time = time,
-        conc.blq = conc.blq, conc.na = conc.na, options = options,
-        check = FALSE
-      )
-  } else {
-    data <- data.frame(conc, time)
-  }
-  if (nrow(data) == 0 || all(is.na(data$conc))) {
+  if (nrow(data) == 0L || all(is.na(data$conc))) {
     return(structure(NA_real_, exclude = "No data for AUC calculation"))
   }
-  if (missing(clast)) {
-    # Clast is that of the concentrations Tlast is found from, after conc.blq
-    # and conc.na are applied
-    clast <- pk.calc.clast.obs(conc = data$conc, time = data$time, check = FALSE)
+  clast_given <- !missing(clast)
+  clast_val <- if (clast_given) clast else NA_real_
+  inner_pb <-
+    sort(unique(data$time[
+      post_bolus & data$time > interval[1L] & data$time < interval[2L]
+    ]))
+  bounds <- c(interval[1L], inner_pb, interval[2L])
+  n_pieces <- length(bounds) - 1L
+  pieces <- vector("list", n_pieces)
+  for (k in seq_len(n_pieces)) {
+    sub_int <- c(bounds[k], bounds[k + 1L])
+    is_last <- k == n_pieces
+    sub_data <- if (n_pieces == 1L) {
+      data
+    } else {
+      keep_lo <- if (k == 1L) TRUE else data$time >= sub_int[1L]
+      keep_hi <- if (is_last) {
+        TRUE
+      } else {
+        data$time < sub_int[2L] | (data$time == sub_int[2L] & !post_bolus)
+      }
+      data[keep_lo & keep_hi, , drop = FALSE]
+    }
+    if (nrow(sub_data) == 0L || all(is.na(sub_data$conc))) {
+      return(structure(NA_real_, exclude = "No data for AUC calculation"))
+    }
+    sub_doses <- if (is_last) {
+      list(time.dose = time.dose, route = route, duration.dose = duration.dose)
+    } else {
+      auxcint_slice_dose_args(
+        time.dose, route, duration.dose, time.dose <= sub_int[2L]
+      )
+    }
+    pieces[[k]] <- auxcint_single(
+      data = sub_data, interval = sub_int, time_origin = interval[1L],
+      clast_given = is_last && clast_given, clast = clast_val,
+      lambda.z = lambda.z, dose_aware = dose_aware,
+      time.dose = sub_doses$time.dose, route = sub_doses$route,
+      duration.dose = sub_doses$duration.dose, auc.type = auc.type,
+      method = method, options = options, fun_linear = fun_linear,
+      fun_log = fun_log, fun_inf = fun_inf, call = call,
+      .clast_name = .clast_name, ...
+    )
+    if (n_pieces == 1L || is.na(pieces[[k]])) return(pieces[[k]])
+  }
+  ret <- sum(vapply(X = pieces, FUN = as.numeric, FUN.VALUE = 0))
+  used_hl <- any(vapply(pieces, auxcint_piece_used_hl, FUN.VALUE = TRUE))
+  any_extrap <- any(vapply(
+    pieces, auxcint_piece_extrapolated, FUN.VALUE = TRUE
+  ))
+  auxcint_attach_attrs(ret, method, dose_aware, auc.type, used_hl, any_extrap)
+}
+
+auxcint_attach_attrs <- function(
+  ret, method, dose_aware, auc.type, used_hl, extrapolates
+) {
+  extrap_method <-
+    if (used_hl) {
+      pknca_extrap_method_halflife
+    } else if (!extrapolates) {
+      "none"
+    } else if (auc.type %in% "AUCinf") {
+      "AUCall (half-life not estimable)"
+    } else {
+      auc.type
+    }
+  interp_txt <-
+    if (dose_aware) "dose-aware" else "not dose-aware (no dosing data)"
+  attr(ret, "method") <- c(
+    paste0("AUC: ", method),
+    paste0("Interpolation: ", interp_txt),
+    paste0(pknca_extrap_method_prefix, extrap_method)
+  )
+  if (auc.type %in% "AUCinf" && !used_hl) {
+    # Half-life did not enter the result, so its exclusions do not apply.
+    attr(ret, "exclude") <- "DO NOT EXCLUDE"
+  }
+  ret
+}
+
+auxcint_slice_dose_args <- function(time.dose, route, duration.dose, mask) {
+  n <- length(time.dose)
+  list(
+    time.dose = time.dose[mask],
+    route = if (length(route) == n) route[mask] else route,
+    duration.dose =
+      if (length(duration.dose) == n) duration.dose[mask] else duration.dose
+  )
+}
+
+auxcint_piece_used_hl <- function(piece) {
+  hl_tag <- paste0(pknca_extrap_method_prefix, pknca_extrap_method_halflife)
+  hl_tag %in% attr(piece, "method")
+}
+
+auxcint_piece_extrapolated <- function(piece) {
+  m <- attr(piece, "method")
+  !is.null(m) && !(paste0(pknca_extrap_method_prefix, "none") %in% m)
+}
+
+# Snap sample and dose times on direct entry, decide post-bolus samples on the
+# measured profile, clean BLQ/NA on the full profile, and drop observations
+# after the first dose at or after `end` (and a post-bolus sample at that
+# dose): they belong to the later dose, and dropping them keeps Tlast on the
+# profile being integrated.  Observations before `start` stay so
+# interp.extrap.conc.dose() can estimate the start concentration; a non-post-
+# bolus sample at a dose time counts as predose.
+auxcint_clean_window <- function(
+  conc, time, interval, time.dose, route, duration.dose,
+  conc.blq = NULL, conc.na = NULL, options = list(),
+  check = TRUE, dose_aware = TRUE
+) {
+  pb_times <- attr(options, "pknca_post_bolus_times", exact = TRUE)
+  window_end <- Inf
+  if (dose_aware) {
+    blq_iv_bolus_times(time.dose, route, duration.dose)
+    if (is.null(pb_times)) {
+      time.dose <- snap_time(time.dose, interval)
+      time <- snap_time(time, c(interval, time.dose))
+    }
+    dose_after <- time.dose[!is.na(time.dose) & time.dose >= interval[2L]]
+    if (length(dose_after) > 0L) window_end <- min(dose_after)
+    if (!any((time <= window_end) %in% TRUE)) {
+      return(list(no_data_before_dose = TRUE))
+    }
+    pb_raw <- post_bolus_sample_mask(
+      conc, time, time.dose, route, duration.dose,
+      post_bolus_times = pb_times, snap = FALSE
+    )
+    pb_eff <- unique(time[pb_raw])
+  } else {
+    if (length(conc) == 0L) {
+      return(list(no_data_before_dose = TRUE))
+    }
+    if (is.null(pb_times)) {
+      time <- snap_time(time, interval)
+    }
+    pb_eff <- NULL
+  }
+  data <- if (check) {
+    clean_conc_blq_by_profile(
+      conc = conc, time = time,
+      time.dose = if (dose_aware) time.dose else NULL,
+      route = route, duration.dose = duration.dose,
+      conc.blq = conc.blq, conc.na = conc.na, options = options,
+      post_bolus_times = pb_eff
+    )
+  } else {
+    clean_conc_blq_df(conc, time)
+  }
+  if (!dose_aware) {
+    return(list(
+      data = data, post_bolus = logical(nrow(data)),
+      post_bolus_times = numeric(0), time.dose = NULL,
+      route = route, duration.dose = duration.dose, no_data_before_dose = FALSE
+    ))
+  }
+  pb <- if (length(pb_eff) == 0L) {
+    logical(nrow(data))
+  } else {
+    data$time %in% pb_eff
+  }
+  mask_win <- data$time < window_end | (data$time == window_end & !pb)
+  if (nrow(data) > 0L && !any(mask_win)) {
+    return(list(no_data_before_dose = TRUE))
+  }
+  win_d <- auxcint_slice_dose_args(
+    time.dose, route, duration.dose, time.dose <= window_end
+  )
+  list(
+    data = if (all(mask_win)) data else data[mask_win, , drop = FALSE],
+    post_bolus = pb[mask_win], post_bolus_times = pb_eff,
+    time.dose = win_d$time.dose, route = win_d$route,
+    duration.dose = win_d$duration.dose, no_data_before_dose = FALSE
+  )
+}
+
+# Integrate one AUXC interval containing no inner post-bolus sample, weighting
+# AUMC relative to `time_origin`.
+auxcint_single <- function(
+  data, interval, time_origin, clast_given, clast, lambda.z,
+  dose_aware, time.dose, route, duration.dose, auc.type, method,
+  options, fun_linear, fun_log, fun_inf, call, .clast_name, ...
+) {
+  if (!clast_given) {
+    clast <- pk.calc.clast.obs(data$conc, data$time, check = FALSE)
   }
   if (all(data$conc %in% 0)) {
     return(structure(0, exclude = "DO NOT EXCLUDE"))
   }
   tlast <- pk.calc.tlast(conc = data$conc, time = data$time, check = FALSE)
-  # Does the interval reach past the last measurable concentration?  That region
-  # is the only one where the type of extrapolation, and with it lambda.z, can
-  # matter.
-  extrapolates <- is.infinite(interval[2]) || interval[2] > tlast
+  extrapolates <- is.infinite(interval[2L]) || interval[2L] > tlast
   auc_type_calc <- auc.type
-  # Whether the half-life extrapolated the region after Tlast, and whether it
-  # extrapolated the concentration at `start` (see below)
   lambda_z_used <- FALSE
   lambda_z_used_start <- FALSE
   if (auc.type %in% "AUCinf") {
     if (!extrapolates) {
-      # The interval is interpolated throughout, so the half-life never enters
-      # the result and neither does an exclusion of it (#270).  AUClast and
-      # AUCinf integrate identically when nothing after tlast is in the
-      # interval.  The concentration at `start` is the exception, handled
-      # where it is estimated below.
       auc_type_calc <- "AUClast"
     } else if (is.na(abort_invalid_aucint_lambdaz(lambda.z, call))) {
-      if (is.infinite(interval[2])) {
-        # Without a half-life there is no finite tail to fall back to
+      if (is.infinite(interval[2L])) {
         return(structure(NA_real_, exclude = "the half-life is NA"))
       }
-      # With no estimable half-life, the tail of the interval is the AUCall
-      # triangle instead (#508)
       auc_type_calc <- "AUCall"
     } else {
       lambda_z_used <- TRUE
     }
   }
   if (auc_type_calc %in% "AUCinf") {
-    # After tlast the half-life describes the profile, so the measurements there
-    # (all below the limit of quantification) are replaced by the extrapolated
-    # concentrations, the same way pk.calc.auxc() ignores everything after tlast
-    # for AUCinf.
+    # Drop post-tlast BLQ rows; AUCinf extrapolates from tlast with lambda.z.
     data <- data[data$time <= tlast, , drop = FALSE]
   }
+  # No BLQ after tlast means no AUCall triangle, the same as AUClast.
   auc_type_calc <- resolve_aucall_type(auc_type_calc, tlast, data$time)
-  # Only the ends of the interval are estimated.  A dose within the interval is
-  # integrated across with the concentrations measured on either side of it:
-  # the interval asks for the profiles on both sides of that dose to be
-  # integrated together, and estimating a concentration at the dose would put a
-  # value that was never measured in the middle of the interval.
   missing_times <-
-    if (is.infinite(interval[2])) {
-      setdiff(interval[1], data$time)
+    if (is.infinite(interval[2L])) {
+      setdiff(interval[1L], data$time)
     } else {
       setdiff(interval, data$time)
     }
-  # Handle the potential double-calculation (before/after tlast) with AUCinf/AUMCinf
   conc_clast <- NULL
   time_clast <- NULL
   if (auc_type_calc %in% "AUCinf") {
-    clast_obs <- pk.calc.clast.obs(conc=data$conc, time=data$time, check=FALSE)
-    # `clast` is checked here, where it is first used
+    clast_obs <- pk.calc.clast.obs(data$conc, data$time, check = FALSE)
     abort_invalid(
-      length(clast) != 1 || is.character(clast) || is.list(clast), .clast_name, "Must be one number (or NA)",
+      length(clast) != 1L || is.character(clast) || is.list(clast),
+      .clast_name, "Must be one number (or NA)",
       class = "pknca_error_clast_invalid", call = call
     )
     all_times <- c(data$time, missing_times)
-    time_after_tlast <- all_times[all_times > tlast & all_times <= interval[2]]
+    time_after_tlast <- all_times[all_times > tlast & all_times <= interval[2L]]
     if (is.na(clast)) {
       rlang::abort("Please report a bug. clast is NA and the half-life is not NA", class = "pknca_error_internal_clast_na")  # nocov
-    } else if (clast != clast_obs && length(time_after_tlast) > 0) {
-      # If using clast.pred, the integration is done twice at tlast: once with
-      # clast.obs to end the observed data and once with clast.pred to start the
-      # extrapolation.  That duplicate only changes the result when a later
-      # point in the interval is integrated to from clast.pred.  Extrapolation
-      # past the end of the interval is analytic from clast and tlast, so a
-      # trailing duplicate would only add a zero-width interval that makes tlast
-      # ambiguous in choose_interval_method().
+    } else if (clast != clast_obs && length(time_after_tlast) > 0L) {
+      # With clast.pred, tlast appears twice: clast.obs ends the observed curve
+      # and clast.pred starts the extrapolated segment.  Only add it when a
+      # later point in the interval integrates from clast.pred (an infinite tail
+      # is analytic and a trailing duplicate makes tlast ambiguous).
       conc_clast <- clast
       time_clast <- tlast
     }
   }
   extrap_times <- numeric()
-  if (length(missing_times) > 0) {
+  if (length(missing_times) > 0L) {
     if (!dose_aware) {
       missing_conc <-
         interp.extrap.conc(
-          conc = data$conc, time = data$time,
-          time.out = missing_times,
-          method = method,
-          auc.type = auc_type_calc,
-          clast = clast,
-          lambda.z = lambda.z,
-          options = options,
-          # The data are already cleaned as the caller asked
-          check = FALSE,
-          ...
+          conc = data$conc, time = data$time, time.out = missing_times,
+          method = method, auc.type = auc_type_calc, clast = clast,
+          lambda.z = lambda.z, options = options, check = FALSE, ...
         )
     } else {
       missing_conc <-
         interp.extrap.conc.dose(
-          conc = data$conc, time = data$time,
-          time.out = missing_times,
-          method = method,
-          auc.type = auc_type_calc,
-          clast = clast, lambda.z = lambda.z,
-          options = options,
-          check = FALSE,
-          # arguments specific to interp.extrap.conc.dose
-          time.dose = time.dose,
-          route.dose = route,
-          duration.dose = duration.dose,
-          out.after = FALSE,
-          ...
+          conc = data$conc, time = data$time, time.out = missing_times,
+          method = method, auc.type = auc_type_calc, clast = clast,
+          lambda.z = lambda.z, options = options, check = FALSE,
+          time.dose = time.dose, route.dose = route,
+          duration.dose = duration.dose, out.after = FALSE, ...
         )
-      mask_start <- missing_times == interval[1]
-      if (auc.type %in% "AUCinf" && !extrapolates && any(mask_start) &&
-          !is.na(abort_invalid_aucint_lambdaz(lambda.z, call))) {
-        # The concentration at `start` may be extrapolated from the profile
-        # before a dose (the trough before the dose that starts the interval).
-        # That is past the Tlast of that profile, so it is extrapolated with the
-        # half-life as it is when the interval ends after Tlast; otherwise the
-        # start concentration would depend on where the interval ends.  The
-        # AUClast estimate above gave any warnings for this time already.
+      mask_start <- missing_times == interval[1L]
+      if (
+        auc.type %in% "AUCinf" && !extrapolates && any(mask_start) &&
+          !is.na(abort_invalid_aucint_lambdaz(lambda.z, call))
+      ) {
+        # `start` may extrapolate past Tlast of the predose profile, so apply
+        # half-life extrapolation even when `end <= tlast` (otherwise the start
+        # concentration depends on `end`).  Any warnings were already given.
         conc_start <-
           suppressWarnings(
             interp.extrap.conc.dose(
-              conc = data$conc, time = data$time,
-              time.out = interval[1],
-              method = method,
-              auc.type = "AUCinf",
-              clast = clast, lambda.z = lambda.z,
-              options = options,
-              check = FALSE,
-              time.dose = time.dose,
-              route.dose = route,
-              duration.dose = duration.dose,
-              out.after = FALSE,
-              ...
+              conc = data$conc, time = data$time, time.out = interval[1L],
+              method = method, auc.type = "AUCinf", clast = clast,
+              lambda.z = lambda.z, options = options, check = FALSE,
+              time.dose = time.dose, route.dose = route,
+              duration.dose = duration.dose, out.after = FALSE, ...
             )
           )
-        if (!identical(as.numeric(conc_start), as.numeric(missing_conc[mask_start]))) {
+        same_start <- identical(
+          as.numeric(conc_start), as.numeric(missing_conc[mask_start])
+        )
+        if (!same_start) {
           missing_conc[mask_start] <- conc_start
           lambda_z_used_start <- TRUE
         }
       }
     }
-    new_data <- data.frame(conc=c(data$conc, conc_clast, missing_conc),
-                           time=c(data$time, time_clast, missing_times))
+    new_data <- data.frame(
+      conc = c(data$conc, conc_clast, missing_conc),
+      time = c(data$time, time_clast, missing_times)
+    )
     extrap_times <- missing_times[missing_times > tlast]
-    new_data <- new_data[new_data$time >= interval[1] &
-                           new_data$time <= interval[2],]
-    new_data <- new_data[order(new_data$time),]
+    new_data <- new_data[
+      new_data$time >= interval[1L] & new_data$time <= interval[2L],
+      ,
+      drop = FALSE
+    ]
+    new_data <- new_data[order(new_data$time), , drop = FALSE]
     conc_interp <- new_data$conc
     time_interp <- new_data$time
     if (any(mask_na_conc <- is.na(conc_interp))) {
       missing_times <- time_interp[mask_na_conc]
       warning_message <-
         if (any(is.na(lambda.z))) {
-          paste("Some interpolated/extrapolated concentration values are missing",
-                "(may be due to interpolating or extrapolating over a dose with lambda.z=NA).",
-                "Time points with missing data are: ",
-                paste(missing_times, collapse=", "))
+          paste(
+            "Some interpolated/extrapolated concentration values are missing",
+            "(may be due to interpolating or extrapolating over a dose with lambda.z=NA).",
+            "Time points with missing data are: ",
+            paste(missing_times, collapse = ", ")
+          )
         } else {
-          paste("Some interpolated/extrapolated concentration values are missing",
-                "Time points with missing data are: ",
-                paste(missing_times, collapse=", "))
+          paste(
+            "Some interpolated/extrapolated concentration values are missing",
+            "Time points with missing data are: ",
+            paste(missing_times, collapse = ", ")
+          )
         }
-      rlang::warn(warning_message, class = "pknca_warning_missing_interpolated_concentrations")
+      rlang::warn(
+        warning_message,
+        class = "pknca_warning_missing_interpolated_concentrations"
+      )
       return(NA_real_)
     }
   } else {
-    mask_time <- data$time >= interval[1] & data$time <= interval[2]
+    mask_time <- data$time >= interval[1L] & data$time <= interval[2L]
     conc_interp <- data$conc[mask_time]
     time_interp <- data$time[mask_time]
   }
-
   tlast_integrate <-
     if (lambda_z_used) {
-      # The extrapolated concentrations are the half-life's description of the
-      # profile after Tlast, so they are integrated as though measured.
       max(time_interp)
     } else {
       pk.calc.tlast(conc = conc_interp, time = time_interp, check = FALSE)
     }
   if (is.na(tlast_integrate)) {
-    # Every concentration within the interval is zero.  choose_interval_method()
-    # integrates zero in that case, but it still wants a number.
     tlast_integrate <- max(time_interp)
   }
   interval_method <-
     choose_interval_method_profile(
-      conc = conc_interp,
-      time = time_interp,
-      tlast = tlast_integrate,
-      method = method,
-      auc.type = auc_type_calc,
-      options = options,
-      profile_conc = data$conc,
-      profile_time = data$time,
+      conc = conc_interp, time = time_interp, tlast = tlast_integrate,
+      method = method, auc.type = auc_type_calc, options = options,
+      profile_conc = data$conc, profile_time = data$time,
       time_dose = if (dose_aware) time.dose else numeric()
     )
-  if (is.finite(interval[2])) {
+  if (is.finite(interval[2L])) {
     interval_method[length(interval_method)] <- "zero"
   }
-  if (lambda_z_used && length(extrap_times) > 0 && length(conc_interp) > 1L) {
-    # Extrapolated segments after tlast follow exponential decay, so integrate
-    # them logarithmically whenever choose_interval_method() allows a log step.
+  if (lambda_z_used && length(extrap_times) > 0L && length(conc_interp) > 1L) {
+    # Extrapolated segments after tlast follow exponential decay (log step).
     extrap_method <-
       choose_interval_method(
         conc = conc_interp, time = time_interp, tlast = tlast_integrate,
@@ -413,54 +547,24 @@ pk.calc.auxcint <- function(conc, time,
     idx_extrap <- idx_extrap[idx_extrap >= 1L]
     interval_method[idx_extrap] <- extrap_method[idx_extrap]
   }
-  # An interval to infinity that starts after Tlast integrates no measured
-  # concentration:  its tail starts from the concentration extrapolated to the
-  # start, not from Clast at Tlast.
+  # An infinite interval starting after tlast tails from the start estimate.
   clast_tail <- clast
   tlast_tail <- tlast
-  if (is.infinite(interval[2]) && isTRUE(max(time_interp) > tlast)) {
+  if (is.infinite(interval[2L]) && isTRUE(max(time_interp) > tlast)) {
     clast_tail <- conc_interp[length(conc_interp)]
     tlast_tail <- max(time_interp)
   }
-  # Times are measured from the start of the interval, which weights the AUMC
-  # by the time since the start (the AUC does not depend on it)
-  ret <-
-    auc_integrate(
-      conc = conc_interp, time = time_interp - interval[1],
-      clast = clast_tail, tlast = tlast_tail - interval[1],
-      lambda.z = lambda.z,
-      interval_method = interval_method,
-      fun_linear = fun_linear,
-      fun_log = fun_log,
-      fun_inf = fun_inf
-    )
-  extrap_method <-
-    if (lambda_z_used || lambda_z_used_start) {
-      pknca_extrap_method_halflife
-    } else if (!extrapolates) {
-      "none"
-    } else if (auc.type %in% "AUCinf") {
-      "AUCall (half-life not estimable)"
-    } else {
-      auc.type
-    }
-  # Add method details as an attribute
-  attr(ret, "method") <-
-    c(
-      paste0("AUC: ", method),
-      paste0(
-        "Interpolation: ",
-        if (dose_aware) "dose-aware" else "not dose-aware (no dosing data)"
-      ),
-      paste0(pknca_extrap_method_prefix, extrap_method)
-    )
-  if (auc.type %in% "AUCinf" && !lambda_z_used && !lambda_z_used_start) {
-    # The half-life did not enter the result, so an exclusion of the half-life
-    # (or of clast.pred, which comes from it) does not apply to it (#270).
-    attr(ret, "exclude") <- "DO NOT EXCLUDE"
-  }
-
-  ret
+  ret <- auc_integrate(
+    conc = conc_interp, time = time_interp - time_origin,
+    clast = clast_tail, tlast = tlast_tail - time_origin,
+    lambda.z = lambda.z, interval_method = interval_method,
+    fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf
+  )
+  auxcint_attach_attrs(
+    ret, method, dose_aware, auc.type,
+    used_hl = lambda_z_used || lambda_z_used_start,
+    extrapolates = extrapolates
+  )
 }
 
 # How pk.calc.auxcint() names, in the method (PPANMETH) column, the way it

@@ -6303,6 +6303,596 @@ test_that("pk.nca cav warning ignores ctrough on infinite intervals and handles 
   )
 })
 
+test_that("pk.nca excludes a post-bolus sample from an interval ending at that bolus for all parameters", {
+  t_obs <- c(0, 2, 4, 8, 12, 20, 24, 26, 30, 36)
+  c_obs <- c(100, 80, 64, 41, 26, 11, 95, 76, 49, 25)
+  d_conc <- data.frame(id = 1, time = t_obs, conc = c_obs)
+  d_dose <- data.frame(id = 1, time = c(0, 24), dose = 100)
+  ivl_0_24 <- data.frame(
+    start = 0, end = 24,
+    half.life = TRUE, aucinf.obs = TRUE, auclast = TRUE,
+    clast.obs = TRUE, ctrough = TRUE
+  )
+  params <- c("half.life", "aucinf.obs", "auclast", "clast.obs", "ctrough")
+
+  # Bolus: [0, 24] excludes post-bolus (24, 95), matching data without t = 24
+  res_bolus <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = ivl_0_24
+  )))
+  val_bolus <- stats::setNames(res_bolus$PPORRES, res_bolus$PPTESTCD)
+  res_no24 <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc[d_conc$time != 24, ], conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = ivl_0_24
+  )))
+  val_no24 <- stats::setNames(res_no24$PPORRES, res_no24$PPTESTCD)
+  expect_equal(val_bolus[params], val_no24[params], tolerance = 1e-12)
+  expect_equal(val_bolus[["half.life"]], 6.277615531759, tolerance = 1e-8)
+  expect_equal(val_bolus[["aucinf.obs"]], 900.115654746119, tolerance = 1e-8)
+  expect_equal(val_bolus[["auclast"]], 800.492121987078, tolerance = 1e-8)
+  expect_equal(val_bolus[["clast.obs"]], 11)
+  expect_true(is.na(val_bolus[["ctrough"]]))
+
+  # Interval starting at 24 or containing 24 keeps the post-bolus sample
+  res_span <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(
+      start = c(24, 0), end = c(36, 36),
+      cstart = TRUE, cmax = TRUE, clast.obs = TRUE
+    )
+  )))
+  expect_equal(
+    res_span$PPORRES[res_span$start == 24 & res_span$PPTESTCD == "cstart"],
+    95
+  )
+  expect_equal(
+    res_span$PPORRES[res_span$start == 24 & res_span$PPTESTCD == "cmax"],
+    95
+  )
+  expect_equal(
+    res_span$PPORRES[res_span$start == 0 & res_span$end == 36 & res_span$PPTESTCD == "clast.obs"],
+    25
+  )
+
+  # Predose sample at t = 24 (<= next sample 76): nothing left out
+  d_predose <- d_conc
+  d_predose$conc[d_predose$time == 24] <- 8
+  res_predose <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_predose, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = ivl_0_24
+  )))
+  val_predose <- stats::setNames(res_predose$PPORRES, res_predose$PPTESTCD)
+  expect_equal(val_predose[["clast.obs"]], 8)
+  expect_equal(val_predose[["ctrough"]], 8)
+
+  # IV infusion and oral: nothing left out (all match sample kept at t = 24)
+  for (cfg in list(
+    list(route = "intravascular", duration = 1),
+    list(route = "extravascular", duration = 0)
+  )) {
+    res_keep <- as.data.frame(pk.nca(PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | id),
+      PKNCAdose(
+        d_dose, dose ~ time | id,
+        route = cfg$route, duration = cfg$duration
+      ),
+      intervals = ivl_0_24
+    )))
+    val_keep <- stats::setNames(res_keep$PPORRES, res_keep$PPTESTCD)
+    expect_equal(val_keep[["half.life"]], 25.261913480724, tolerance = 1e-8)
+    expect_equal(val_keep[["aucinf.obs"]], 4474.789665677735, tolerance = 1e-8)
+    expect_equal(val_keep[["auclast"]], 1012.492121987078, tolerance = 1e-8)
+    expect_equal(val_keep[["clast.obs"]], 95)
+    expect_equal(val_keep[["ctrough"]], 95)
+  }
+
+  # Three IV bolus doses (0, 24, 48): post-bolus samples at 24 and 48 are left
+  # out of [0, 24] and [24, 48] respectively, and kept in [24, 48] and [48, 60]
+  d_conc3 <- data.frame(
+    id = 1,
+    time = c(0, 2, 4, 8, 12, 20, 24, 26, 30, 36, 44, 48, 50, 54, 60),
+    conc = c(100, 80, 64, 41, 26, 11, 95, 76, 49, 25, 10, 92, 74, 47, 23)
+  )
+  d_dose3 <- data.frame(id = 1, time = c(0, 24, 48), dose = 100)
+  res3 <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc3, conc ~ time | id),
+    PKNCAdose(d_dose3, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(
+      start = c(0, 24, 48), end = c(24, 48, 60),
+      cstart = TRUE, clast.obs = TRUE, ctrough = TRUE
+    )
+  )))
+  expect_equal(res3$PPORRES[res3$start == 0 & res3$PPTESTCD == "clast.obs"], 11)
+  expect_true(is.na(res3$PPORRES[res3$start == 0 & res3$PPTESTCD == "ctrough"]))
+  expect_equal(res3$PPORRES[res3$start == 24 & res3$PPTESTCD == "cstart"], 95)
+  expect_equal(res3$PPORRES[res3$start == 24 & res3$PPTESTCD == "clast.obs"], 10)
+  expect_true(is.na(res3$PPORRES[res3$start == 24 & res3$PPTESTCD == "ctrough"]))
+  expect_equal(res3$PPORRES[res3$start == 48 & res3$PPTESTCD == "cstart"], 92)
+  expect_equal(res3$PPORRES[res3$start == 48 & res3$PPTESTCD == "clast.obs"], 23)
+
+  # Units preserved identically
+  res_units <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id, concu = "ng/mL", timeu = "hr"),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", doseu = "mg"),
+    intervals = ivl_0_24
+  )))
+  val_units <- stats::setNames(res_units$PPORRES, res_units$PPTESTCD)
+  u_units <- stats::setNames(res_units$PPORRESU, res_units$PPTESTCD)
+  expect_equal(val_units[params], val_bolus[params], tolerance = 1e-12)
+  expect_equal(u_units[["half.life"]], "hr")
+  expect_equal(u_units[["auclast"]], "hr*ng/mL")
+  expect_equal(u_units[["clast.obs"]], "ng/mL")
+
+  # Groups with different dose times: group 1 dosed at 0 & 24, group 2 at 0 & 12
+  d_conc_grp <- rbind(
+    data.frame(id = 1, time = t_obs, conc = c_obs),
+    data.frame(
+      id = 2,
+      time = c(0, 2, 4, 8, 12, 14, 18, 24),
+      conc = c(100, 80, 64, 41, 90, 72, 46, 22)
+    )
+  )
+  d_dose_grp <- rbind(
+    data.frame(id = 1, time = c(0, 24), dose = 100),
+    data.frame(id = 2, time = c(0, 12), dose = 100)
+  )
+  res_grp <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_grp, conc ~ time | id),
+    PKNCAdose(d_dose_grp, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(
+      id = c(1, 2), start = c(0, 0), end = c(24, 12),
+      clast.obs = TRUE, ctrough = TRUE
+    )
+  )))
+  expect_equal(res_grp$PPORRES[res_grp$id == 1 & res_grp$PPTESTCD == "clast.obs"], 11)
+  expect_true(is.na(res_grp$PPORRES[res_grp$id == 1 & res_grp$PPTESTCD == "ctrough"]))
+  expect_equal(res_grp$PPORRES[res_grp$id == 2 & res_grp$PPTESTCD == "clast.obs"], 41)
+  expect_true(is.na(res_grp$PPORRES[res_grp$id == 2 & res_grp$PPTESTCD == "ctrough"]))
+
+  # frac_unbound with NA at post-bolus t = 24 does not error for [0, 24]
+  d_fu <- d_conc
+  d_fu$fu <- ifelse(d_fu$time < 24, 0.5, NA_real_)
+  res_fu <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_fu, conc ~ time | id, frac_unbound = "fu"),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(start = 0, end = 24, clast.obs = TRUE)
+  )))
+  expect_equal(
+    res_fu$PPORRES[res_fu$frac_unbound == "unbound concentration"],
+    5.5
+  )
+})
+
+test_that("pk.nca excludes a post-bolus sample at the first IV bolus from an interval ending there", {
+  d_conc <- data.frame(id = 1, time = c(0, 1, 2, 4), conc = c(90, 60, 40, 18))
+  d_dose <- data.frame(id = 1, time = 0, dose = 100)
+  ivl <- data.frame(start = c(-4, 0), end = c(0, 4), cmax = TRUE)
+
+  # Interval [-4, 0] has no data once post-bolus (0, 90) is excluded; [0, 4] stays 90
+  expect_warning(
+    res <- as.data.frame(pk.nca(PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | id),
+      PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+      intervals = ivl
+    ))),
+    class = "pknca_warning_no_data_for_interval"
+  )
+  expect_equal(nrow(res), 1L)
+  expect_equal(res$start, 0)
+  expect_equal(res$end, 4)
+  expect_equal(res$PPORRES, 90)
+
+  # With a missing predose sample in [-4, 0), [-4, 0] gives NA with usual reason
+  d_conc_na <- rbind(data.frame(id = 1, time = -2, conc = NA_real_), d_conc)
+  res_na <- as.data.frame(suppressWarnings(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_na, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = ivl
+  ))))
+  expect_equal(res_na$start, c(-4, 0))
+  expect_equal(res_na$end, c(0, 4))
+  expect_identical(res_na$PPORRES, c(NA_real_, 90))
+  expect_identical(res_na$exclude, c("All concentrations are missing", NA_character_))
+
+  # Controls: trough at 0 (50 <= 60), infusion, and oral keep t = 0 in [-4, 0]
+  d_trough <- data.frame(id = 1, time = c(0, 1, 2, 4), conc = c(50, 60, 40, 18))
+  res_trough <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_trough, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = ivl
+  )))
+  expect_equal(res_trough$PPORRES, c(50, 60))
+
+  res_inf <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 1),
+    intervals = ivl
+  )))
+  expect_equal(res_inf$PPORRES, c(90, 90))
+
+  res_oral <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "extravascular"),
+    intervals = ivl
+  )))
+  expect_equal(res_oral$PPORRES, c(90, 90))
+})
+
+test_that("pk.nca decides post-bolus ownership once on total concentrations for unbound and all parameters", {
+  d_dose <- data.frame(id = 1, time = c(0, 24), dose = 100)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id, route = "intravascular")
+
+  # Total keeps (24, 40) because 40 <= 45, even though unbound 8 > 4.5.
+  d_keep <- data.frame(
+    id = 1,
+    time = c(0, 2, 4, 20, 24, 26, 30),
+    conc = c(100, 50, 25, 20, 40, 45, 20),
+    fu = c(0.1, 0.1, 0.1, 0.1, 0.2, 0.1, 0.1)
+  )
+  res_keep <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_keep, conc ~ time | id, frac_unbound = "fu"),
+    o_dose,
+    intervals = data.frame(
+      start = 0, end = 24,
+      auclast = TRUE, ctrough = TRUE, tlast = TRUE,
+      aucint.last = TRUE, aucivint.last = TRUE
+    )
+  )))
+  tot_k <- res_keep[res_keep$frac_unbound == "total concentration", ]
+  unb_k <- res_keep[res_keep$frac_unbound == "unbound concentration", ]
+  tot_kv <- stats::setNames(tot_k$PPORRES, tot_k$PPTESTCD)
+  unb_kv <- stats::setNames(unb_k$PPORRES, unb_k$PPTESTCD)
+  expected_tot_auc <-
+    (100 - 50) / log(2) * 2 +
+    (50 - 25) / log(2) * 2 +
+    (25 - 20) / log(25 / 20) * 16 +
+    (20 + 40) / 2 * 4
+  expected_unb_auc <-
+    (10 - 5) / log(2) * 2 +
+    (5 - 2.5) / log(2) * 2 +
+    (2.5 - 2) / log(2.5 / 2) * 16 +
+    (2 + 8) / 2 * 4
+  expect_equal(tot_kv[["auclast"]], expected_tot_auc, tolerance = 1e-10)
+  expect_equal(tot_kv[["aucint.last"]], expected_tot_auc, tolerance = 1e-10)
+  expect_equal(tot_kv[["aucivint.last"]], expected_tot_auc, tolerance = 1e-10)
+  expect_equal(tot_kv[["ctrough"]], 40)
+  expect_equal(tot_kv[["tlast"]], 24)
+  expect_equal(unb_kv[["auclast"]], expected_unb_auc, tolerance = 1e-10)
+  expect_equal(unb_kv[["aucint.last"]], expected_unb_auc, tolerance = 1e-10)
+  expect_equal(unb_kv[["aucivint.last"]], expected_unb_auc, tolerance = 1e-10)
+  expect_equal(unb_kv[["ctrough"]], 8)
+  expect_equal(unb_kv[["tlast"]], 24)
+
+  # Interval spanning the 24 h bolus: aucint.last does not split for unbound.
+  res_span <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_keep, conc ~ time | id, frac_unbound = "fu"),
+    o_dose,
+    intervals = data.frame(start = 0, end = 30, aucint.last = TRUE),
+    options = list(auc.method = "linear")
+  )))
+  expect_equal(
+    res_span$PPORRES[res_span$frac_unbound == "total concentration"],
+    920
+  )
+  expect_equal(
+    res_span$PPORRES[res_span$frac_unbound == "unbound concentration"],
+    104
+  )
+
+  # Reverse: total excludes post-bolus (24, 90) > (26, 45) even though unbound
+  # 4.5 <= 9, keeping (20, 0) as trailing BLQ for both total and unbound.
+  d_drop <- data.frame(
+    id = 1,
+    time = c(0, 2, 4, 20, 24, 26, 30),
+    conc = c(100, 50, 25, 0, 90, 45, 20),
+    fu = c(0.1, 0.1, 0.1, 0.1, 0.05, 0.2, 0.1)
+  )
+  res_drop <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_drop, conc ~ time | id, frac_unbound = "fu"),
+    o_dose,
+    intervals = data.frame(
+      start = 0, end = 24,
+      auclast = TRUE, aucall = TRUE, aucint.all = TRUE,
+      ctrough = TRUE, tlast = TRUE
+    ),
+    options = list(auc.method = "linear")
+  )))
+  tot_d <- res_drop[res_drop$frac_unbound == "total concentration", ]
+  unb_d <- res_drop[res_drop$frac_unbound == "unbound concentration", ]
+  tot_dv <- stats::setNames(tot_d$PPORRES, tot_d$PPTESTCD)
+  unb_dv <- stats::setNames(unb_d$PPORRES, unb_d$PPTESTCD)
+  expect_equal(tot_dv[["auclast"]], 225)
+  expect_equal(tot_dv[["aucall"]], 425)
+  expect_equal(tot_dv[["aucint.all"]], 425)
+  expect_true(is.na(tot_dv[["ctrough"]]))
+  expect_equal(tot_dv[["tlast"]], 4)
+  expect_equal(unb_dv[["auclast"]], 22.5)
+  expect_equal(unb_dv[["aucall"]], 42.5)
+  expect_equal(unb_dv[["aucint.all"]], 42.5)
+  expect_true(is.na(unb_dv[["ctrough"]]))
+  expect_equal(unb_dv[["tlast"]], 4)
+
+  # Missing fu after t = 24 still honors total's post-bolus decision at t = 24.
+  d_tail_na <- data.frame(
+    id = 1,
+    time = c(0, 2, 4, 20, 24, 26, 30),
+    conc = c(100, 50, 25, 10, 90, 45, 20),
+    fu = c(0.1, 0.1, 0.1, 0.1, 0.1, NA_real_, NA_real_)
+  )
+  res_tail_na <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_tail_na, conc ~ time | id, frac_unbound = "fu"),
+    o_dose,
+    intervals = data.frame(
+      start = 0, end = 24, clast.obs = TRUE, ctrough = TRUE
+    )
+  )))
+  unb_na <- res_tail_na[res_tail_na$frac_unbound == "unbound concentration", ]
+  expect_equal(unb_na$PPORRES[unb_na$PPTESTCD == "clast.obs"], 1)
+  expect_true(is.na(unb_na$PPORRES[unb_na$PPTESTCD == "ctrough"]))
+})
+
+test_that("pk.nca excludes a post-bolus sample at interval end for ptr and cstart", {
+  d_conc <- data.frame(
+    id = 1,
+    time = c(0, 2, 4, 8, 12, 20, 24, 26, 30, 36),
+    conc = c(100, 80, 64, 41, 26, 11, 95, 76, 49, 25)
+  )
+  d_dose <- data.frame(id = 1, time = c(0, 24), dose = 100)
+  ivl <- data.frame(
+    start = c(0, 24), end = c(24, 36),
+    cstart = TRUE, cmax = TRUE, ctrough = TRUE, ptr = TRUE
+  )
+
+  # IV bolus: [0, 24] drops post-bolus (24, 95), so ctrough and ptr are NA;
+  # [24, 36] starts at (24, 95), giving cstart = 95 and ptr = 95 / 25.
+  res_bolus <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = ivl
+  )))
+  r0 <- res_bolus[res_bolus$start == 0, ]
+  r24 <- res_bolus[res_bolus$start == 24, ]
+  expect_equal(r0$PPORRES[r0$PPTESTCD == "cstart"], 100)
+  expect_true(is.na(r0$PPORRES[r0$PPTESTCD == "ctrough"]))
+  expect_true(is.na(r0$PPORRES[r0$PPTESTCD == "ptr"]))
+  expect_identical(
+    r0$exclude[r0$PPTESTCD == "ptr"],
+    "No non-missing concentration at the end of the interval"
+  )
+  expect_equal(r24$PPORRES[r24$PPTESTCD == "cstart"], 95)
+  expect_equal(r24$PPORRES[r24$PPTESTCD == "ctrough"], 25)
+  expect_equal(r24$PPORRES[r24$PPTESTCD == "ptr"], 95 / 25)
+
+  # Predose sample at 24 (8 <= 76) is kept in [0, 24]: ptr = 100 / 8 = 12.5.
+  d_predose <- d_conc
+  d_predose$conc[d_predose$time == 24] <- 8
+  res_predose <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_predose, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = ivl[1L, , drop = FALSE]
+  )))
+  expect_equal(res_predose$PPORRES[res_predose$PPTESTCD == "cstart"], 100)
+  expect_equal(res_predose$PPORRES[res_predose$PPTESTCD == "ctrough"], 8)
+  expect_equal(res_predose$PPORRES[res_predose$PPTESTCD == "ptr"], 12.5)
+
+  # IV infusion keeps (24, 95) in [0, 24]: ptr = 100 / 95.
+  res_inf <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | id),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular", duration = 1),
+    intervals = ivl[1L, , drop = FALSE]
+  )))
+  expect_equal(res_inf$PPORRES[res_inf$PPTESTCD == "ctrough"], 95)
+  expect_equal(res_inf$PPORRES[res_inf$PPTESTCD == "ptr"], 100 / 95)
+
+  # First-bolus interval [-4, 0] with sample at -4 and post-bolus (0, 90) > 60:
+  # cstart = 5, ctrough = NA, ptr = NA; predose (0, 50) <= 60 gives ptr = 1.
+  d_first <- data.frame(
+    id = 1, time = c(-4, 0, 1, 2), conc = c(5, 90, 60, 40)
+  )
+  d_first_dose <- data.frame(id = 1, time = 0, dose = 100)
+  ivl_pre <- data.frame(
+    start = -4, end = 0, cstart = TRUE, ctrough = TRUE, ptr = TRUE
+  )
+  res_first <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_first, conc ~ time | id),
+    PKNCAdose(d_first_dose, dose ~ time | id, route = "intravascular"),
+    intervals = ivl_pre
+  )))
+  expect_equal(res_first$PPORRES[res_first$PPTESTCD == "cstart"], 5)
+  expect_true(is.na(res_first$PPORRES[res_first$PPTESTCD == "ctrough"]))
+  expect_true(is.na(res_first$PPORRES[res_first$PPTESTCD == "ptr"]))
+
+  d_first_trough <- d_first
+  d_first_trough$conc[d_first_trough$time == 0] <- 50
+  res_first_trough <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_first_trough, conc ~ time | id),
+    PKNCAdose(d_first_dose, dose ~ time | id, route = "intravascular"),
+    intervals = ivl_pre
+  )))
+  expect_equal(res_first_trough$PPORRES[res_first_trough$PPTESTCD == "cstart"], 5)
+  expect_equal(res_first_trough$PPORRES[res_first_trough$PPTESTCD == "ctrough"], 50)
+  expect_equal(res_first_trough$PPORRES[res_first_trough$PPTESTCD == "ptr"], 1)
+})
+
+test_that("pk.nca excludes post-bolus samples in plasma but not in urine within one dataset", {
+  d_mixed <- rbind(
+    data.frame(
+      id = 1, matrix = "plasma",
+      time = c(0, 6, 12, 24, 36),
+      conc = c(50, 20, 10, 95, 30),
+      vol = NA_real_, dur = 0
+    ),
+    data.frame(
+      id = 1, matrix = "urine",
+      time = c(0, 6, 12, 24, 36),
+      conc = c(50, 20, 10, 5, 3),
+      vol = 100, dur = c(6, 6, 12, 12, 12)
+    )
+  )
+  d_dose <- data.frame(id = 1, time = c(0, 24), dose = 100)
+  res <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(
+      d_mixed, conc ~ time | id / matrix, volume = "vol", duration = "dur"
+    ),
+    PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(
+      matrix = c("plasma", "urine"),
+      start = c(0, 0), end = c(24, 24),
+      ctrough = c(TRUE, FALSE), ae = c(FALSE, TRUE)
+    )
+  )))
+  expect_true(is.na(res$PPORRES[res$matrix == "plasma" & res$PPTESTCD == "ctrough"]))
+  expect_equal(res$PPORRES[res$matrix == "urine" & res$PPTESTCD == "ae"], 8500)
+})
+
+test_that("pk.nca requires a post-bolus sample to exceed both neighbors", {
+  d_dose <- data.frame(id = 1, time = c(0, 24), dose = 100)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id, route = "intravascular")
+  ivl <- data.frame(
+    start = 0, end = 24, ctrough = TRUE, auclast = TRUE, tlast = TRUE
+  )
+
+  # Parent drug and falling metabolite sharing IV bolus dosing records:
+  # parent keeps trough (24, 5) <= (24.5, 95); metabolite keeps (24, 14) <= (12, 20)
+  d_pm <- rbind(
+    data.frame(
+      id = 1, analyte = "parent",
+      time = c(0, 1, 4, 12, 24, 24.5, 30),
+      conc = c(100, 80, 50, 20, 5, 95, 60)
+    ),
+    data.frame(
+      id = 1, analyte = "metab",
+      time = c(0, 1, 4, 12, 24, 24.5, 30),
+      conc = c(0, 5, 12, 20, 14, 13.5, 17)
+    )
+  )
+  res_pm <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_pm, conc ~ time | id / analyte),
+    o_dose,
+    intervals = ivl
+  )))
+  par_v <- stats::setNames(
+    res_pm$PPORRES[res_pm$analyte == "parent"],
+    res_pm$PPTESTCD[res_pm$analyte == "parent"]
+  )
+  met_v <- stats::setNames(
+    res_pm$PPORRES[res_pm$analyte == "metab"],
+    res_pm$PPTESTCD[res_pm$analyte == "metab"]
+  )
+  expected_parent_auc <-
+    (100 - 80) / log(100 / 80) * 1 +
+    (80 - 50) / log(80 / 50) * 3 +
+    (50 - 20) / log(50 / 20) * 8 +
+    (20 - 5) / log(20 / 5) * 12
+  expected_metab_auc <-
+    2.5 + 25.5 + 128 + (20 - 14) / log(20 / 14) * 12
+  expect_equal(par_v[["auclast"]], expected_parent_auc, tolerance = 1e-10)
+  expect_equal(par_v[["tlast"]], 24)
+  expect_equal(par_v[["ctrough"]], 5)
+  expect_equal(met_v[["auclast"]], expected_metab_auc, tolerance = 1e-10)
+  expect_equal(met_v[["tlast"]], 24)
+  expect_equal(met_v[["ctrough"]], 14)
+
+  # Drug after a bolus: (24, 95) is above both (12, 20) and (24.5, 60), so it
+  # is excluded from [0, 24] and kept in [24, 30]
+  d_bolus <- data.frame(
+    id = 1,
+    time = c(0, 1, 4, 12, 24, 24.5, 30),
+    conc = c(100, 80, 50, 20, 95, 60, 30)
+  )
+  res_bolus <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_bolus, conc ~ time | id),
+    o_dose,
+    intervals = data.frame(
+      start = c(0, 24), end = c(24, 30),
+      cstart = TRUE, cmax = TRUE, ctrough = TRUE, auclast = TRUE, tlast = TRUE
+    )
+  )))
+  b0 <- stats::setNames(
+    res_bolus$PPORRES[res_bolus$start == 0],
+    res_bolus$PPTESTCD[res_bolus$start == 0]
+  )
+  b24 <- stats::setNames(
+    res_bolus$PPORRES[res_bolus$start == 24],
+    res_bolus$PPTESTCD[res_bolus$start == 24]
+  )
+  expected_b0_auc <-
+    (100 - 80) / log(100 / 80) * 1 +
+    (80 - 50) / log(80 / 50) * 3 +
+    (50 - 20) / log(50 / 20) * 8
+  expect_equal(b0[["auclast"]], expected_b0_auc, tolerance = 1e-10)
+  expect_equal(b0[["tlast"]], 12)
+  expect_true(is.na(b0[["ctrough"]]))
+  expect_equal(b24[["cstart"]], 95)
+  expect_equal(b24[["cmax"]], 95)
+
+  # Sample strictly above next (14 > 13.5) and equal to previous (14 == 14) is
+  # kept as predose in [0, 24]
+  d_eq <- data.frame(
+    id = 1,
+    time = c(0, 1, 4, 12, 24, 24.5, 30),
+    conc = c(0, 5, 12, 14, 14, 13.5, 10)
+  )
+  res_eq <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_eq, conc ~ time | id),
+    o_dose,
+    intervals = ivl
+  )))
+  eq_v <- stats::setNames(res_eq$PPORRES, res_eq$PPTESTCD)
+  expect_equal(eq_v[["auclast"]], 300)
+  expect_equal(eq_v[["tlast"]], 24)
+  expect_equal(eq_v[["ctrough"]], 14)
+
+  # No previous sample at the first IV bolus: only the next sample decides;
+  # adding an equal previous sample keeps t = 0 in [-4, 0]
+  d_first_dose <- data.frame(id = 1, time = 0, dose = 100)
+  d_no_prev <- data.frame(id = 1, time = c(0, 1, 2), conc = c(90, 60, 40))
+  expect_warning(
+    res_np <- as.data.frame(pk.nca(PKNCAdata(
+      PKNCAconc(d_no_prev, conc ~ time | id),
+      PKNCAdose(d_first_dose, dose ~ time | id, route = "intravascular"),
+      intervals = data.frame(start = c(-4, 0), end = c(0, 2), cmax = TRUE)
+    ))),
+    class = "pknca_warning_no_data_for_interval"
+  )
+  expect_equal(res_np$start, 0)
+  expect_equal(res_np$PPORRES, 90)
+  d_eq_prev <- data.frame(id = 1, time = c(-2, 0, 1, 2), conc = c(90, 90, 60, 40))
+  res_ep <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_eq_prev, conc ~ time | id),
+    PKNCAdose(d_first_dose, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(start = -4, end = 0, cmax = TRUE, ctrough = TRUE)
+  )))
+  expect_equal(res_ep$PPORRES, c(90, 90))
+
+  # Larger earlier dose whose previous sample is higher (120 > 95 > 60): the
+  # sample at 24 h stays predose for [0, 24] across auclast, ctrough, aucint.last
+  d_large <- data.frame(
+    id = 1,
+    time = c(0, 4, 12, 20, 24, 26, 30),
+    conc = c(500, 300, 180, 120, 95, 60, 30)
+  )
+  d_dose_large <- data.frame(id = 1, time = c(0, 24), dose = c(500, 100))
+  res_large <- as.data.frame(pk.nca(PKNCAdata(
+    PKNCAconc(d_large, conc ~ time | id),
+    PKNCAdose(d_dose_large, dose ~ time | id, route = "intravascular"),
+    intervals = data.frame(
+      start = 0, end = 24,
+      auclast = TRUE, aucint.last = TRUE, ctrough = TRUE, tlast = TRUE
+    ),
+    options = list(auc.method = "linear")
+  )))
+  lg_v <- stats::setNames(res_large$PPORRES, res_large$PPTESTCD)
+  expect_equal(lg_v[["auclast"]], 5150)
+  expect_equal(lg_v[["aucint.last"]], 5150)
+  expect_equal(lg_v[["ctrough"]], 95)
+  expect_equal(lg_v[["tlast"]], 24)
+})
+
 test_that("filter_interval and hl_doses_before_end snap boundaries within time_same", {
   # Floating-point sum mismatch at interval end: start + (dur + 8) vs (start + dur) + 8
   end_target <- 0.3 + 1 / 3 + 8
@@ -7814,4 +8404,290 @@ test_that("pk.nca cav warning is once for multi-interval, analytes, keep_interva
   expect_equal(nrow(rows_sparse), 1L)
   expect_equal(rows_sparse$PPORRES, 0)
   expect_equal(rows_sparse$exclude, "The interval has no finite end")
+})
+
+test_that("pk.nca excludes post-bolus samples at interval end when times differ by rounding", {
+  t_noisy <- 0.1 + 0.2
+  vals <- c(0.3, t_noisy)
+  conc_base <- c(100, 80, 60, 40, 95, 70, 50)
+  expected_auc <- 1 / log(5 / 4) + 1 / log(4 / 3) + 2 / log(3 / 2)
+  x_hl <- c(0.05, 0.1, 0.2)
+  y_hl <- log(c(80, 60, 40))
+  expected_hl <- -log(2) / (stats::cov(x_hl, y_hl) / stats::var(x_hl))
+  expected_sparse_auc <- 13
+
+  # All 8 combinations of sample, dose, and interval end in {0.3, 0.1 + 0.2}:
+  # dense, total + unbound, and sparse (three subjects).
+  for (ts in vals) {
+    for (td in vals) {
+      for (iv_end in vals) {
+        tag <- sprintf("ts=%a td=%a end=%a", ts, td, iv_end)
+        d_conc <- data.frame(
+          id = 1L,
+          time = c(0, 0.05, 0.1, 0.2, ts, 0.4, 0.5),
+          conc = conc_base
+        )
+        d_dose <- data.frame(id = 1L, time = c(0, td), dose = 100)
+        iv <- data.frame(
+          start = 0, end = iv_end,
+          cmax = TRUE, tlast = TRUE, auclast = TRUE,
+          ctrough = TRUE, aucint.last = TRUE, half.life = TRUE
+        )
+
+        # 1. Dense run
+        res_dense <- as.data.frame(suppressWarnings(suppressMessages(
+          pk.nca(PKNCAdata(
+            PKNCAconc(d_conc, conc ~ time | id),
+            PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+            intervals = iv
+          ))
+        )))
+        v_dense <- stats::setNames(res_dense$PPORRES, res_dense$PPTESTCD)
+        expect_equal(v_dense[["cmax"]], 100, info = tag)
+        expect_equal(v_dense[["tlast"]], 0.2, info = tag)
+        expect_equal(v_dense[["auclast"]], expected_auc, tolerance = 1e-12, info = tag)
+        expect_equal(v_dense[["aucint.last"]], expected_auc, tolerance = 1e-12, info = tag)
+        expect_identical(v_dense[["ctrough"]], NA_real_)
+        expect_equal(v_dense[["half.life"]], expected_hl, tolerance = 1e-12, info = tag)
+
+        # 2. Total and unbound run (fu = 0.2 at bolus makes unbound conc 19 < 20,
+        # so unbound matches only because total concentration decides post-bolus)
+        d_fu <- d_conc
+        d_fu$fu <- c(0.5, 0.5, 0.5, 0.5, 0.2, 0.5, 0.5)
+        res_fu <- as.data.frame(suppressWarnings(suppressMessages(
+          pk.nca(PKNCAdata(
+            PKNCAconc(d_fu, conc ~ time | id, frac_unbound = "fu"),
+            PKNCAdose(d_dose, dose ~ time | id, route = "intravascular"),
+            intervals = iv
+          ))
+        )))
+        res_tot <- res_fu[res_fu$frac_unbound == "total concentration", , drop = FALSE]
+        res_unb <- res_fu[res_fu$frac_unbound == "unbound concentration", , drop = FALSE]
+        v_tot <- stats::setNames(res_tot$PPORRES, res_tot$PPTESTCD)
+        v_unb <- stats::setNames(res_unb$PPORRES, res_unb$PPTESTCD)
+        expect_equal(v_tot[["auclast"]], expected_auc, tolerance = 1e-12, info = tag)
+        expect_equal(v_tot[["aucint.last"]], expected_auc, tolerance = 1e-12, info = tag)
+        expect_equal(v_tot[["tlast"]], 0.2, info = tag)
+        expect_identical(v_tot[["ctrough"]], NA_real_)
+        expect_equal(v_tot[["half.life"]], expected_hl, tolerance = 1e-12, info = tag)
+        expect_equal(v_unb[["auclast"]], 0.5 * expected_auc, tolerance = 1e-12, info = tag)
+        expect_equal(v_unb[["aucint.last"]], 0.5 * expected_auc, tolerance = 1e-12, info = tag)
+        expect_equal(v_unb[["tlast"]], 0.2, info = tag)
+        expect_identical(v_unb[["ctrough"]], NA_real_)
+        expect_equal(v_unb[["half.life"]], expected_hl, tolerance = 1e-12, info = tag)
+
+        # 3. Sparse run (three subjects)
+        d_sp <- data.frame(
+          trt = "A",
+          id = rep(1:3, each = 7L),
+          time = rep(c(0, 0.05, 0.1, 0.2, ts, 0.4, 0.5), 3L),
+          conc = c(conc_base - 1, conc_base, conc_base + 1)
+        )
+        d_sp_dose <- data.frame(trt = "A", time = c(0, td), dose = 100)
+        iv_sp <- iv
+        iv_sp$sparse_auclast <- TRUE
+        res_sp <- as.data.frame(suppressWarnings(suppressMessages(
+          pk.nca(PKNCAdata(
+            PKNCAconc(d_sp, conc ~ time | trt + id, sparse = TRUE),
+            PKNCAdose(d_sp_dose, dose ~ time | trt, route = "intravascular"),
+            intervals = iv_sp
+          ))
+        )))
+        v_sp <- stats::setNames(res_sp$PPORRES, res_sp$PPTESTCD)
+        expect_equal(v_sp[["auclast"]], expected_sparse_auc, tolerance = 1e-12, info = tag)
+        expect_equal(v_sp[["aucint.last"]], expected_auc, tolerance = 1e-12, info = tag)
+        expect_equal(v_sp[["sparse_auclast"]], expected_sparse_auc, tolerance = 1e-12, info = tag)
+        expect_equal(v_sp[["tlast"]], 0.2, info = tag)
+        expect_identical(v_sp[["ctrough"]], NA_real_)
+        expect_equal(v_sp[["half.life"]], expected_hl, tolerance = 1e-12, info = tag)
+      }
+    }
+  }
+
+  # Unbound interval checks exclude a post-bolus sample at rounded interval end
+  # so a different NA status at the post-bolus sample does not trigger mixed-NA.
+  d_fu_split <- data.frame(
+    id = 1L,
+    time = c(0, 0.05, 0.1, 0.2, t_noisy, 0.4, 0.5),
+    conc = conc_base,
+    fu = c(NA_real_, NA_real_, NA_real_, NA_real_, 0.5, 0.5, 0.5)
+  )
+  d_dose_split <- data.frame(id = 1L, time = c(0, 0.3), dose = 100)
+  iv_split <- data.frame(
+    start = c(0, t_noisy), end = c(t_noisy, 0.5),
+    auclast = TRUE, tlast = TRUE
+  )
+  res_split <- as.data.frame(suppressWarnings(suppressMessages(
+    pk.nca(PKNCAdata(
+      PKNCAconc(d_fu_split, conc ~ time | id, frac_unbound = "fu"),
+      PKNCAdose(d_dose_split, dose ~ time | id, route = "intravascular"),
+      intervals = iv_split
+    ))
+  )))
+  unb_split <- res_split[res_split$frac_unbound == "unbound concentration", , drop = FALSE]
+  expect_equal(unique(unb_split$start), t_noisy)
+  expect_equal(unique(unb_split$end), 0.5)
+
+  # Sparse data with mixed subject timestamps (subject 1 at 0.3, subjects 2 & 3
+  # at 0.1 + 0.2): each subject snaps independently and pools at the bolus.
+  d_sp_mixed <- data.frame(
+    trt = "A",
+    id = rep(1:3, each = 7L),
+    time = c(
+      0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5,
+      0, 0.05, 0.1, 0.2, t_noisy, 0.4, 0.5,
+      0, 0.05, 0.1, 0.2, t_noisy, 0.4, 0.5
+    ),
+    conc = c(conc_base - 1, conc_base, conc_base + 1)
+  )
+  res_sp_mixed <- as.data.frame(suppressWarnings(suppressMessages(
+    pk.nca(PKNCAdata(
+      PKNCAconc(d_sp_mixed, conc ~ time | trt + id, sparse = TRUE),
+      PKNCAdose(
+        data.frame(trt = "A", time = c(0, t_noisy), dose = 100),
+        dose ~ time | trt,
+        route = "intravascular"
+      ),
+      intervals = data.frame(
+        start = 0, end = 0.3,
+        auclast = TRUE, aucint.last = TRUE, sparse_auclast = TRUE,
+        tlast = TRUE, ctrough = TRUE, half.life = TRUE
+      )
+    ))
+  )))
+  v_mixed <- stats::setNames(res_sp_mixed$PPORRES, res_sp_mixed$PPTESTCD)
+  expect_equal(v_mixed[["auclast"]], expected_sparse_auc, tolerance = 1e-12)
+  expect_equal(v_mixed[["aucint.last"]], expected_auc, tolerance = 1e-12)
+  expect_equal(v_mixed[["sparse_auclast"]], expected_sparse_auc, tolerance = 1e-12)
+  expect_equal(v_mixed[["tlast"]], 0.2)
+  expect_identical(v_mixed[["ctrough"]], NA_real_)
+  expect_equal(v_mixed[["half.life"]], expected_hl, tolerance = 1e-12)
+
+  # Two distinct samples within tolerance: exact match wins.
+  # 0.3 - 1e-9 (conc 20) stays in [0, 0.3], while exact 0.3 (conc 95) is dropped.
+  d_two <- data.frame(
+    id = 1L,
+    time = c(0, 0.05, 0.1, 0.2, 0.3 - 1e-9, 0.3, 0.4, 0.5),
+    conc = c(100, 80, 60, 40, 20, 95, 70, 50)
+  )
+  res_two <- as.data.frame(suppressWarnings(suppressMessages(
+    pk.nca(PKNCAdata(
+      PKNCAconc(d_two, conc ~ time | id),
+      PKNCAdose(
+        data.frame(id = 1L, time = c(0, 0.3), dose = 100),
+        dose ~ time | id,
+        route = "intravascular"
+      ),
+      intervals = data.frame(
+        start = 0, end = 0.3,
+        tlast = TRUE, auclast = TRUE, aucint.last = TRUE
+      )
+    ))
+  )))
+  v_two <- stats::setNames(res_two$PPORRES, res_two$PPTESTCD)
+  expected_two_auc <-
+    expected_auc + (0.1 - 1e-9) * (40 - 20) / log(40 / 20)
+  expect_equal(v_two[["tlast"]], 0.3 - 1e-9, tolerance = 1e-15)
+  expect_equal(v_two[["auclast"]], expected_two_auc, tolerance = 1e-12)
+  expect_equal(v_two[["aucint.last"]], expected_two_auc, tolerance = 1e-12)
+})
+
+test_that("pk.nca decides post-bolus samples on measured values across conc.blq and conc.na settings", {
+  d_blq <- data.frame(
+    time = c(0, 1, 11, 12, 13, 14),
+    conc = c(100, 50, 0, 30, 10, 5),
+    id = 1L
+  )
+  o_dose <- PKNCAdose(
+    data.frame(time = c(0, 12), dose = 1, id = 1L),
+    dose ~ time | id,
+    route = "intravascular"
+  )
+  ivl <- data.frame(
+    start = 0, end = 12, auclast = TRUE, aucint.last = TRUE, ctrough = TRUE
+  )
+  expected_50 <- 50 / log(2)
+
+  for (blq_name in c("default", "drop", "keep")) {
+    opt <- if (blq_name == "default") list() else list(conc.blq = blq_name)
+    res <- as.data.frame(suppressWarnings(suppressMessages(
+      pk.nca(PKNCAdata(
+        PKNCAconc(d_blq, conc ~ time | id), o_dose,
+        intervals = ivl, options = opt
+      ))
+    )))
+    vals <- stats::setNames(res$PPORRES, res$PPTESTCD)
+    expect_equal(vals[["auclast"]], expected_50, tolerance = 1e-12, info = blq_name)
+    expect_equal(vals[["aucint.last"]], expected_50, tolerance = 1e-12, info = blq_name)
+    expect_identical(vals[["ctrough"]], NA_real_, info = blq_name)
+  }
+
+  # Missing value before bolus with higher earlier sample (50 > 30): NA is
+  # skipped even with conc.na = 0, so (12, 30) stays predose in [0, 12].
+  d_na_hi <- data.frame(
+    time = c(0, 1, 11, 12, 13, 14),
+    conc = c(100, 50, NA_real_, 30, 10, 5),
+    id = 1L
+  )
+  expected_predose <- 50 / log(2) + 11 * (50 - 30) / log(50 / 30)
+  for (na_opt in list("drop", 0)) {
+    res <- as.data.frame(suppressWarnings(suppressMessages(
+      pk.nca(PKNCAdata(
+        PKNCAconc(d_na_hi, conc ~ time | id), o_dose,
+        intervals = ivl, options = list(conc.na = na_opt)
+      ))
+    )))
+    vals <- stats::setNames(res$PPORRES, res$PPTESTCD)
+    expect_equal(vals[["auclast"]], expected_predose, tolerance = 1e-12)
+    expect_equal(vals[["ctrough"]], 30)
+  }
+
+  # Missing values both before and after bolus with smaller neighbors
+  # (20 < 30 and 10 < 30): NAs are skipped regardless of conc.na, so (12, 30)
+  # is post-bolus and excluded from [0, 12].
+  d_na_both <- data.frame(
+    time = c(0, 1, 11, 12, 12.5, 13, 14),
+    conc = c(100, 20, NA_real_, 30, NA_real_, 10, 5),
+    id = 1L
+  )
+  expected_pb_drop <- 80 / log(5)
+  expected_pb_100 <- 80 / log(5) + 10 * (20 + 100) / 2
+  na_cases <- list(
+    list(conc.na = "drop", auclast = expected_pb_drop),
+    list(conc.na = 0, auclast = expected_pb_drop),
+    list(conc.na = 100, auclast = expected_pb_100)
+  )
+  for (case in na_cases) {
+    res <- as.data.frame(suppressWarnings(suppressMessages(
+      pk.nca(PKNCAdata(
+        PKNCAconc(d_na_both, conc ~ time | id), o_dose,
+        intervals = ivl, options = list(conc.na = case$conc.na)
+      ))
+    )))
+    vals <- stats::setNames(res$PPORRES, res$PPTESTCD)
+    expect_equal(vals[["auclast"]], case$auclast, tolerance = 1e-12)
+    expect_equal(vals[["aucint.last"]], case$auclast, tolerance = 1e-12)
+    expect_identical(vals[["ctrough"]], NA_real_)
+  }
+
+  # Missing value after bolus with higher next measured sample (50 > 30): NA
+  # is skipped even with conc.na = 0, so (12, 30) stays predose in [0, 12].
+  d_na_after_hi <- data.frame(
+    time = c(0, 1, 11, 12, 12.5, 13, 14),
+    conc = c(100, 20, 10, 30, NA_real_, 50, 25),
+    id = 1L
+  )
+  expected_after_hi <-
+    80 / log(5) + 10 * (20 - 10) / log(2) + (10 + 30) / 2
+  for (na_opt in list("drop", 0)) {
+    res <- as.data.frame(suppressWarnings(suppressMessages(
+      pk.nca(PKNCAdata(
+        PKNCAconc(d_na_after_hi, conc ~ time | id), o_dose,
+        intervals = ivl, options = list(conc.na = na_opt)
+      ))
+    )))
+    vals <- stats::setNames(res$PPORRES, res$PPTESTCD)
+    expect_equal(vals[["auclast"]], expected_after_hi, tolerance = 1e-12)
+    expect_equal(vals[["ctrough"]], 30)
+  }
 })
