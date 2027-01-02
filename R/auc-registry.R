@@ -1,22 +1,33 @@
 # Table-driven registrations for AUC/AUMC parameters (and sparse _se/_df
-# companions) in R/auc.R, R/aucint.R, and R/auciv.R.
+# companions) in R/auc.R, R/aucint.R, and R/auciv.R.  Helpers shared with
+# R/pk.calc.simple-registry.R and R/interval-table.R live here because this
+# file collates before both in the default C-locale collation.
 
-# Helpers shared with R/pk.calc.simple-registry.R and R/interval-table.R.
-# They live here because R/auc-registry.R collates before both files:
-# - simple_auc_variants: canonical AUC/AUMC variant names plus "sparse.last".
-# - simple_auc_param(): map a variant and prefix ("auc"/"aumc") to a name.
-# - simple_tex_sub(): format a variant name as a LaTeX subscript.
-# - registry_subst(): substitute placeholder tags in a template vector.
-# - register_registry_rows(): pass each row of a registry tibble to
-#   add.interval.col().
-
-simple_auc_variants <- c(
-  "last", "all", "inf.obs", "inf.pred",
-  "int.last", "int.all", "int.inf.obs", "int.inf.pred",
-  "iv.last", "iv.all", "iv.inf.obs", "iv.inf.pred",
-  "ivint.last", "ivint.all", "ivint.inf.obs", "ivint.inf.pred",
-  "sparse.last"
+# Canonical 16-variant order and CDISC PPTESTCD codes ("-" = no sparse _se/_df).
+auc_parameter_grid <- utils::read.table(
+  header = TRUE, row.names = 1, check.names = FALSE, stringsAsFactors = FALSE,
+  text = "
+variant        auc      auc_se   auc_df   aumc     aumc_se  aumc_df
+last           AUCLST   SPARSEAS SPARSEAD AUMCLST  AUMCLSES AUMCLSED
+all            AUCALL   AUCALLSE AUCALLDF AUMCALL  AUMCALSE AUMCALDF
+inf.obs        AUCIFO   AUCIFOSE AUCIFODF AUMCIFO  AUMIFOSE AUMIFODF
+inf.pred       AUCIFP   -        -        AUMCIFP  -        -
+int.last       AUCINT   -        -        AUMCINTL -        -
+int.all        AUCINTA  -        -        AUMCINTA -        -
+int.inf.obs    AUCINT   -        -        AUMCINTS -        -
+int.inf.pred   AUCINTIP -        -        AUMCINTP -        -
+iv.last        AUCLST   AUCIVLSE AUCIVLDF AUMCLST  AUMIVLSE AUMIVLDF
+iv.all         AUCALL   AUCIVASE AUCIVADF AUMCIVA  AUMIVASE AUMIVADF
+iv.inf.obs     AUCIFO   AUCIVISE AUCIVIDF AUMCIFO  AUMIVISE AUMIVIDF
+iv.inf.pred    AUCIFP   -        -        AUMCIFP  -        -
+ivint.last     AUCINT   -        -        AUMCIVIL -        -
+ivint.all      AUCINT   -        -        AUMCIVIA -        -
+ivint.inf.obs  AUCINT   -        -        AUMIVIIO -        -
+ivint.inf.pred AUCINT   -        -        AUMIVIIP -        -
+"
 )
+
+simple_auc_variants <- c(rownames(auc_parameter_grid), "sparse.last")
 
 simple_auc_param <- function(variant, prefix = "auc") {
   if (!checkmate::test_string(variant) || !(variant %in% simple_auc_variants)) {
@@ -54,30 +65,6 @@ register_registry_rows <- function(rows, meta_cols) {
   invisible(rows$name)
 }
 
-# Canonical 16-variant order and CDISC PPTESTCD codes ("-" = no sparse _se/_df).
-auc_parameter_grid <- utils::read.table(
-  header = TRUE, row.names = 1, check.names = FALSE, stringsAsFactors = FALSE,
-  text = "
-variant        auc      auc_se   auc_df   aumc     aumc_se  aumc_df
-last           AUCLST   SPARSEAS SPARSEAD AUMCLST  AUMCLSES AUMCLSED
-all            AUCALL   AUCALLSE AUCALLDF AUMCALL  AUMCALSE AUMCALDF
-inf.obs        AUCIFO   AUCIFOSE AUCIFODF AUMCIFO  AUMIFOSE AUMIFODF
-inf.pred       AUCIFP   -        -        AUMCIFP  -        -
-int.last       AUCINT   -        -        AUMCINTL -        -
-int.all        AUCINTA  -        -        AUMCINTA -        -
-int.inf.obs    AUCINT   -        -        AUMCINTS -        -
-int.inf.pred   AUCINTIP -        -        AUMCINTP -        -
-iv.last        AUCLST   AUCIVLSE AUCIVLDF AUMCLST  AUMIVLSE AUMIVLDF
-iv.all         AUCALL   AUCIVASE AUCIVADF AUMCIVA  AUMIVASE AUMIVADF
-iv.inf.obs     AUCIFO   AUCIVISE AUCIVIDF AUMCIFO  AUMIVISE AUMIVIDF
-iv.inf.pred    AUCIFP   -        -        AUMCIFP  -        -
-ivint.last     AUCINT   -        -        AUMCIVIL -        -
-ivint.all      AUCINT   -        -        AUMCIVIA -        -
-ivint.inf.obs  AUCINT   -        -        AUMIVIIO -        -
-ivint.inf.pred AUCINT   -        -        AUMIVIIP -        -
-"
-)
-
 # Published CDISC PPTEST texts keyed by PPTESTCD (aumclast overrides sparse).
 auc_cdisc_texts <- c(
   AUCLST = "AUC to Last Nonzero Conc", AUCALL = "AUC All",
@@ -98,11 +85,11 @@ auc_iv_sparse_formalsmap <- auc_iv_formalsmap[-(1:2)]
 
 # Dosing contexts: calculation function template and base formalsmap entries.
 auc_contexts <- tibble::tribble(
-  ~context, ~fun, ~base_fm, ~sparse_fm,
-  "", "pk.calc.<kind>.<basis>", list(), list(),
-  "int", "pk.calc.<kind>int.<basis>", auc_int_formalsmap, list(),
-  "iv", "pk.calc.<kind>iv", auc_iv_formalsmap, auc_iv_sparse_formalsmap,
-  "ivint", "pk.calc.<kind>iv.int", auc_iv_formalsmap, list()
+  ~context, ~fun, ~base_fm,
+  "", "pk.calc.<kind>.<basis>", list(),
+  "int", "pk.calc.<kind>int.<basis>", auc_int_formalsmap,
+  "iv", "pk.calc.<kind>iv", auc_iv_formalsmap,
+  "ivint", "pk.calc.<kind>iv.int", auc_iv_formalsmap
 )
 
 # Text and formula templates for all four main contexts plus _se and _df rows.
@@ -138,8 +125,10 @@ auc_templates <- tibble::tribble(
       "\\hat{\\sigma}<sig>_{ij} r_{ij} / (r_i r_j)}$"
     ),
     paste0(
-      "Weighted covariance across subjects ",
-      "(Nedelman and Jia 1998, Holder 2001)<se_inf>"
+      "$g_i$: trapezoidal weights of the <se_curve>; ",
+      "$\\hat{\\sigma}<sig>_{ij}$: covariance between times $i$ and $j$",
+      "<se_cov>; $r_i, r_{ij}$: number of animals at time $i$ and at both ",
+      "times (Nedelman and Jia 1998, Holder 2001).<se_basis><se_iv>"
     ),
   "df", "<KIND><b_lbl><iv_pretty> degrees of freedom",
     "DF for <KIND><b_lbl><iv_tag> (sparse PK only)",
@@ -173,9 +162,21 @@ auc_inf_formulas <- c(
   )
 )
 
-auc_se_inf_note <- paste0(
-  ". Extrapolation follows Yuan (1993) with optional delta-method ",
-  "lambda.z uncertainty (sparse_lambda_z_se)."
+auc_se_clauses <- c(
+  auc_curve = "mean profile",
+  aumc_curve = "mean profile of the moment curve",
+  auc_cov = "",
+  aumc_cov = " (of time x concentration)",
+  all = " Weights extend to the time after tlast.",
+  inf.obs = paste0(
+    " Includes the extrapolation weight at tlast (Yuan 1993), by default ",
+    "with delta-method uncertainty of lambda.z (option sparse_lambda_z_se)."
+  ),
+  iv_auc = " Adds the gradient of the back-extrapolated C0.",
+  iv_aumc = paste0(
+    " At time 0, back-extrapolated C0 does not change AUMC with the linear ",
+    "rule."
+  )
 )
 
 # Build one row per parameter in final order (AUC then AUMC, with _se and _df
@@ -207,16 +208,17 @@ auc_build_rows <- function() {
   )
 }
 
-auc_row_templates <- function(reg) {
-  key <- ifelse(reg$role == "main", reg$context, reg$role)
-  auc_templates[match(key, auc_templates$key), ]
-}
-
 auc_subst_map <- function(reg) {
   KIND <- toupper(reg$kind)
   b_lbl <- sub(".", ",", reg$basis, fixed = TRUE)
   plain_var <- ifelse(
     reg$context == "ivint", paste0("int.", reg$basis), reg$basis
+  )
+  se_basis <- unname(auc_se_clauses[reg$basis])
+  se_basis[is.na(se_basis)] <- ""
+  se_iv <- ifelse(
+    reg$context == "iv",
+    unname(auc_se_clauses[paste0("iv_", reg$kind)]), ""
   )
   list(
     "<p_desc>" = unname(auc_plain_desc[reg$basis]),
@@ -228,7 +230,9 @@ auc_subst_map <- function(reg) {
     "<v>" = simple_tex_sub(reg$variant), "<plain>" = simple_tex_sub(plain_var),
     "<obs>" = sub("^inf\\.", "", reg$basis),
     "<sig>" = ifelse(reg$kind == "aumc", "^{m}", ""),
-    "<se_inf>" = ifelse(reg$basis == "inf.obs", auc_se_inf_note, "")
+    "<se_curve>" = unname(auc_se_clauses[paste0(reg$kind, "_curve")]),
+    "<se_cov>" = unname(auc_se_clauses[paste0(reg$kind, "_cov")]),
+    "<se_basis>" = se_basis, "<se_iv>" = se_iv
   )
 }
 
@@ -247,48 +251,38 @@ auc_add_functions_and_units <- function(reg) {
   reg
 }
 
-auc_add_labels <- function(reg) {
-  tpl <- auc_row_templates(reg)
-  subs <- auc_subst_map(reg)
-  reg$pretty_name <- registry_subst(tpl$pretty, subs)
-  reg$desc <- registry_subst(tpl$desc, subs)
-  reg
-}
-
 auc_row_inputs <- function(kind, context, basis, role, parent, has_sparse) {
   if (role != "main") {
     return(list(fm = list(), fm_sparse = list(), deps = parent))
   }
-  ctx_idx <- match(context, auc_contexts$context)
-  base_fm <- auc_contexts$base_fm[[ctx_idx]]
-  sparse_fm <- if (has_sparse) auc_contexts$sparse_fm[[ctx_idx]] else list()
+  base_fm <- auc_contexts$base_fm[[match(context, auc_contexts$context)]]
   clast <- switch(basis, inf.obs = "clast.obs", inf.pred = "clast.pred", NULL)
+  if (!(context %in% c("iv", "ivint"))) {
+    deps <- if (!is.null(clast)) c("lambda.z", clast)
+    return(list(fm = base_fm, fm_sparse = list(), deps = deps))
+  }
   auc_type <- switch(basis, last = "AUClast", all = "AUCall", "AUCinf")
-  inf_deps <- if (!is.null(clast)) c("lambda.z", clast)
-  switch(
-    if (nzchar(context)) context else "plain",
-    plain = list(fm = base_fm, fm_sparse = sparse_fm, deps = inf_deps),
-    int = list(fm = base_fm, fm_sparse = sparse_fm, deps = inf_deps),
-    iv = list(
+  if (context == "iv") {
+    return(list(
       fm = c(
         stats::setNames(list(NULL), kind), base_fm,
         list(c0 = NULL, auc.type = I(auc_type), clast = clast)
       ),
-      fm_sparse = sparse_fm,
+      fm_sparse = if (has_sparse) auc_iv_sparse_formalsmap else list(),
       deps = c(simple_auc_param(basis, kind), "lambda.z", clast)
+    ))
+  }
+  list(
+    fm = c(
+      base_fm,
+      if (basis != "last") list(auc.type = I(auc_type)),
+      list(lambda.z = "lambda.z"),
+      if (!is.null(clast)) list(clast = clast)
     ),
-    ivint = list(
-      fm = c(
-        base_fm,
-        if (basis != "last") list(auc.type = I(auc_type)),
-        list(lambda.z = "lambda.z"),
-        if (!is.null(clast)) list(clast = clast)
-      ),
-      fm_sparse = sparse_fm,
-      deps = c(
-        simple_auc_param(paste0("int.", basis), kind),
-        if (is.null(clast)) "lambda.z"
-      )
+    fm_sparse = list(),
+    deps = c(
+      simple_auc_param(paste0("int.", basis), kind),
+      if (is.null(clast)) "lambda.z"
     )
   )
 }
@@ -305,7 +299,7 @@ auc_add_inputs <- function(reg) {
   reg
 }
 
-auc_add_selection_and_cdisc <- function(reg) {
+auc_add_selection <- function(reg) {
   is_main <- reg$role == "main"
   empty <- vector("list", nrow(reg))
   reg$selection <- empty
@@ -319,8 +313,15 @@ auc_add_selection_and_cdisc <- function(reg) {
   is_int <- is_main & reg$context == "int"
   reg$historical_names[is_int] <- as.list(paste0(reg$name[is_int], ".dose"))
   reg$pptestcd_cdisc <- as.list(reg$code)
-  tpl <- auc_row_templates(reg)
+  reg
+}
+
+auc_add_texts <- function(reg) {
+  key <- ifelse(reg$role == "main", reg$context, reg$role)
+  tpl <- auc_templates[match(key, auc_templates$key), ]
   subs <- auc_subst_map(reg)
+  reg$pretty_name <- registry_subst(tpl$pretty, subs)
+  reg$desc <- registry_subst(tpl$desc, subs)
   is_pub <- reg$code %in% names(auc_cdisc_texts)
   pptest <- as.list(ifelse(
     is_pub, unname(auc_cdisc_texts[reg$code]), registry_subst(tpl$pptest, subs)
@@ -329,12 +330,6 @@ auc_add_selection_and_cdisc <- function(reg) {
     dense = auc_cdisc_texts[["AUMCLST"]], sparse = "Sparse AUMClast"
   ))
   reg$pptest_cdisc <- pptest
-  reg
-}
-
-auc_add_formulas <- function(reg) {
-  tpl <- auc_row_templates(reg)
-  subs <- auc_subst_map(reg)
   is_plain_inf <-
     reg$role == "main" & reg$context == "" & startsWith(reg$basis, "inf.")
   f_tpl <- ifelse(is_plain_inf, auc_inf_formulas[reg$kind], tpl$formula)
@@ -350,41 +345,26 @@ auc_add_formulas <- function(reg) {
 build_auc_param_registry <- function() {
   reg <- auc_build_rows()
   reg <- auc_add_functions_and_units(reg)
-  reg <- auc_add_labels(reg)
   reg <- auc_add_inputs(reg)
-  reg <- auc_add_selection_and_cdisc(reg)
-  reg <- auc_add_formulas(reg)
+  reg <- auc_add_selection(reg)
+  reg <- auc_add_texts(reg)
   reg[setdiff(names(reg), c("kind", "basis", "code", "parent"))]
 }
 
 auc_param_registry <- build_auc_param_registry()
 
-register_auc_context <- function(contexts, registry = auc_param_registry) {
-  checkmate::assert_character(
-    contexts, min.len = 1L, min.chars = 0L, any.missing = FALSE
-  )
-  bad <- setdiff(contexts, auc_contexts$context)
-  if (length(bad) > 0L) {
-    rlang::abort(
-      sprintf("Unknown AUC registry context: '%s'", paste(bad, collapse = ",")),
-      class = "pknca_error_auc_registry_context"
-    )
-  }
-  rows <- registry[registry$context %in% contexts, , drop = FALSE]
+# Register all rows and summaries for one or more contexts from
+# auc_param_registry.
+register_auc_context <- function(contexts) {
+  rows <- auc_param_registry[
+    auc_param_registry$context %in% contexts, , drop = FALSE
+  ]
   register_registry_rows(rows, c("context", "variant", "role"))
-}
-
-register_auc_summaries <- function(contexts = auc_contexts$context,
-                                   registry = auc_param_registry) {
-  rows <- registry[registry$context %in% contexts, , drop = FALSE]
-  main <- rows$name[rows$role == "main"]
-  if (length(main) > 0L) {
-    PKNCA.set.summary(
-      name = main,
-      description = "geometric mean and geometric coefficient of variation",
-      point = business.geomean, spread = business.geocv
-    )
-  }
+  PKNCA.set.summary(
+    name = rows$name[rows$role == "main"],
+    description = "geometric mean and geometric coefficient of variation",
+    point = business.geomean, spread = business.geocv
+  )
   se_rows <- rows[rows$role == "se", , drop = FALSE]
   for (i in seq_len(nrow(se_rows))) {
     PKNCA.set.summary(
@@ -393,12 +373,10 @@ register_auc_summaries <- function(contexts = auc_contexts$context,
       spread_for = se_rows$depends[[i]]
     )
   }
-  dfs <- rows$name[rows$role == "df"]
-  if (length(dfs) > 0L) {
-    PKNCA.set.summary(
-      name = dfs, description = "arithmetic mean and standard deviation",
-      point = business.mean, spread = business.sd
-    )
-  }
+  PKNCA.set.summary(
+    name = rows$name[rows$role == "df"],
+    description = "arithmetic mean and standard deviation",
+    point = business.mean, spread = business.sd
+  )
   invisible(rows$name)
 }

@@ -737,4 +737,3 @@ sparse_auxc_result <- function(conc, time, subject, lambda.z = NA,
 # Register plain AUC and AUMC parameters (and sparse _se/_df companions) from
 # R/auc-registry.R.
 register_auc_context("")
-register_auc_summaries("")

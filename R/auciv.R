@@ -1432,7 +1432,6 @@ pk.calc.aumcivinf.obs_sparse <- function(conc, time, subject, lambda.z,
 # Register IV AUC and AUMC parameters (and sparse _se/_df companions) from
 # R/auc-registry.R.
 register_auc_context(c("iv", "ivint"))
-register_auc_summaries(c("iv", "ivint"))
 
 # Arithmetic summaries for percent back-extrapolation
 PKNCA.set.summary(

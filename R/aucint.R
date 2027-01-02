@@ -767,4 +767,3 @@ pknca_concept(pk.calc.aumcint.inf.pred) <- "aumc"
 
 # Register interval AUC and AUMC parameters from R/auc-registry.R.
 register_auc_context("int")
-register_auc_summaries("int")
