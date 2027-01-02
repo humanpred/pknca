@@ -1691,3 +1691,41 @@ test_that("PKNCAdata() honors user-set single.dose.aucs under default builder me
   expect_equal(o_iv_legacy_global$intervals$end, c(24, Inf, 24, Inf))
   expect_identical(o_iv_legacy_global$impute, "start_conc0")
 })
+
+test_that("PKNCAdata() does not warn on an unused stale global single.dose.aucs", {
+  local_interval_cols()
+  local_pknca_options(.default = TRUE)
+
+  expect_warning(
+    PKNCA.options(
+      single.dose.aucs = data.frame(
+        start = c(0, 12),
+        end = c(12, 24),
+        cmax = c(TRUE, FALSE)
+      )
+    ),
+    class = "pknca_warning_interval_nothing_calculated"
+  )
+  add.interval.col(
+    name = "pknca_test_unused_stale_sd",
+    FUN = "pk.calc.cmax",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "Test col",
+    desc = "Test col"
+  )
+
+  d_conc_3 <- data.frame(
+    subject = rep(1:3, each = 10L),
+    time = rep(c(0, 1, 8, 24, 25, 32, 48, 49, 56, 72), 3L),
+    conc = rep(c(0, 10, 4, 1, 11, 5, 1.2, 12, 6, 1.3), 3L)
+  )
+  d_dose_3 <- expand.grid(subject = 1:3, time = c(0, 24, 48), dose = 100)
+  o_conc_3 <- PKNCAconc(d_conc_3, conc ~ time | subject)
+  o_dose_3 <- PKNCAdose(d_dose_3, dose ~ time | subject)
+
+  expect_no_warning(o_multi <- PKNCAdata(o_conc_3, o_dose_3))
+  expect_identical(nrow(o_multi$intervals), 9L)
+  expect_true("pknca_test_unused_stale_sd" %in% names(o_multi$intervals))
+  expect_identical(o_multi$intervals$pknca_test_unused_stale_sd, rep(FALSE, 9L))
+})

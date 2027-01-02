@@ -1094,23 +1094,11 @@ legacy_interval_template <- function() {
 # and is handled by the caller, because it describes the whole analysis rather
 # than one interval.
 legacy_interval_table <- function(start, end) {
-  if (length(start) == 0L || length(end) == 0L) {
-    rlang::abort(
-      "interval specification has no rows",
-      class = "pknca_error_interval_no_rows"
-    )
-  }
-  n <- max(length(start), length(end))
-  ret <-
-    pknca_interval_replicate_template(
-      legacy_interval_template(),
-      interval_starts = rep(start, length.out = n),
-      interval_ends = rep(end, length.out = n)
-    )
-  assert_interval_start_end_no_na(ret)
-  assert_interval_start_end_type(ret)
-  assert_interval_spec_bounds(ret)
-  ret
+  pknca_interval_replicate_template(
+    tmpl = legacy_interval_template(),
+    interval_starts = start,
+    interval_ends = end
+  )
 }
 
 # An interval specification with the right columns and classes but no rows
