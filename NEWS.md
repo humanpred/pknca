@@ -4380,6 +4380,11 @@ analysis that relied on the generated intervals:
   later dose.  Without a half-life to estimate the concentration at that dose,
   the result is `NA`.
 
+* Summary display names (`pretty_name`) for multiple-dose Vss (`vss.md.obs`
+  and `.pred`) now say "AUCinf" (they said "Clast"), and those for effective
+  half-life (`thalf.eff.obs`, `thalf.eff.iv.obs`, and their `.pred` forms)
+  now say "MRTinf" (they said "MRT").
+
 ## Other changes
 
 * Unknown-argument errors (`pknca_error_unknown_argument`) from

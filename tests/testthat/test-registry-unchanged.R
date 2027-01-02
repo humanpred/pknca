@@ -392,6 +392,114 @@ test_that("simple_param_registry desc, pptest_cdisc, and formula satisfy length,
   }
 })
 
+test_that("simple_param_registry pretty_name basis agrees with desc across all eight families", {
+  cols <- get.interval.cols()
+  reg <- simple_param_registry
+  expect_equal(nrow(reg), 129L)
+  expect_registry_members(
+    reg$name,
+    required = c(
+      "thalf.eff.inf.obs", "thalf.eff.iv.inf.obs",
+      "thalf.eff.int.inf.obs", "thalf.eff.ivint.inf.obs",
+      "vss.md.inf.obs", "vss.ivmd.inf.obs",
+      "cl.last", "mrt.inf.obs", "cav.last"
+    )
+  )
+  expect_setequal(
+    unique(reg$family),
+    c("thalf.eff", "kel", "cl", "f", "mrt", "vz", "vss", "cav")
+  )
+
+  desc_re <- "^.+ \\((?:IV, |multi-dose, |sparse, )*(AUC[^)]+)\\)$"
+  pretty_re <- "^.+ \\(.*based on ([^)]+)\\)$"
+
+  for (i in seq_len(nrow(reg))) {
+    nm <- reg$name[[i]]
+    spec <- cols[[nm]]
+    expect_true(grepl(desc_re, spec$desc), info = nm)
+    expect_true(grepl(pretty_re, spec$pretty_name), info = nm)
+
+    desc_basis <- sub(desc_re, "\\1", spec$desc)
+    pretty_basis <- sub(pretty_re, "\\1", spec$pretty_name)
+    expected_basis <- if (reg$family[[i]] == "thalf.eff") {
+      sub("^AUC", "MRT", desc_basis)
+    } else {
+      desc_basis
+    }
+    expect_identical(pretty_basis, expected_basis, info = nm)
+
+    for (alias in spec$historical_names) {
+      expect_identical(
+        cols[[alias]]$pretty_name,
+        spec$pretty_name,
+        info = alias
+      )
+    }
+  }
+
+  # Exact display names for each changed kind and representative interval forms
+  expect_identical(
+    cols[["vss.md.inf.obs"]]$pretty_name,
+    "Vss (for multiple dosing, based on AUCinf,obs)"
+  )
+  expect_identical(
+    cols[["vss.md.inf.pred"]]$pretty_name,
+    "Vss (for multiple dosing, based on AUCinf,pred)"
+  )
+  expect_identical(
+    cols[["mrt.ivmd.inf.obs"]]$pretty_name,
+    "MRT (for multiple IV dosing, based on AUCinf,obs)"
+  )
+  expect_identical(
+    cols[["mrt.ivmd.inf.pred"]]$pretty_name,
+    "MRT (for multiple IV dosing, based on AUCinf,pred)"
+  )
+  expect_identical(
+    cols[["vss.ivmd.inf.obs"]]$pretty_name,
+    "Vss (for multiple IV dosing, based on AUCinf,obs)"
+  )
+  expect_identical(
+    cols[["vss.ivmd.inf.pred"]]$pretty_name,
+    "Vss (for multiple IV dosing, based on AUCinf,pred)"
+  )
+  expect_identical(
+    cols[["thalf.eff.inf.obs"]]$pretty_name,
+    "Effective half-life (based on MRTinf,obs)"
+  )
+  expect_identical(
+    cols[["thalf.eff.inf.pred"]]$pretty_name,
+    "Effective half-life (based on MRTinf,pred)"
+  )
+  expect_identical(
+    cols[["thalf.eff.iv.inf.obs"]]$pretty_name,
+    "Effective half-life (for IV dosing, based on MRTinf,obs)"
+  )
+  expect_identical(
+    cols[["thalf.eff.iv.inf.pred"]]$pretty_name,
+    "Effective half-life (for IV dosing, based on MRTinf,pred)"
+  )
+  expect_identical(
+    cols[["thalf.eff.last"]]$pretty_name,
+    "Effective half-life (based on MRTlast)"
+  )
+  expect_identical(
+    cols[["thalf.eff.int.inf.obs"]]$pretty_name,
+    "Effective half-life (based on MRTint,inf,obs)"
+  )
+  expect_identical(
+    cols[["thalf.eff.ivint.inf.pred"]]$pretty_name,
+    "Effective half-life (for IV dosing, based on MRTint,inf,pred)"
+  )
+  expect_identical(
+    cols[["vss.md.obs"]]$pretty_name,
+    "Vss (for multiple dosing, based on AUCinf,obs)"
+  )
+  expect_identical(
+    cols[["thalf.eff.obs"]]$pretty_name,
+    "Effective half-life (based on MRTinf,obs)"
+  )
+})
+
 test_that("expect_registry_members() returns valid enumerations and fails on empty or missing members", {
   members <- c("auclast", "cmax", "tmax")
   expect_identical(

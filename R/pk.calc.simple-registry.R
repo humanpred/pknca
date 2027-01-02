@@ -40,8 +40,7 @@ simple_contexts <- tibble::tribble(
   "ivint", "pk.calc.mrt.iv", "IV, ", "for IV dosing, ",
     "Dose_{\\text{iv}}", " - \\text{MIT}",
   "md", "pk.calc.mrt.md", "multi-dose, ", "for multiple dosing, ", "Dose", "",
-  "ivmd", "pk.calc.mrt.md.iv", "IV, multi-dose, ",
-    "for multiple dosing of an IV infusion, ",
+  "ivmd", "pk.calc.mrt.md.iv", "IV, multi-dose, ", "for multiple IV dosing, ",
     "Dose_{\\text{iv}}", " - \\text{MIT}",
   "sparse", "pk.calc.mrt", "sparse, ", "for sparse data, ", "Dose", ""
 )
@@ -214,9 +213,7 @@ simple_add_labels <- function(reg) {
   )
   is_thalf <- reg$family == "thalf.eff"
   p_basis <- auc_lbl
-  p_basis[is_thalf] <- sub("^AUC(inf)?", "MRT", p_basis[is_thalf])
-  md_vss <- reg$family == "vss" & reg$context %in% c("md", "ivmd")
-  p_basis[md_vss] <- sub("^AUCinf,", "Clast,", p_basis[md_vss])
+  p_basis[is_thalf] <- sub("^AUC", "MRT", p_basis[is_thalf])
   reg$pretty_name <- paste0(
     fam$label, " (", ctx$pretty, "based on ", p_basis, ")"
   )
