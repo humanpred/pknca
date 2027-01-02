@@ -1,7 +1,7 @@
-# Table-driven registrations for the eight combinatorial parameter families in
-# R/pk.calc.simple.R (thalf.eff, kel, cl, f, mrt, vz, vss, cav).
-# R/pk.calc.simple.R calls register_simple_family() and
-# register_simple_summaries() at load time.
+# Table-driven registrations for the nine combinatorial parameter families in
+# R/pk.calc.simple.R and R/pk.calc.urine.R (thalf.eff, kel, cl, f, mrt, vz,
+# vss, cav, clr).  Shared helpers (simple_auc_param(), simple_tex_sub(),
+# registry_subst(), register_registry_rows()) live in R/auc-registry.R.
 
 # Family metadata and LaTeX templates (<v> = parameter subscript, <in> = input
 # subscript, <b> = infinite-AUC subscript, <dose>/<mit> from simple_contexts).
@@ -22,7 +22,9 @@ simple_families <- tibble::tribble(
   "vss", "pk.calc.vss", "volume", "Vss",
     "$V_{ss,<v>} = CL_{<in>} \\cdot MRT_{<v>}$",
   "cav", "pk.calc.cav", "conc", "Cav",
-    "$C_{av,<v>} = \\frac{AUC_{<v>}}{t_{\\text{end}} - t_{\\text{start}}}$"
+    "$C_{av,<v>} = \\frac{AUC_{<v>}}{t_{\\text{end}} - t_{\\text{start}}}$",
+  "clr", "pk.calc.clr", "renal_clearance", "Renal clearance",
+    "$CL_{R,<v>} = \\frac{AE}{AUC_{<v>}}$"
 )
 
 simple_mrt_md_formula <- paste0(
@@ -45,34 +47,34 @@ simple_contexts <- tibble::tribble(
   "sparse", "pk.calc.mrt", "sparse, ", "for sparse data, ", "Dose", ""
 )
 
-# Parameters that exist in the eight families (canonical variant order x
+# Parameters that exist in the nine families (canonical variant order x
 # families) and their CDISC PPTESTCD codes: "-" = absent; "=" = uncoded
 # (defaults to parameter name); "*" = route-keyed pair below.
 simple_parameter_grid <- utils::read.table(
   header = TRUE, row.names = 1, check.names = FALSE, stringsAsFactors = FALSE,
   text = "
-variant        thalf.eff kel     cl   f   mrt      vz   vss      cav
-last           EFFHL     KELLST  *    FAB *        =    *        CAVG
-all            EFFAHL    =       *    FAB =        =    =        CAVGALL
-inf.obs        EFFOHL    KELOS   *    FAB *        *    *        -
-inf.pred       EFFPHL    KELP    *    FAB *        *    *        -
-int.last       EFFILHL   KELIL   CLIL FAB MRTIL    VZIL VSSIL    CAVGINT
-int.all        EFFIAHL   KELIA   CLIA FAB MRTIA    VZIA VSSIA    CAVGINA
-int.inf.obs    EFFIOHL   KELIO   CLIO FAB MRTIO    VZIO VSSIO    CAVGINO
-int.inf.pred   EFFIPHL   KELIP   CLIP FAB MRTIP    VZIP VSSIP    CAVGINP
-iv.last        EFFIVLHL  KELIVLT CLVL -   MRTIBLST VZVL VSSIVLST CAVGIVL
-iv.all         EFFIVAHL  KELVA   CLVA -   MRTVA    VZVA VSSVA    CAVGIVA
-iv.inf.obs     EFFIVOHL  KELIVOS CLO  -   MRTIBIFO VZO  VSSIVO   -
-iv.inf.pred    EFFIVPHL  KELIVP  CLP  -   MRTIBIFP VZP  VSSIVP   -
-ivint.last     EFFWLHL   KELWL   CLWL -   MRTWL    VZWL VSSWL    CAVGIVIL
-ivint.all      EFFWAHL   KELWA   CLWA -   MRTWA    VZWA VSSWA    CAVGIVIA
-ivint.inf.obs  EFFWOHL   KELWO   CLWO -   MRTWO    VZWO VSSWO    CAVGIVIO
-ivint.inf.pred EFFWPHL   KELWP   CLWP -   MRTWP    VZWP VSSWP    CAVGIVIP
-md.inf.obs     -         -       -    -   MRTMDO   -    VSSMDO   -
-md.inf.pred    -         -       -    -   MRTMDP   -    VSSMDP   -
-ivmd.inf.obs   -         -       -    -   MRTMO    -    VSSMO    -
-ivmd.inf.pred  -         -       -    -   MRTMP    -    VSSMP    -
-sparse.last    -         KELSL   CLSL -   MRTSL    VZSL VSSSL    -
+variant        thalf.eff kel     cl   f   mrt      vz   vss      cav     clr
+last           EFFHL     KELLST  *    FAB *        =    *        CAVG    RENALCL
+all            EFFAHL    =       *    FAB =        =    =        CAVGALL RENALCL
+inf.obs        EFFOHL    KELOS   *    FAB *        *    *        -       RENALCL
+inf.pred       EFFPHL    KELP    *    FAB *        *    *        -       RENALCL
+int.last       EFFILHL   KELIL   CLIL FAB MRTIL    VZIL VSSIL    CAVGINT RENALCL
+int.all        EFFIAHL   KELIA   CLIA FAB MRTIA    VZIA VSSIA    CAVGINA RENALCL
+int.inf.obs    EFFIOHL   KELIO   CLIO FAB MRTIO    VZIO VSSIO    CAVGINO RENALCL
+int.inf.pred   EFFIPHL   KELIP   CLIP FAB MRTIP    VZIP VSSIP    CAVGINP RENALCL
+iv.last        EFFIVLHL  KELIVLT CLVL -   MRTIBLST VZVL VSSIVLST CAVGIVL -
+iv.all         EFFIVAHL  KELVA   CLVA -   MRTVA    VZVA VSSVA    CAVGIVA -
+iv.inf.obs     EFFIVOHL  KELIVOS CLO  -   MRTIBIFO VZO  VSSIVO   -       -
+iv.inf.pred    EFFIVPHL  KELIVP  CLP  -   MRTIBIFP VZP  VSSIVP   -       -
+ivint.last     EFFWLHL   KELWL   CLWL -   MRTWL    VZWL VSSWL    CAVGIVIL -
+ivint.all      EFFWAHL   KELWA   CLWA -   MRTWA    VZWA VSSWA    CAVGIVIA -
+ivint.inf.obs  EFFWOHL   KELWO   CLWO -   MRTWO    VZWO VSSWO    CAVGIVIO -
+ivint.inf.pred EFFWPHL   KELWP   CLWP -   MRTWP    VZWP VSSWP    CAVGIVIP -
+md.inf.obs     -         -       -    -   MRTMDO   -    VSSMDO   -       -
+md.inf.pred    -         -       -    -   MRTMDP   -    VSSMDP   -       -
+ivmd.inf.obs   -         -       -    -   MRTMO    -    VSSMO    -       -
+ivmd.inf.pred  -         -       -    -   MRTMP    -    VSSMP    -       -
+sparse.last    -         KELSL   CLSL -   MRTSL    VZSL VSSSL    -       -
 "
 )
 
@@ -108,29 +110,11 @@ simple_cdisc_texts <- c(
   VSSFO = "Vss by F Obs", VSSO = "Vol Dist Steady State Obs",
   VSSFP = "Vss by F Pred", VSSP = "Vol Dist Steady State Pred",
   VSSFLST = "Vss by F (based on AUClast)", VSSLST = "Vss (based on AUClast)",
-  CAVG = "Average Conc", CAVGINT = "Average Conc from T1 to T2"
-)
-
-simple_auc_variants <- grep(
-  "^(iv)?md\\.", rownames(simple_parameter_grid), value = TRUE, invert = TRUE
+  CAVG = "Average Conc", CAVGINT = "Average Conc from T1 to T2",
+  RENALCL = "Renal CL"
 )
 
 simple_inf_variant <- function(variant) sub("^(iv)md|^md\\.", "\\1", variant)
-
-# Map a variant suffix to its AUC parameter name (or AUMC via prefix = "aumc").
-simple_auc_param <- function(variant, prefix = "auc") {
-  if (!checkmate::test_string(variant) || !(variant %in% simple_auc_variants)) {
-    rlang::abort(
-      sprintf(
-        "Unknown simple-parameter variant: '%s'",
-        paste(variant, collapse = ",")
-      ),
-      class = "pknca_error_simple_registry_variant"
-    )
-  }
-  if (variant == "sparse.last") return(paste0("sparse_", prefix, "last"))
-  paste0(prefix, sub("^iv\\.", "iv", variant))
-}
 
 # Formalsmap and depends for one (family, variant).
 simple_param_inputs <- function(family, variant) {
@@ -141,6 +125,10 @@ simple_param_inputs <- function(family, variant) {
       dose2 = "totdose", auc2 = auc
     )
     return(list(formalsmap = fm, depends = c("totdose", auc)))
+  }
+  if (family == "clr") {
+    fm <- list(auc = pknca_ref(simple_auc_param(variant)))
+    return(list(formalsmap = fm, depends = "ae"))
   }
   is_md <- grepl("^(iv)?md\\.", variant)
   src <- if (is_md) sub("md\\.", "int.", variant) else variant
@@ -158,14 +146,6 @@ simple_param_inputs <- function(family, variant) {
   )
   deps <- c(unlist(fm, use.names = FALSE), if (family == "vz") "lambda.z")
   list(formalsmap = fm, depends = deps)
-}
-
-# LaTeX subscript for variant(s) (e.g. "ivint.inf.obs" ->
-# "\text{iv},\text{int},\infty,\text{obs}").
-simple_tex_sub <- function(variant) {
-  x <- sub("^iv(int|md)\\.", "iv.\\1.", variant)
-  x <- paste0("\\text{", gsub(".", "},\\text{", x, fixed = TRUE), "}")
-  gsub("\\text{inf}", "\\infty", x, fixed = TRUE)
 }
 
 simple_route_pair <- function(name, lookup = NULL) {
@@ -241,14 +221,14 @@ simple_add_inputs <- function(reg) {
 simple_add_selection_and_cdisc <- function(reg) {
   empty <- vector("list", nrow(reg))
   reg$selection <- empty
-  reg$selection[reg$family == "f"] <- list(list(secondary = TRUE))
+  reg$selection[reg$family %in% c("f", "clr")] <- list(list(secondary = TRUE))
   needs_steady_state <-
     (reg$family == "cl" & reg$context %in% c("int", "ivint")) |
     (reg$family == "mrt" & reg$context %in% c("md", "ivmd"))
   reg$selection[needs_steady_state] <- list(list(dosing = "steady_state"))
-  reg$tier <- ifelse(
-    reg$family == "cl" & reg$basis == "inf.obs", "common", "uncommon"
-  )
+  is_common <- (reg$family == "cl" & reg$basis == "inf.obs") |
+    reg$name == "clr.inf.obs"
+  reg$tier <- ifelse(is_common, "common", "uncommon")
   reg$historical_names <- empty
   has_short <- reg$basis %in% c("inf.obs", "inf.pred") &
     (reg$context %in% c("", "iv", "md", "ivmd") |
@@ -269,18 +249,14 @@ simple_add_formulas <- function(reg) {
     reg$family == "mrt" & reg$context %in% c("md", "ivmd"),
     simple_mrt_md_formula, fam$formula
   )
-  subs <- list(
+  reg$formula <- registry_subst(tpl, list(
     "<v>" = simple_tex_sub(reg$variant), "<in>" = simple_tex_sub(reg$in_var),
     "<b>" = simple_tex_sub(reg$inf_var), "<dose>" = ctx$dose, "<mit>" = ctx$mit
-  )
-  for (tag in names(subs)) {
-    tpl <- mapply(gsub, tag, subs[[tag]], tpl, fixed = TRUE, USE.NAMES = FALSE)
-  }
-  reg$formula <- tpl
+  ))
   reg
 }
 
-# Build the combined registry table for all eight combinatorial families.
+# Build the combined registry table for all nine combinatorial families.
 build_simple_param_registry <- function() {
   reg <- simple_build_variants()
   reg <- simple_add_labels(reg)
@@ -303,17 +279,16 @@ register_simple_family <- function(family_name,
       class = "pknca_error_simple_registry_family"
     )
   }
-  arg_cols <- setdiff(names(rows), c("family", "variant"))
-  for (i in seq_len(nrow(rows))) {
-    do.call(add.interval.col, c(
-      list(values = c(FALSE, TRUE)), lapply(rows[i, arg_cols], "[[", 1L)
-    ))
-  }
-  invisible(rows$name)
+  register_registry_rows(rows, c("family", "variant"))
 }
 
-# Register geometric mean and CV summaries for every parameter in registry.
-register_simple_summaries <- function(registry = simple_param_registry) {
+# Register geometric mean and CV summaries for every parameter in registry
+# (optionally filtered to `families`).
+register_simple_summaries <- function(registry = simple_param_registry,
+                                      families = NULL) {
+  if (!is.null(families)) {
+    registry <- registry[registry$family %in% families, , drop = FALSE]
+  }
   if (nrow(registry) > 0L) {
     PKNCA.set.summary(
       name = registry$name,

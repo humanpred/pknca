@@ -4523,56 +4523,15 @@ test_that("pk.calc.aucivlast_sparse handles all-NA and empty concentrations on a
   )
 })
 
-test_that("IV AUC registration helpers reproduce the registered interval columns", {
+test_that("add_auciv_pbext_col() reproduces the registered interval column", {
   local_interval_cols()
   orig <- get.interval.cols()
 
-  add_auciv_col(
-    "aucivlast", "auc", FALSE, "AUClast", "auclast", "AUClast (IV dosing)",
-    "AUClast, IV back-extrap C0", "AUCLST", "AUC to Last Nonzero Conc",
-    fun_sparse = "pk.calc.aucivlast_sparse", tier = "common",
-    formula = orig[["aucivlast"]]$formula
-  )
-  add_auciv_col(
-    "aucivinf.obs", "auc", FALSE, "AUCinf", "aucinf.obs",
-    "AUCinf,obs (IV dosing)", "AUCinf,obs, IV back-extrap C0",
-    "AUCIFO", "AUC Infinity Obs", clast_param = "clast.obs",
-    fun_sparse = "pk.calc.aucivinf.obs_sparse", tier = "common",
-    formula = orig[["aucivinf.obs"]]$formula
-  )
-  add_auciv_col(
-    "aucivint.last", "auc", TRUE, "AUClast", "aucint.last",
-    "AUCint,last (IV dosing)", "AUCint,last, IV back-extrap C0",
-    "AUCINT", "AUC from T1 to T2",
-    formula = orig[["aucivint.last"]]$formula
-  )
-  add_auciv_col(
-    "aucivint.all", "auc", TRUE, "AUCall", "aucint.all",
-    "AUCint,all (IV dosing)", "AUCint,all, IV back-extrap C0",
-    "AUCINT", "AUC from T1 to T2",
-    formula = orig[["aucivint.all"]]$formula
-  )
-  add_auciv_col(
-    "aumcivint.inf.obs", "aumc", TRUE, "AUCinf", "aumcint.inf.obs",
-    "AUMCint,inf,obs (IV dosing)", "AUMCint,inf,obs, IV back-extrap C0",
-    "AUMIVIIO", "AUMCint,inf,obs (IV dosing)", clast_param = "clast.obs"
-  )
-  add_auciv_sparse_companions(
-    "aucivlast", "auc", "AUClast", "AUClast", "AUCIVLSE", "AUCIVLDF",
-    auxciv_se_note_auc
-  )
   add_auciv_pbext_col(
     "last", "last", "AUClast", "auclast", "aucivlast", "AUCIVPLT",
     "AUCbext (based on AUClast)", orig[["aucivpbext.last"]]$formula
   )
 
   after <- get.interval.cols()
-  checked <- c(
-    "aucivlast", "aucivlast_se", "aucivlast_df",
-    "aucivinf.obs", "aucivint.last", "aucivint.all",
-    "aumcivint.inf.obs", "aucivpbext.last"
-  )
-  for (nm in checked) {
-    expect_identical(after[[nm]], orig[[nm]], info = nm)
-  }
+  expect_identical(after[["aucivpbext.last"]], orig[["aucivpbext.last"]])
 })

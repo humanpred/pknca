@@ -1416,4 +1416,4 @@ PKNCA.set.summary(
   spread = business.range
 )
 
-register_simple_summaries()
+register_simple_summaries(families = setdiff(simple_families$family, "clr"))
