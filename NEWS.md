@@ -2690,6 +2690,19 @@ analysis that relied on the generated intervals:
   accurate when two consecutive concentrations are nearly equal
   (@jacobach5025-blip, #942).
 
+* BLQ cleaning (`clean.conc.blq()` and the grouped path used by
+  `pk.calc.auxcint()`, `interp.extrap.conc.dose()`, and `pk.tss.data.prep()`)
+  with `before.tmax`/`after.tmax` rules now uses the analysis's `first.tmax`
+  option (falling back to the global `PKNCA.options("first.tmax")` only when
+  not set on the analysis) instead of always reading the global `first.tmax`.
+  For concentrations `c(0, 5, 0, 5, 2.5, 1.25, 0.6, 0.15)` at times
+  `c(0, 1, 2, 3, 4, 6, 8, 12)` with
+  `conc.blq = list(before.tmax = 0.5, after.tmax = 2)`, `auclast` is now
+  19.8072 when the analysis sets `first.tmax = TRUE` and 17.7374 when it sets
+  `first.tmax = FALSE`, regardless of the global `first.tmax` setting.  A
+  direct `pk.calc.half.life(first.tmax = )` call now uses that value for BLQ
+  cleaning, too.
+
 * `exclude(object, FUN = ...)` without `reason` no longer fails when the
   object's data have zero rows; the object is returned unchanged.
 

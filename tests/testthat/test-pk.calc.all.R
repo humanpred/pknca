@@ -8846,3 +8846,76 @@ test_that("pk.nca() keeps one half-life reason and method on NA AUCinf, AUMCinf,
     expect_identical(meth_iv_fb[[p]], "AUC: lin up/log down", info = p)
   }
 })
+
+test_that("pk.nca() uses analysis first.tmax for before.tmax/after.tmax BLQ cleaning", {
+  local_pknca_options(.default = TRUE)
+
+  d_conc <- data.frame(
+    subject = 1L,
+    time = c(0, 1, 2, 3, 4, 6, 8, 12),
+    conc = c(0, 5, 0, 5, 2.5, 1.25, 0.6, 0.15)
+  )
+  d_dose <- data.frame(subject = 1L, time = 0, dose = 10)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+  ivl <- data.frame(
+    start = 0,
+    end = Inf,
+    tmax = TRUE,
+    auclast = TRUE,
+    aucinf.obs = TRUE
+  )
+  blq_rule <- list(before.tmax = 0.5, after.tmax = 2)
+
+  # Exact hand-computed values under "lin up/log down":
+  # first.tmax = TRUE  -> Tmax = 1, conc(2) = 2
+  # first.tmax = FALSE -> Tmax = 3, conc(2) = 0.5
+  lz_expected <- -unname(
+    stats::coef(stats::lm(log(c(2.5, 1.25, 0.6, 0.15)) ~ c(4, 6, 8, 12)))[2L]
+  )
+  auclast_true <- 6.25 + 3 / log(2.5) + 5.9 / log(2) + 1.3 / log(25 / 12)
+  auclast_false <- 5.5 + 4.5 / log(10) + 5.9 / log(2) + 1.3 / log(25 / 12)
+  aucinf_true <- auclast_true + 0.15 / lz_expected
+  aucinf_false <- auclast_false + 0.15 / lz_expected
+
+  cases <- list(
+    list(global = TRUE, analysis = TRUE, expected_first = TRUE),
+    list(global = TRUE, analysis = FALSE, expected_first = FALSE),
+    list(global = TRUE, analysis = NULL, expected_first = TRUE),
+    list(global = FALSE, analysis = TRUE, expected_first = TRUE),
+    list(global = FALSE, analysis = FALSE, expected_first = FALSE),
+    list(global = FALSE, analysis = NULL, expected_first = FALSE)
+  )
+
+  for (case in cases) {
+    PKNCA.options(default = TRUE)
+    PKNCA.options(first.tmax = case$global)
+    opts <- if (is.null(case$analysis)) {
+      list(conc.blq = blq_rule)
+    } else {
+      list(conc.blq = blq_rule, first.tmax = case$analysis)
+    }
+    res <- as.data.frame(
+      pk.nca(PKNCAdata(o_conc, o_dose, intervals = ivl, options = opts))
+    )
+    vals <- stats::setNames(res$PPORRES, res$PPTESTCD)
+    label <- sprintf("global=%s analysis=%s", case$global, case$analysis)
+    expect_equal(
+      vals[["tmax"]],
+      if (case$expected_first) 1 else 3,
+      info = label
+    )
+    expect_equal(
+      vals[["auclast"]],
+      if (case$expected_first) auclast_true else auclast_false,
+      tolerance = 1e-12,
+      info = label
+    )
+    expect_equal(
+      vals[["aucinf.obs"]],
+      if (case$expected_first) aucinf_true else aucinf_false,
+      tolerance = 1e-12,
+      info = label
+    )
+  }
+})
