@@ -826,6 +826,63 @@ test_that("lin-log integrates equal concentrations after Tmax linearly (#720)", 
   )
 })
 
+test_that("log trapezoids are stable for nearly equal concentrations (#942)", {
+  method <- "lin up/log down"
+  conc <- c(1.5 + 2^-52, 1.5)
+  expect_equal(
+    pk.calc.auc.all(conc, 0:1, method = method),
+    1.5, tolerance = 1e-14, ignore_attr = "method"
+  )
+  expect_equal(
+    pk.calc.aumc.all(conc, 0:1, method = method),
+    0.75, tolerance = 1e-14, ignore_attr = "method"
+  )
+
+  # Nearly equal concentrations at a time origin away from zero.  The AUMC
+  # uses the linear trapezoid here, which differs from the log trapezoid by up
+  # to about 3.34e-8 relative near the 1e-7 cutoff.
+  conc <- c(5.0000005, 5)
+  time <- c(24, 48)
+  expect_equal(
+    pk.calc.aumc(conc, time, interval = time, method = method),
+    4320.0001919999963, tolerance = 1e-7, ignore_attr = "method"
+  )
+  expect_equal(
+    pk.calc.aumcint(conc, time, interval = time, method = method),
+    1440.000047999999, tolerance = 1e-7, ignore_attr = "method"
+  )
+})
+
+test_that("a partial log step can round to a constant (#942)", {
+  conc <- c(1 + 2^-52, 1)
+  interval <- c(0.75, 1)
+  expect_equal(
+    pk.calc.auc(conc, 0:1, interval = interval, method = "lin up/log down"),
+    1/4, tolerance = 1e-14, ignore_attr = "method"
+  )
+  expect_equal(
+    pk.calc.aumc(conc, 0:1, interval = interval, method = "lin up/log down"),
+    7/32, tolerance = 1e-14, ignore_attr = "method"
+  )
+})
+
+test_that("an interval ending just after a sample is not NaN (#942)", {
+  # 0.1 + 0.2 is slightly more than 0.3, so the last piece of the interval is a
+  # log step between two equal concentrations
+  conc <- c(0, 4, 2)
+  time <- c(0, 0.3, 1)
+  interval <- c(0, 0.1 + 0.2)
+  method <- "lin up/log down"
+  expect_equal(
+    as.numeric(pk.calc.auc.last(conc, time, interval = interval, method = method)),
+    0.6, tolerance = 1e-12
+  )
+  expect_equal(
+    as.numeric(pk.calc.aumc.last(conc, time, interval = interval, method = method)),
+    0.18, tolerance = 1e-12
+  )
+})
+
 auc_test_check_iv_int_method <- function(fn, fn_name, method) {
   is_aumc <- identical(fn_name, "pk.calc.aumciv.int")
   base_fn <- if (is_aumc) pk.calc.aumcint.last else pk.calc.aucint.last
