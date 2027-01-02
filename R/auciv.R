@@ -121,15 +121,15 @@ pk.calc.auxciv <- function(conc, time, c0 = NA, auxc, fun_auxc_last, fun_auxc,
         call = call
       )
     }
+    opt_map <- c(method = "auc.method", conc.blq = "conc.blq",
+                 conc.na = "conc.na")
     dots <- assert_unknown_dots(
       paste0("pk.calc.", auxc_name, "iv"),
       ...,
-      allowed = c("method", "conc.blq", "conc.na"),
+      allowed = names(opt_map),
       call = call
     )
-    opt_map <- c(method = "auc.method", conc.blq = "conc.blq",
-                 conc.na = "conc.na")
-    for (nm in intersect(names(dots), names(opt_map))) {
+    for (nm in names(dots)) {
       opt_nm <- opt_map[[nm]]
       options[[opt_nm]] <- PKNCA.choose.option(
         name = opt_nm, value = dots[[nm]], options = options

@@ -6257,10 +6257,10 @@ test_that("factor unit columns are read as labels across auto intervals, difftim
 
   # difftime duration conversion and legacy single-dose warning read factor timeu
   d_dt_conc_fac <- data.frame(
-    subject = rep(1:2, each = 3L),
-    time = rep(c(0, 60, 120), 2L),
-    conc = c(0, 10, 5, 0, 20, 10),
-    tu = factor(rep("min", 6L), levels = c("hr", "min"))
+    subject = rep(1:2, each = 5L),
+    time = rep(c(0, 30, 60, 90, 120), 2L),
+    conc = c(0, 20, 10, 5, 2.5, 0, 40, 20, 10, 5),
+    tu = factor(rep("min", 10L), levels = c("hr", "min"))
   )
   d_dt_dose_fac <- data.frame(
     subject = 1:2,

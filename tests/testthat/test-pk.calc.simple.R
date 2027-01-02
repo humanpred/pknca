@@ -1418,14 +1418,17 @@ test_that("deg.fluc uses cav.iv.last for IV bolus and cav.last for other routes"
     data.frame(id = 1, time = c(0, 1, 2, 4), conc = c(0, 0, 0, 0)),
     conc ~ time | id
   )
-  res_zero <- as.data.frame(
-    pk.nca(
-      PKNCAdata(
-        o_conc_zero,
-        o_dose_bolus,
-        intervals = data.frame(start = 0, end = 4, deg.fluc = TRUE, deg.fluc.iv = TRUE)
+  expect_warning(
+    res_zero <- as.data.frame(
+      pk.nca(
+        PKNCAdata(
+          o_conc_zero,
+          o_dose_bolus,
+          intervals = data.frame(start = 0, end = 4, deg.fluc = TRUE, deg.fluc.iv = TRUE)
+        )
       )
-    )
+    ),
+    class = "pknca_warning_halflife_too_few_points"
   )
   for (p in c("deg.fluc", "deg.fluc.iv")) {
     row_df <- res_zero[res_zero$PPTESTCD == p, , drop = FALSE]
