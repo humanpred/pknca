@@ -66,9 +66,25 @@ path, the coordinator `be_fit_models()`, which runs these stages in order:
 The model type is selected automatically from the **design and the regulator**;
 pass `model_type` to `be_assess()` to override it.  A parallel study (one
 measurement per subject) is analyzed by a fixed-effects ANOVA, while a crossover
-or replicate study (repeated measures per subject) uses the mixed model.  The
-FDA reference-scaled family always uses intra-subject contrasts (`"isc"`)
-regardless of design: each subject's mean log test minus mean log reference,
+or replicate study (repeated measures per subject) uses the mixed model.  In
+crossover and replicate designs, for `"ABE"`, `"EMA"`, `"GCC"`, `"HC"`, and
+`"descriptive"`, subjects without usable values for both the test and the
+reference formulation are excluded per endpoint and per comparison before the
+model is fit, whatever the model type
+([ICH M13A](https://database.ich.org/sites/default/files/ICH_M13A_Step4_Final_Guideline_2024_0723.pdf),
+section 2.2.3.2;
+[EMA guideline](https://www.ema.europa.eu/en/documents/scientific-guideline/guideline-investigation-bioequivalence-rev1_en.pdf),
+section 4.1.8); a subject in a replicate design who has both treatments and is
+missing only a replicate period stays.  One classed message per call
+(`pknca_message_be_incomplete_subjects`) names who was excluded and for which
+endpoint (and any period or sequence levels lost), and `n` counts the subjects
+analyzed; if sequence or period columns show a crossover yet no subject has
+both treatments, every subject is incomplete and `be_assess()` stops with
+`pknca_error_be_too_few_subjects`.  Parallel designs are unchanged.  The
+FDA reference-scaled family (`"FDA"`, `"NTID"`, `"HVNTID"`) on a replicate
+design keeps the data its guidances specify and always uses intra-subject
+contrasts (`"isc"`) for reference scaling: each subject's mean log test minus
+mean log reference,
 from the subjects with every administration their sequence calls for, averaged
 with equal weight per sequence and with `n - m` degrees of freedom (`n` subjects,
 `m` sequences), as the FDA progesterone and warfarin guidances specify.  Their
@@ -493,7 +509,9 @@ being judged.
   within-subject variance used by the decision) comes solely from those two
   arms.
 * **`comparison = "all_arms"`**: fits a single model over all treatment arms
-  for every model type, including fixed-effects ANOVA.
+  for every model type, including fixed-effects ANOVA.  In a crossover, a
+  subject is kept when it has usable data for the reference and at least one
+  test arm.
 
 Two-arm studies give identical estimates under both options.  The `comparison`
 column and `comparison` attribute of the result record which analysis was run.

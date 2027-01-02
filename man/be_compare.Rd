@@ -116,13 +116,14 @@ analyzed: \code{"pairwise"} (the default) subsets each endpoint to the
 reference and one test arm per comparison, excluding other arms per ICH
 M13A section 2.2.3 and the EMA bioequivalence guideline
 (CPMP/EWP/QWP/1401/98 Rev. 1); \code{"all_arms"} fits a single model over all
-arms for every model type.  Any other value stops with
-\code{pknca_error_be_comparison_invalid}.  For sparse bootstraps, \code{"all_arms"}
-stops with \code{pknca_error_be_bootstrap_argument}.}
+arms for every model type (in a crossover, keeping subjects with usable
+data for the reference and at least one test formulation).  Any other
+value stops with \code{pknca_error_be_comparison_invalid}.  For sparse
+bootstraps, \code{"all_arms"} stops with \code{pknca_error_be_bootstrap_argument}.}
 }
 \value{
-An object of class \code{be_compare} (a data.frame) with the \code{\link[=be_assess]{be_assess()}}
-columns for every endpoint, test formulation, and regulator.
+An object of class \code{be_compare} (a data.frame) with the
+\code{\link[=be_assess]{be_assess()}} columns for every endpoint, test formulation, and regulator.
 }
 \description{
 \code{be_compare()} runs \code{\link[=be_assess]{be_assess()}} under several regulatory frameworks and

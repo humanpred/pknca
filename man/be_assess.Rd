@@ -146,15 +146,17 @@ analyzed: \code{"pairwise"} (the default) subsets each endpoint to the
 reference and one test arm per comparison, excluding other arms per ICH
 M13A section 2.2.3 and the EMA bioequivalence guideline
 (CPMP/EWP/QWP/1401/98 Rev. 1); \code{"all_arms"} fits a single model over all
-arms for every model type.  Any other value stops with
-\code{pknca_error_be_comparison_invalid}.  For sparse bootstraps, \code{"all_arms"}
-stops with \code{pknca_error_be_bootstrap_argument}.}
+arms for every model type (in a crossover, keeping subjects with usable
+data for the reference and at least one test formulation).  Any other
+value stops with \code{pknca_error_be_comparison_invalid}.  For sparse
+bootstraps, \code{"all_arms"} stops with \code{pknca_error_be_bootstrap_argument}.}
 }
 \value{
 An object of class \code{be_assess} (a data.frame), ordered by endpoint
 (in the order requested) then by test formulation (reference-first), with
 one row per endpoint and test formulation and the columns \code{endpoint},
-\code{test}, \code{n} (the number of subjects behind the ratio shown; see Details),
+\code{test}, \code{n} (the number of subjects analyzed behind the ratio shown; see
+Details),
 \code{design} (the design label from \code{\link[=be_design]{be_design()}}: under
 \code{comparison = "pairwise"} when \code{design} is not supplied explicitly, each
 row reports the two-arm design of that reference-test pair, matching a
@@ -282,6 +284,26 @@ unless an endpoint is named in \code{widen_endpoints}.  When
 \code{widen_default = FALSE} and \code{widen_endpoints} is empty, no endpoint widens,
 so a non-replicated design (such as a 2x2x2 crossover) is accepted and gives
 the same decision as \code{"ABE"} for Cmax and AUC.
+
+In crossover and replicate designs, subjects without usable (positive,
+non-missing) values for both the test and the reference formulation are
+excluded per endpoint and per comparison before the model is fit, for every
+model type (\code{"lmer"}, \code{"anova"}, \code{"nlme"}, \code{"isc"}), following ICH M13A
+(2024, section 2.2.3.2) and the EMA bioequivalence guideline (section
+4.1.8).  This applies to every regulator for a non-replicate crossover and
+to \code{"ABE"}, \code{"EMA"}, \code{"GCC"}, \code{"HC"}, and \code{"descriptive"} for replicate
+designs; a subject missing only a replicate period stays.  Under
+\code{comparison = "all_arms"}, a crossover subject is kept when it has usable
+data for the reference and at least one test formulation.  For \code{"FDA"},
+\code{"NTID"}, and \code{"HVNTID"} on a replicate design, the FDA guidance data rules
+stay unchanged.  Parallel designs are unchanged; when sequence or period
+columns show a crossover yet no subject has both treatments, every subject
+is incomplete and \code{be_assess()} stops with \code{pknca_error_be_too_few_subjects}
+(inheriting \code{pknca_error_be_not_estimable}).  When incomplete crossover
+subjects are excluded, one \code{pknca_message_be_incomplete_subjects} message
+per call names them and their endpoints (and comparison pair when multi-arm
+pairwise), also inheriting \code{pknca_message_be_design_levels_dropped} if
+period or sequence levels are lost; \code{n} counts the subjects analyzed.
 
 In multi-arm studies (more than two treatment arms), \code{comparison = "pairwise"} (the default) analyzes each test-versus-reference comparison on
 the data of those two arms only, excluding other treatment arms, as

@@ -105,9 +105,10 @@ analyzed: \code{"pairwise"} (the default) subsets each endpoint to the
 reference and one test arm per comparison, excluding other arms per ICH
 M13A section 2.2.3 and the EMA bioequivalence guideline
 (CPMP/EWP/QWP/1401/98 Rev. 1); \code{"all_arms"} fits a single model over all
-arms for every model type.  Any other value stops with
-\code{pknca_error_be_comparison_invalid}.  For sparse bootstraps, \code{"all_arms"}
-stops with \code{pknca_error_be_bootstrap_argument}.}
+arms for every model type (in a crossover, keeping subjects with usable
+data for the reference and at least one test formulation).  Any other
+value stops with \code{pknca_error_be_comparison_invalid}.  For sparse
+bootstraps, \code{"all_arms"} stops with \code{pknca_error_be_bootstrap_argument}.}
 }
 \value{
 A data.frame with one row per endpoint and test formulation (the

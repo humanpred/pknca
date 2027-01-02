@@ -1706,8 +1706,24 @@ analysis that relied on the generated intervals:
   a reference formulation with no usable values stops with
   `pknca_error_be_reference_unusable`, and missing test levels stop with
   `pknca_error_be_no_test_levels` (both inherit from
-  `pknca_error_be_not_estimable`).  See the new
-  `vignette("v50-bioequivalence")`.
+  `pknca_error_be_not_estimable`).  In crossover and replicate designs,
+  `be_assess()`, `be_compare()`, `be_fit_models()`, `be_fit_model_single()`,
+  and `be_extract_param()` exclude subjects without usable data for both test
+  and reference (or for the reference and at least one test under
+  `comparison = "all_arms"`) per endpoint and per comparison before fitting
+  for every model type on non-FDA frameworks (`"ABE"`, `"EMA"`, `"GCC"`,
+  `"HC"`, and `"descriptive"`, following ICH M13A section 2.2.3.2 and EMA
+  section 4.1.8); subjects in a replicate design missing only a replicate
+  period stay, parallel designs are unchanged, and the FDA scaled frameworks
+  (`"FDA"`, `"NTID"`, `"HVNTID"`) on replicate designs keep their guidance data
+  rules unchanged.  When sequence or period columns show a crossover yet no
+  subject has both treatments, every subject is incomplete and assessment stops
+  with `pknca_error_be_too_few_subjects` (inheriting
+  `pknca_error_be_not_estimable`).  `n` counts the subjects analyzed, and one
+  `pknca_message_be_incomplete_subjects` message per call names the excluded
+  subjects and endpoints (also inheriting
+  `pknca_message_be_design_levels_dropped` if period or sequence levels are
+  lost).  See the new `vignette("v50-bioequivalence")`.
   Based on work by @Sang-j111 (#490)
 
 * `be_assess()`, `be_compare()`, and `be_fit_models()` gain three options for

@@ -2362,19 +2362,45 @@ test_that("anova and isc arm geometric means match lmer with a dropout", {
   d <- d[!is.na(d$PPORRES), ]
   d$PPORRES[d$subject == "3"] <- d$PPORRES[d$subject == "3"] * 10
 
-  r_lmer <- be_assess(d, "treatment", "R", "cmax", regulator = "ABE", model_type = "lmer")
-  r_anova <- be_assess(d, "treatment", "R", "cmax", regulator = "ABE", model_type = "anova")
-  r_isc <- suppressWarnings(be_assess(d, "treatment", "R", "cmax", regulator = "FDA"))
+  expect_message(
+    r_lmer <- be_assess(
+      d, "treatment", "R", "cmax", regulator = "ABE", model_type = "lmer"
+    ),
+    class = "pknca_message_be_incomplete_subjects"
+  )
+  expect_message(
+    r_anova <- be_assess(
+      d, "treatment", "R", "cmax", regulator = "ABE", model_type = "anova"
+    ),
+    class = "pknca_message_be_incomplete_subjects"
+  )
+  # FDA on a replicate design keeps all rows required by its guidance methods.
+  expect_no_message(
+    r_isc <- suppressWarnings(
+      be_assess(d, "treatment", "R", "cmax", regulator = "FDA")
+    )
+  )
+  expect_no_message(
+    r_fda_lmer <- suppressWarnings(
+      be_assess(
+        d, "treatment", "R", "cmax", regulator = "FDA", model_type = "lmer"
+      )
+    )
+  )
 
-  # lmer identity holds even with an extreme single-period dropout.
+  expect_identical(r_lmer$n, 23L)
+  expect_identical(r_anova$n, 23L)
+  expect_identical(r_isc$n, 24L)
   expect_equal(
     r_lmer$gm_test / r_lmer$gm_reference,
     r_lmer$gmr_percent / 100,
     tolerance = 1e-8
   )
-  # anova and isc arm geometric means equal lmer's, while keeping their own GMRs.
+  # anova arm geometric means equal lmer's on the 23 complete subjects; FDA isc
+  # arm geometric means equal FDA lmer's on all 24 subjects while keeping its
+  # own FDA mixed-model GMR.
   be_assert_arm_cols_equal(r_anova, r_lmer, label = "dropout_anova")
-  be_assert_arm_cols_equal(r_isc, r_lmer, label = "dropout_isc")
+  be_assert_arm_cols_equal(r_isc, r_fda_lmer, label = "dropout_isc")
   expect_equal(r_anova$gmr_percent, 95.217029163069, tolerance = 1e-8)
   expect_equal(r_isc$gmr_percent, 95.624643159067, tolerance = 1e-8)
 })
@@ -3044,17 +3070,22 @@ test_that("be_dataset() and be_assess() warn on non-positive values and error on
 
   skip_if_no_be_mixed()
 
-  # Subject 2 with T = 0 warns with exact count and gives GMR 100.83
+  # Subject 2 with T = 0 warns on the dropped non-positive row, then excludes
+  # subject 2 (who now lacks T) before fitting the crossover model, giving GMR
+  # 100.82.
   res_base <- be_assess(d, "form", "R", "auclast")
   expect_equal(round(res_base$gmr_percent, 2), 101.15)
   d_t0 <- d
   d_t0$PPORRES[d_t0$subject == 2L & d_t0$form == "T"] <- 0
-  expect_warning(
-    res_t0 <- be_assess(d_t0, "form", "R", "auclast"),
-    class = "pknca_warning_be_nonpositive_dropped",
-    regexp = "1"
+  expect_message(
+    expect_warning(
+      res_t0 <- be_assess(d_t0, "form", "R", "auclast"),
+      class = "pknca_warning_be_nonpositive_dropped",
+      regexp = "1"
+    ),
+    class = "pknca_message_be_incomplete_subjects"
   )
-  expect_equal(round(res_t0$gmr_percent, 2), 100.83)
+  expect_equal(round(res_t0$gmr_percent, 2), 100.82)
 
   # Non-positive value in an unrequested endpoint does not warn
   d_extra <- rbind(
@@ -3555,10 +3586,10 @@ test_that("two-arm parallel reuses fit$model while crossover, replicate, and mul
     expect_true(is.finite(p$model_gmr_percent))
   }
 
-  # Two-arm parallel with multiple periods has `.period` in fit$model, so it
-  # does not reuse fit$model and calls .be_anova_fit() once.
+  # Two-arm parallel with distinct period per arm has `.period` in fit$model,
+  # so it does not reuse fit$model and calls .be_anova_fit() once.
   d_par2_2per <- d_par2
-  d_par2_2per$period <- rep(c(1L, 2L), length.out = nrow(d_par2_2per))
+  d_par2_2per$period <- ifelse(d_par2_2per$treatment == "R", 1L, 2L)
   ds_par2_2per <- be_dataset(d_par2_2per, "treatment", "R", "auclast")
   call_state <- new.env(parent = emptyenv())
   call_state$n_calls <- 0L
