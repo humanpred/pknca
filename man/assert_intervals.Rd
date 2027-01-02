@@ -24,8 +24,10 @@ parameters allowed (i.e. \code{names(get.interval.cols())}), or a column named
 by the \code{keep_interval_cols} option (from \code{data$options} or
 \code{\link[=PKNCA.options]{PKNCA.options()}}).
 The column that the \code{impute} setting of the PKNCAdata object names (see
-\code{\link[=get_impute_method]{get_impute_method()}}) is also allowed, and it must be a character column,
-or a \code{pknca_error_interval_impute_not_character} error is raised.
+\code{\link[=get_impute_method]{get_impute_method()}}) is also allowed, and it must be a character column
+(\code{pknca_error_interval_impute_not_character} otherwise).  Every resolved
+imputation method is checked with \code{\link[=assert_impute_method]{assert_impute_method()}}
+(\code{pknca_error_impute_funs_not_found} if a method function is not found).
 An \code{interval_id} identifies one interval:  rows that share it may differ
 only in the parameters they request (and \code{impute}), not in \code{start}, \code{end},
 or the groups, or a \code{pknca_error_secondary_id_conflict} error is raised.

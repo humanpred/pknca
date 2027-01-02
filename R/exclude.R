@@ -190,7 +190,13 @@ setExcludeColumn <- function(object, exclude = NULL, dataname = "data") {
       object[[dataname]][[exclude]] <- rep(NA_character_, nrow(object[[dataname]]))
     } else if (!(exclude %in% names(object[[dataname]]))) {
       rlang::abort(
-        "exclude, if given, must be a column name in the input data.",
+        sprintf(
+          paste0(
+            "exclude, if given, must be a column name in the input data ",
+            "(not found: '%s')."
+          ),
+          exclude
+        ),
         class = "pknca_error_exclude_not_in_data"
       )
     } else {

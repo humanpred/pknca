@@ -532,10 +532,13 @@ pknca_interval_context <- function(dosing = "single",
 
   if (is.null(impute)) {
     impute <- context_impute(dosing = dosing, sample_type = sample_type)
-  }
-  checkmate::assert_string(impute, na.ok = TRUE)
-  if (is_impute_empty(impute)) {
-    impute <- NA_character_
+  } else {
+    checkmate::assert_string(impute, na.ok = TRUE)
+    if (is_impute_empty(impute)) {
+      impute <- NA_character_
+    } else {
+      assert_impute_method(impute)
+    }
   }
 
   all_intervals <- get.interval.cols()
@@ -797,7 +800,8 @@ pknca_interval_rows <- function(context, start, end, extra = list(),
 #'   the same warning when `end = Inf`.  A parameter or concept named in both
 #'   is an error.
 #' @param impute The imputation to use, as for [PKNCAdata()].  The default of
-#'   `NULL` chooses one from the context; `NA` or `""` uses none.
+#'   `NULL` chooses one from the context; `NA` or `""` uses none.  Named
+#'   methods are validated with [assert_impute_method()].
 #' @param preset A named set of arguments to start from; see
 #'   [pknca_presets()].  Arguments given explicitly override the preset.
 #' @param clast_type Should the extrapolation to infinity use the observed

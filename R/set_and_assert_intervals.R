@@ -99,8 +99,10 @@ units_tables_equal <- function(x, y) {
 #'  by the `keep_interval_cols` option (from `data$options` or
 #'  [PKNCA.options()]).
 #'  The column that the `impute` setting of the PKNCAdata object names (see
-#'  [get_impute_method()]) is also allowed, and it must be a character column,
-#'  or a `pknca_error_interval_impute_not_character` error is raised.
+#'  [get_impute_method()]) is also allowed, and it must be a character column
+#'  (`pknca_error_interval_impute_not_character` otherwise).  Every resolved
+#'  imputation method is checked with [assert_impute_method()]
+#'  (`pknca_error_impute_funs_not_found` if a method function is not found).
 #'  An `interval_id` identifies one interval:  rows that share it may differ
 #'  only in the parameters they request (and `impute`), not in `start`, `end`,
 #'  or the groups, or a `pknca_error_secondary_id_conflict` error is raised.
@@ -134,10 +136,10 @@ assert_intervals <- function(intervals, data) {
 # Validate an interval specification through one ordered pipeline:
 #   1. Input structure (coerce non-data.frame or assert data.frame; check data)
 #   2. Data-context checks when `data` is supplied (allowed columns, required
-#      start/end, impute column type, non-NA and date-time/numeric bounds,
-#      interval_id uniqueness, _ref_vary group columns, finite end for
-#      interval AUCs, deprecation and basis-consistency warnings, sparse-only
-#      refusal)
+#      start/end, impute column type and method names, non-NA and
+#      date-time/numeric bounds, interval_id uniqueness, _ref_vary group
+#      columns, finite end for interval AUCs, deprecation and basis-consistency
+#      warnings, sparse-only refusal)
 #   3. Empty-row refusal when `allow_empty` is FALSE
 #   4. Standalone start/end checks when `data` is NULL (required start/end,
 #      non-NA bounds before type check so logical NA keeps NA errors, numeric
@@ -182,7 +184,7 @@ validate_intervals <- function(intervals,
   if (!is.null(data)) {
     assert_interval_allowed_cols(intervals, data)
     assert_interval_required_cols(intervals)
-    assert_impute_columns_character(intervals, impute = data$impute)
+    assert_impute_method(impute = impute, intervals = intervals)
     assert_interval_times_for_data(intervals, data)
     assert_interval_col_logical(intervals)
     assert_interval_ids_identify_one(intervals, impute = data$impute)
@@ -356,23 +358,6 @@ impute_column_names <- function(impute) {
   } else {
     as.character(impute)
   }
-}
-
-# Stop unless the imputation column that get_impute_method() would read is a
-# character column; the generic "impute" column is held to the same rule.
-assert_impute_columns_character <- function(intervals, impute) {
-  impute <- if (is.null(impute)) NA_character_ else impute
-  impute_col <- get_impute_column(intervals = intervals, impute = impute)
-  if (!is.null(impute_col) && !is_impute_column_valid(intervals[[impute_col]])) {
-    rlang::abort(
-      sprintf(
-        "The imputation column '%s' in the intervals data.frame must be a character column",
-        impute_col
-      ),
-      class = "pknca_error_interval_impute_not_character"
-    )
-  }
-  invisible(intervals)
 }
 
 # Map an interval-AUC parameter to its non-interval counterpart when one is

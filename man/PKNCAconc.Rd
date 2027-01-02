@@ -59,8 +59,10 @@ last grouping variable when there is no \code{/} (for example, \code{Subject} wi
 (single-subject data), no subject column is set.}
 
 \item{time.nominal}{(optional) The name of the nominal time column (if the
-main time variable is actual time.  The \code{time.nominal} is not used during
-calculations; it is available to assist with data summary and checking.}
+main time variable is actual time).  Must be a column name in \code{data}
+(\code{pknca_error_timenominal_not_in_data} otherwise).  The \code{time.nominal} is
+not used during calculations; it is available to assist with data summary
+and checking.}
 
 \item{exclude}{(optional) The name of a column with concentrations to exclude
 from calculations and summarization.  If given, the column should have

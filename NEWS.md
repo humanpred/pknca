@@ -30,6 +30,24 @@ the dosing including dose amount and route.
   `pk.calc.aumc.all()` returns 3 (was 5), and `pk.calc.aucabove()` with
   `conc_above = 0.5` returns 1.5625 (was 1.8125).
 
+* `PKNCAconc(time.nominal = )` now stops with
+  `pknca_error_timenominal_not_in_data` naming the missing column when
+  `time.nominal` is not a column in `data` (matching `PKNCAdose()`, whose
+  message now also names the missing column).  Previously, `PKNCAconc()`
+  silently added an all-`NA` column of that name.
+
+* `PKNCAdata()`, `set_intervals()`, `assert_intervals()`, and
+  `pknca_interval_table()` now validate imputation method names via
+  `assert_impute_method()` and stop with `pknca_error_impute_funs_not_found`
+  when any method (from the `impute` argument, an intervals imputation column,
+  or a comma- or space-separated list) is not found.  Previously, misspelled
+  imputation method names passed `PKNCAdata()` and failed only when `pk.nca()`
+  calculated an interval.  Custom `PKNCA_impute_method_*()` functions are still
+  found in the global environment and attached packages as `pk.nca()` finds
+  them, and must now be defined before calling `PKNCAdata()`,
+  `set_intervals()`, `assert_intervals()`, or `pknca_interval_table()` (the
+  error message states this).
+
 * `pk.tss()`, `pk.tss.monoexponential()`, and `pk.tss.stepwise.linear()` now
   work from and return time since each subject's first dose (the earliest of
   that subject's `time.dosing` when `subject.dosing` is given, or the earliest
@@ -2559,6 +2577,13 @@ analysis that relied on the generated intervals:
   `tau * n.tau > tlast`, because neither extrapolation type uses `lambda.z`.
   `auc.type = "AUCinf"` continues to warn and return `NA` when no half-life can
   be estimated.
+
+* `PKNCAdose()` and `setDuration()` with a misspelled or non-numeric `rate`
+  now stop with `pknca_error_dose_invalid_rate` (inheriting from
+  `pknca_error_dose_invalid_duration`) naming the missing column instead of
+  base R's `"non-numeric argument to binary operator"`.  `PKNCAdose()` errors
+  for missing columns in `formula`, `route`, `duration`, and `exclude` (via
+  `setExcludeColumn()`) also now name the missing column or invalid value.
 
 * `pk.calc.half.life()` (and `pk.nca()`) no longer emits per-candidate
   warnings for spans that are not chosen:  with `min.hl.points = 2`,

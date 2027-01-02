@@ -2369,3 +2369,25 @@ test_that("pknca_interval_table() preserves difftime, Date, and POSIXct bounds",
   expect_identical(ret_p_ny$end, rep(p_end_ny, each = 2L))
   expect_identical(ret_p_ny$aucivint.inf.obs, c(FALSE, TRUE, FALSE, FALSE))
 })
+
+test_that("pknca_interval_table() validates imputation method names", {
+  expect_error(
+    pknca_interval_table(0, 24, impute = "bogus_method"),
+    regexp = "PKNCA_impute_method_bogus_method",
+    class = "pknca_error_impute_funs_not_found"
+  )
+  expect_error(
+    pknca_interval_table(0, 24, impute = "start_conc0,bogus_method"),
+    regexp = "PKNCA_impute_method_bogus_method",
+    class = "pknca_error_impute_funs_not_found"
+  )
+  expect_error(
+    choose.auc.intervals(0:4, 0, impute = "bogus_method"),
+    regexp = "PKNCA_impute_method_bogus_method",
+    class = "pknca_error_impute_funs_not_found"
+  )
+  expect_identical(
+    pknca_interval_table(0, 24, impute = "start_predose,start_conc0")$impute,
+    "start_predose,start_conc0"
+  )
+})

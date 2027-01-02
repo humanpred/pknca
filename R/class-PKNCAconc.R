@@ -17,8 +17,10 @@
 #'   `concentration~time|Study+Subject`).  When there are no grouping variables
 #'   (single-subject data), no subject column is set.
 #' @param time.nominal (optional) The name of the nominal time column (if the
-#'   main time variable is actual time.  The `time.nominal` is not used during
-#'   calculations; it is available to assist with data summary and checking.
+#'   main time variable is actual time).  Must be a column name in `data`
+#'   (`pknca_error_timenominal_not_in_data` otherwise).  The `time.nominal` is
+#'   not used during calculations; it is available to assist with data summary
+#'   and checking.
 #' @param exclude (optional) The name of a column with concentrations to exclude
 #'   from calculations and summarization.  If given, the column should have
 #'   values of `NA` or `""` for concentrations to include and non-empty text for
@@ -302,10 +304,13 @@ PKNCAconc.data.frame <- function(data, formula, subject,
     ret <- setDuration.PKNCAconc(ret, duration=duration)
   }
   if (!missing(time.nominal)) {
+    assert_time_nominal_col(time.nominal = time.nominal, data = data)
     ret <-
-      setAttributeColumn(object=ret,
-                         attr_name="time.nominal",
-                         col_name=time.nominal)
+      setAttributeColumn(
+        object = ret,
+        attr_name = "time.nominal",
+        col_name = time.nominal
+      )
   }
   if (!missing(exclude_half.life)) {
     ret <-
