@@ -907,13 +907,12 @@ resolve_joined_governing_doses <- function(joined, has_dose_time, need_route) {
 # conversion, nesting, group-join, and governing_route() path.
 resolve_interval_governing_doses <- function(
   intervals, o_dose, o_conc = NULL, groups = NULL, has_dose_time = NULL,
-  need_route = TRUE, quiet = FALSE
+  need_route = TRUE
 ) {
   checkmate::assert_data_frame(intervals)
   checkmate::assert_character(groups, any.missing = FALSE, null.ok = TRUE)
   checkmate::assert_flag(has_dose_time, null.ok = TRUE)
   checkmate::assert_flag(need_route)
-  checkmate::assert_flag(quiet)
 
   n_rows <- nrow(intervals)
   out <- data.frame(
@@ -1035,15 +1034,7 @@ resolve_interval_governing_doses <- function(
     by_iv
   )
 
-  resolved <-
-    if (quiet) {
-      suppressWarnings(
-        resolve_joined_governing_doses(joined, has_dose_time, need_route),
-        classes = "pknca_warning_multiple_dose_routes"
-      )
-    } else {
-      resolve_joined_governing_doses(joined, has_dose_time, need_route)
-    }
+  resolved <- resolve_joined_governing_doses(joined, has_dose_time, need_route)
 
   row_ids <- joined[[row_col]]
   if (identical(row_ids, seq_len(n_keys))) {

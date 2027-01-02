@@ -3120,8 +3120,7 @@ test_that("resolve_interval_governing_doses covers all governing-dose cases cons
     c("intravascular", "intravascular", "intravascular", "extravascular")
   )
 
-  # Tied mixed-route doses (within time_same) warn when quiet = FALSE and stay
-  # quiet when quiet = TRUE
+  # Tied mixed-route doses (within time_same) warn
   o_dose_tie <- PKNCAdose(
     data.frame(
       ID = c(1, 1),
@@ -3138,20 +3137,11 @@ test_that("resolve_interval_governing_doses covers all governing-dose cases cons
   expect_warning(
     res_tie <- PKNCA:::resolve_interval_governing_doses(
       intervals = iv_tie,
-      o_dose = o_dose_tie,
-      quiet = FALSE
+      o_dose = o_dose_tie
     ),
     class = "pknca_warning_multiple_dose_routes"
   )
   expect_equal(res_tie$route_class, "iv_infusion")
-  expect_no_warning(
-    res_tie_q <- PKNCA:::resolve_interval_governing_doses(
-      intervals = iv_tie,
-      o_dose = o_dose_tie,
-      quiet = TRUE
-    )
-  )
-  expect_equal(res_tie_q, res_tie)
 
   # All-NA dose time in a timed PKNCAdose yields no governing dose
   o_dose_na_t <- PKNCAdose(
