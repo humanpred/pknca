@@ -3060,6 +3060,64 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, non-finit
     fixed = TRUE,
     class = "pknca_error_be_contrast_no_df"
   )
+  expect_identical(
+    PKNCA:::.be_check_contrast_df(
+      1 - 1e-6, "T", "R", "mixed model", min_df = 1
+    ),
+    1 - 1e-6
+  )
+  expect_identical(
+    PKNCA:::.be_check_contrast_df(
+      1 - 9e-4, "T", "R", "mixed model", min_df = 1
+    ),
+    1 - 9e-4
+  )
+  err_tol <- expect_error(
+    PKNCA:::.be_check_contrast_df(
+      1 - 1.1e-3, "T", "R", "mixed model", min_df = 1
+    ),
+    regexp = "the mixed model gives 0.9989 degrees of freedom (too few observations).",
+    fixed = TRUE,
+    class = "pknca_error_be_contrast_no_df"
+  )
+  expect_s3_class(err_tol, "pknca_error_be_no_df")
+  expect_s3_class(err_tol, "pknca_error_be_not_estimable")
+  expect_error(
+    PKNCA:::.be_check_contrast_df(0.968, "T", "R", "mixed model", min_df = 1),
+    regexp = "the mixed model gives 0.968 degrees of freedom (too few observations).",
+    fixed = TRUE,
+    class = "pknca_error_be_contrast_no_df"
+  )
+  expect_error(
+    PKNCA:::.be_check_contrast_df(
+      0, "T", "R", "fixed-effects ANOVA", min_df = 0
+    ),
+    regexp = "the fixed-effects ANOVA gives 0 degrees of freedom (too few observations).",
+    fixed = TRUE,
+    class = "pknca_error_be_contrast_no_df"
+  )
+  expect_error(
+    PKNCA:::.be_check_contrast_df(
+      -1e-6, "T", "R", "fixed-effects ANOVA", min_df = 0
+    ),
+    class = "pknca_error_be_contrast_no_df"
+  )
+  expect_identical(
+    PKNCA:::.be_check_contrast_df(
+      1e-6, "T", "R", "fixed-effects ANOVA", min_df = 0
+    ),
+    1e-6
+  )
+  for (bad_df in list(numeric(0), NA_real_, NaN, Inf, -Inf)) {
+    expect_error(
+      PKNCA:::.be_check_contrast_df(
+        bad_df, "T", "R", "mixed model", min_df = 1
+      ),
+      regexp = "the mixed model gives no finite degrees of freedom.",
+      fixed = TRUE,
+      class = "pknca_error_be_contrast_no_df"
+    )
+  }
 
   # Degenerate inputs to .be_no_within_df() and .be_signal_no_within_df().
   expect_null(PKNCA:::.be_no_within_df(ds19p[0L, ]))

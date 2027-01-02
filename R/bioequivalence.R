@@ -1662,9 +1662,16 @@ print.be_within_var <- function(x, ...) {
 }
 
 
+# Tolerance below `min_df` when `min_df > 0` in `.be_check_contrast_df()`.
+# Satterthwaite degrees of freedom come from an iterative REML fit, so a
+# design with essentially 1 degree of freedom can land slightly below 1 or
+# vary across platforms by a small amount.
+.be_min_df_tolerance <- 1e-3
+
 # Stop when the confidence interval of the test-versus-reference contrast has
-# no usable degrees of freedom (not finite, non-positive, or below `min_df`
-# when positive); its interval would be NaN or unidentifiable.
+# no usable degrees of freedom (not finite, non-positive, or more than
+# `.be_min_df_tolerance` below `min_df` when `min_df > 0`); its interval would
+# be NaN or unidentifiable.
 .be_check_contrast_df <- function(df, test_level, reference_value,
                                   model_desc, min_df = 0) {
   if (length(df) != 1L || !is.finite(df)) {
@@ -1683,7 +1690,12 @@ print.be_within_var <- function(x, ...) {
       )
     )
   }
-  too_small <- if (min_df > 0) df < min_df else df <= 0
+  too_small <-
+    if (min_df > 0) {
+      df < min_df - .be_min_df_tolerance
+    } else {
+      df <= 0
+    }
   if (too_small) {
     rlang::abort(
       sprintf(
@@ -4911,19 +4923,20 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' as `"ABE"`, stop with `pknca_error_be_estimate_not_finite`).
 #'
 #' When a comparison has no usable contrast degrees of freedom -- Satterthwaite
-#' contrast degrees of freedom below 1 or not finite for the default `"lmer"`
-#' mixed model, or non-finite or non-positive contrast degrees of freedom for
-#' `"anova"`, `"isc"`, `"nlme"`, or `"gls"` -- `be_assess()` stops with
+#' contrast degrees of freedom below 1 (with a `1e-3` tolerance for iterative
+#' REML precision) or not finite for the default `"lmer"` mixed model, or
+#' non-finite or non-positive contrast degrees of freedom for `"anova"`,
+#' `"isc"`, `"nlme"`, or `"gls"` -- `be_assess()` stops with
 #' `pknca_error_be_contrast_no_df` (inheriting `pknca_error_be_no_df` and
 #' `pknca_error_be_not_estimable`).  For the default `"lmer"` model, when the
 #' fixed-effects design with subject leaves zero residual degrees of freedom
-#' while the mixed model's contrast degrees of freedom are at least 1,
-#' `be_assess()` returns the computed ratio and confidence interval and signals
-#' `pknca_warning_be_no_within_df` naming the affected endpoint and comparison,
-#' noting that the within-subject variance cannot be estimated and the
-#' confidence interval rests on between-subject information.  When a replicated
-#' formulation needed by a reference-scaled decision has zero residual
-#' within-subject degrees of freedom, it stops with
+#' while the mixed model's contrast degrees of freedom are at least 1 (within
+#' that `1e-3` tolerance), `be_assess()` returns the computed ratio and
+#' confidence interval and signals `pknca_warning_be_no_within_df` naming the
+#' affected endpoint and comparison, noting that the within-subject variance
+#' cannot be estimated and the confidence interval rests on between-subject
+#' information.  When a replicated formulation needed by a reference-scaled
+#' decision has zero residual within-subject degrees of freedom, it stops with
 #' `pknca_error_be_within_var_no_df` (also inheriting `pknca_error_be_no_df`
 #' and `pknca_error_be_not_estimable`).
 #'

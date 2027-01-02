@@ -292,19 +292,20 @@ decisions needing the unscaled criterion stop with
 as \code{"ABE"}, stop with \code{pknca_error_be_estimate_not_finite}).
 
 When a comparison has no usable contrast degrees of freedom -- Satterthwaite
-contrast degrees of freedom below 1 or not finite for the default \code{"lmer"}
-mixed model, or non-finite or non-positive contrast degrees of freedom for
-\code{"anova"}, \code{"isc"}, \code{"nlme"}, or \code{"gls"} -- \code{be_assess()} stops with
+contrast degrees of freedom below 1 (with a \code{1e-3} tolerance for iterative
+REML precision) or not finite for the default \code{"lmer"} mixed model, or
+non-finite or non-positive contrast degrees of freedom for \code{"anova"},
+\code{"isc"}, \code{"nlme"}, or \code{"gls"} -- \code{be_assess()} stops with
 \code{pknca_error_be_contrast_no_df} (inheriting \code{pknca_error_be_no_df} and
 \code{pknca_error_be_not_estimable}).  For the default \code{"lmer"} model, when the
 fixed-effects design with subject leaves zero residual degrees of freedom
-while the mixed model's contrast degrees of freedom are at least 1,
-\code{be_assess()} returns the computed ratio and confidence interval and signals
-\code{pknca_warning_be_no_within_df} naming the affected endpoint and comparison,
-noting that the within-subject variance cannot be estimated and the
-confidence interval rests on between-subject information.  When a replicated
-formulation needed by a reference-scaled decision has zero residual
-within-subject degrees of freedom, it stops with
+while the mixed model's contrast degrees of freedom are at least 1 (within
+that \code{1e-3} tolerance), \code{be_assess()} returns the computed ratio and
+confidence interval and signals \code{pknca_warning_be_no_within_df} naming the
+affected endpoint and comparison, noting that the within-subject variance
+cannot be estimated and the confidence interval rests on between-subject
+information.  When a replicated formulation needed by a reference-scaled
+decision has zero residual within-subject degrees of freedom, it stops with
 \code{pknca_error_be_within_var_no_df} (also inheriting \code{pknca_error_be_no_df}
 and \code{pknca_error_be_not_estimable}).
 

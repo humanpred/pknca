@@ -2462,13 +2462,14 @@ analysis that relied on the generated intervals:
   with the default `"lmer"` mixed model now stop with
   `pknca_error_be_contrast_no_df` (inheriting `pknca_error_be_no_df` and
   `pknca_error_be_not_estimable`) when the mixed model's Satterthwaite
-  contrast degrees of freedom are below 1 or not finite (with non-finite
-  degrees of freedom reporting that the model gives no finite degrees of
-  freedom).  When the fixed-effects design with a subject effect leaves zero
-  residual degrees of freedom while the mixed model's contrast degrees of
-  freedom are at least 1, `be_assess()`, `be_fit_models()`, `be_table()`, and
-  `be_compare()` return the computed ratio and confidence interval with
-  `pknca_warning_be_no_within_df` (collapsed across frameworks in
+  contrast degrees of freedom are below 1 (with a `1e-3` tolerance for
+  iterative REML precision) or not finite (with non-finite degrees of freedom
+  reporting that the model gives no finite degrees of freedom).  When the
+  fixed-effects design with a subject effect leaves zero residual degrees of
+  freedom while the mixed model's contrast degrees of freedom are at least 1
+  (within that `1e-3` tolerance), `be_assess()`, `be_fit_models()`,
+  `be_table()`, and `be_compare()` return the computed ratio and confidence
+  interval with `pknca_warning_be_no_within_df` (collapsed across frameworks in
   `be_compare()`) noting that the within-subject variance cannot be estimated
   and the interval rests on between-subject information.  `emmeans` contrast
   calculations also pass `lmerTest.limit` and `pbkrtest.limit` for the dataset
