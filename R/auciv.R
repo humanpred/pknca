@@ -187,9 +187,9 @@ pknca_concept(pk.calc.auciv) <- "auc"
 #'   tell a measured concentration at the dose time from an imputed one
 #' @param start,end The start and end of the interval
 #' @param time.dose,route,duration.dose The dose times, routes, and durations
-#'   for the group (`route` and `duration.dose` default to an extravascular
-#'   dose, as for [pk.calc.aucint()], so a bolus must be given as
-#'   `"intravascular"` with a duration of zero)
+#'   for the group (`route` and `duration.dose` default to `"extravascular"`
+#'   and `0`, as for [pk.calc.aucint()], and `NULL` gives those defaults; a
+#'   bolus must be given as `"intravascular"` with a duration of zero)
 #' @param auxc The AUXC over the interval from the AUCint or AUMCint family
 #' @param fun_auxcint_last The AUClast-type AUXCint function
 #'   ([pk.calc.aucint.last()] or [pk.calc.aumcint.last()]) used for the segment
@@ -231,6 +231,12 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
   }
   if (length(time.dose) == 0 || all(is.na(time.dose))) {
     return(auxciv_int_result(structure(NA_real_, exclude = "dose time is missing"), auc.type))
+  }
+  if (is.null(route)) {
+    route <- "extravascular"
+  }
+  if (is.null(duration.dose)) {
+    duration.dose <- 0
   }
   route <- rep_len(route, length(time.dose))
   duration.dose <- rep_len(duration.dose, length(time.dose))

@@ -1755,3 +1755,121 @@ test_that("c0 and the IV AUCs compare the concentration at the dose time with th
   expect_equal(value[["aucivint.last"]], value[["aucivlast"]])
   expect_equal(value[["aumcivint.last"]], value[["aumcivlast"]])
 })
+
+test_that("pk.calc.auciv.int() and pk.calc.aumciv.int() treat NULL route and duration.dose as defaults", {
+  # Based on the two-dose IV bolus profile iv_md_conc / iv_md_time on [12, 24]
+  auc_md <- as.numeric(pk.calc.aucint.last(
+    conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
+    time.dose = c(0, 12), route = "intravascular", duration.dose = 0
+  ))
+  aumc_md <- as.numeric(pk.calc.aumcint.last(
+    conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
+    time.dose = c(0, 12), route = "intravascular", duration.dose = 0
+  ))
+
+  # duration.dose = NULL gives the default 0 (IV bolus)
+  auciv_dur0 <- pk.calc.auciv.int(
+    conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
+    time.dose = c(0, 12), route = "intravascular", duration.dose = 0,
+    auc = auc_md
+  )
+  auciv_dur_null <- pk.calc.auciv.int(
+    conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
+    time.dose = c(0, 12), route = "intravascular", duration.dose = NULL,
+    auc = auc_md
+  )
+  expect_equal(auciv_dur_null, auciv_dur0)
+  expect_equal(as.numeric(auciv_dur_null), 49.5885126475, tolerance = 1e-9)
+
+  aumciv_dur0 <- pk.calc.aumciv.int(
+    conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
+    time.dose = c(0, 12), route = "intravascular", duration.dose = 0,
+    aumc = aumc_md
+  )
+  aumciv_dur_null <- pk.calc.aumciv.int(
+    conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
+    time.dose = c(0, 12), route = "intravascular", duration.dose = NULL,
+    aumc = aumc_md
+  )
+  expect_equal(aumciv_dur_null, aumciv_dur0)
+  expect_equal(as.numeric(aumciv_dur_null), 188.573943035, tolerance = 1e-9)
+
+  # route = NULL gives the default "extravascular" (not an IV bolus)
+  expected_ev <- structure(
+    NA_real_,
+    exclude = "The interval does not start at an IV bolus dose"
+  )
+  auciv_route_ev <- pk.calc.auciv.int(
+    conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
+    time.dose = c(0, 12), route = "extravascular", duration.dose = 0,
+    auc = auc_md
+  )
+  auciv_route_null <- pk.calc.auciv.int(
+    conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
+    time.dose = c(0, 12), route = NULL, duration.dose = 0,
+    auc = auc_md
+  )
+  expect_equal(auciv_route_null, auciv_route_ev)
+  expect_equal(auciv_route_null, expected_ev)
+  expect_equal(
+    pk.calc.auciv.int(
+      conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
+      time.dose = c(0, 12), route = NULL, duration.dose = NULL,
+      auc = auc_md
+    ),
+    expected_ev
+  )
+
+  aumciv_route_ev <- pk.calc.aumciv.int(
+    conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
+    time.dose = c(0, 12), route = "extravascular", duration.dose = 0,
+    aumc = aumc_md
+  )
+  aumciv_route_null <- pk.calc.aumciv.int(
+    conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
+    time.dose = c(0, 12), route = NULL, duration.dose = 0,
+    aumc = aumc_md
+  )
+  expect_equal(aumciv_route_null, aumciv_route_ev)
+  expect_equal(aumciv_route_null, expected_ev)
+  expect_equal(
+    pk.calc.aumciv.int(
+      conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
+      time.dose = c(0, 12), route = NULL, duration.dose = NULL,
+      aumc = aumc_md
+    ),
+    expected_ev
+  )
+
+  # Degenerate inputs with NULL route and duration.dose
+  expect_equal(
+    pk.calc.auciv.int(
+      conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
+      time.dose = numeric(0), route = NULL, duration.dose = NULL,
+      auc = auc_md
+    ),
+    structure(NA_real_, exclude = "dose time is missing")
+  )
+  expect_equal(
+    pk.calc.aumciv.int(
+      conc = iv_md_conc, time = iv_md_time, start = 12, end = 24,
+      time.dose = NA_real_, route = NULL, duration.dose = NULL,
+      aumc = aumc_md
+    ),
+    structure(NA_real_, exclude = "dose time is missing")
+  )
+  expect_equal(
+    pk.calc.auciv.int(
+      conc = 10, time = 1, start = 0, end = 1, time.dose = 0,
+      route = "intravascular", duration.dose = NULL, auc = 5
+    ),
+    10
+  )
+  expect_equal(
+    pk.calc.aumciv.int(
+      conc = 10, time = 1, start = 0, end = 1, time.dose = 0,
+      route = "intravascular", duration.dose = NULL, aumc = 5
+    ),
+    5
+  )
+})
