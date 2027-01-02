@@ -1905,7 +1905,10 @@ analysis that relied on the generated intervals:
   `aucivpbext.*` derivatives for `route = "iv_bolus"`, and
   the plain family for infusions and extravascular routes), and the imputation
   to calculate them from, and it keeps a parameter out of the imputation when
-  the imputed value would become the answer.  `pknca_presets()` gives named
+  the imputed value would become the answer.  Extra grouping columns passed via
+  `...` are applied per interval (each must be uniquely named, must not reuse
+  an NCA parameter or internal interval column name, and must have length 1 or
+  the number of intervals).  `pknca_presets()` gives named
   argument sets for common analyses.
 
 * `pknca_interval_table()` with `sparse = TRUE` (and the `sparse_single_dose`
