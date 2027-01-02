@@ -2487,6 +2487,16 @@ analysis that relied on the generated intervals:
   each report `0` with that exclusion reason and `deg.fluc` reports `NA` with
   `"The interval has no finite end; Cav is zero"`.
 
+* `getDepVar()`, `getIndepVar()`, and `print()` on `PKNCAconc` and
+  `PKNCAdose` objects now extract single columns with `[[` instead of
+  `[, col]`, so objects whose data are a tibble or grouped tibble (for
+  example after `dplyr::group_by()` or `dplyr::ungroup()`) return a vector
+  and report the true subject count (including for zero rows), and `pk.nca()`
+  now rejects negative doses on grouped, ungrouped, and joined dose objects
+  with `pknca_error_dose_negative`.  `dplyr::group_by()` on `PKNCAconc`,
+  `PKNCAdose`, and `PKNCAresults` objects now passes `.add` on and respects
+  `.drop` via `dplyr::group_by_drop_default()`.
+
 * `pk.calc.auxciv()` (used by `pk.calc.auciv()`, `pk.calc.aumciv()`, and
   `pk.nca()` for `auciv*` and `aumciv*` parameters) now locates the `time = 0`
   row by its time instead of assuming rows 1 and 2 are `time = 0` and the next

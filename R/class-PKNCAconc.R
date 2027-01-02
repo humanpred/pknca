@@ -389,12 +389,12 @@ model.frame.PKNCAconc <- function(formula, ...) {
 
 #' @export
 getDepVar.PKNCAconc <- function(x, ...) {
-  as.data.frame(x)[, x$columns$concentration]
+  as.data.frame(x)[[x$columns$concentration]]
 }
 
 #' @export
 getIndepVar.PKNCAconc <- function(x, ...) {
-  as.data.frame(x)[, x$columns$time]
+  as.data.frame(x)[[x$columns$time]]
 }
 
 #' Get the groups (right hand side after the `|` from a PKNCA
@@ -554,7 +554,7 @@ print.PKNCAconc <- function(x, n=6, summarize=FALSE, ...) {
     cat("As a single-subject dataset.\n")
   } else {
     cat(sprintf("With %d subjects defined in the '%s' column.\n",
-                length(unique(data_current[,x$columns$subject])),
+                length(unique(data_current[[x$columns$subject]])),
                 x$columns$subject))
   }
   if ("time.nominal" %in% names(x$columns)) {

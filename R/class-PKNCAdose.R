@@ -305,7 +305,7 @@ getDepVar.PKNCAdose <- function(x, ...) {
   if (length(dose_col) == 0) {
     rep(NA_integer_, nrow(as.data.frame(x)))
   } else {
-    as.data.frame(x)[, dose_col]
+    as.data.frame(x)[[dose_col]]
   }
 }
 
@@ -351,7 +351,7 @@ getIndepVar.PKNCAdose <- function(x, ...) {
   if (length(time_col) == 0) {
     rep(NA_integer_, nrow(as.data.frame(x)))
   } else {
-    as.data.frame(x)[, time_col]
+    as.data.frame(x)[[time_col]]
   }
 }
 

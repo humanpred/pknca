@@ -373,3 +373,94 @@ test_that("dplyr filter on PKNCAresults keeps user_options", {
   expect_identical(filtered_param$user_options, list(max.missing = 0.2))
   expect_equal(summary(filtered_param)$cmax, c("NC", "NC"))
 })
+
+test_that("dplyr group_by passes .add and .drop on for PKNCAconc, PKNCAdose, and PKNCAresults", {
+  d_conc <- data.frame(
+    study = factor(rep("A", 4), levels = c("A", "B")),
+    ID = rep(1:2, each = 2),
+    time = rep(0:1, 2),
+    conc = c(0, 10, 0, 8)
+  )
+  d_dose <- data.frame(
+    study = factor(rep("A", 2), levels = c("A", "B")),
+    ID = 1:2,
+    time = 0,
+    dose = 100
+  )
+  myconc <- PKNCAconc(d_conc, conc ~ time | study + ID)
+  mydose <- PKNCAdose(d_dose, dose ~ time | study + ID)
+  myres <- pk.nca(
+    PKNCAdata(myconc, mydose, intervals = data.frame(start = 0, end = 1, cmax = TRUE))
+  )
+
+  # .add = TRUE keeps earlier groups; .add = FALSE (and default) replaces them
+  g_conc_1 <- group_by(myconc, study)
+  expect_identical(dplyr::group_vars(g_conc_1$data), "study")
+  g_conc_add <- group_by(g_conc_1, ID, .add = TRUE)
+  expect_identical(dplyr::group_vars(g_conc_add$data), c("study", "ID"))
+  g_conc_rep <- group_by(g_conc_add, ID, .add = FALSE)
+  expect_identical(dplyr::group_vars(g_conc_rep$data), "ID")
+  g_conc_def <- group_by(g_conc_add, study)
+  expect_identical(dplyr::group_vars(g_conc_def$data), "study")
+
+  g_dose_1 <- group_by(mydose, study)
+  g_dose_add <- group_by(g_dose_1, ID, .add = TRUE)
+  expect_identical(dplyr::group_vars(g_dose_add$data), c("study", "ID"))
+  g_dose_rep <- group_by(g_dose_add, ID, .add = FALSE)
+  expect_identical(dplyr::group_vars(g_dose_rep$data), "ID")
+
+  g_res_1 <- group_by(myres, study)
+  g_res_add <- group_by(g_res_1, ID, .add = TRUE)
+  expect_identical(dplyr::group_vars(g_res_add$result), c("study", "ID"))
+  g_res_rep <- group_by(g_res_add, ID, .add = FALSE)
+  expect_identical(dplyr::group_vars(g_res_rep$result), "ID")
+
+  # .drop = FALSE keeps empty factor levels and is preserved by group_by_drop_default()
+  expect_true(dplyr::group_by_drop_default(myconc))
+  expect_true(dplyr::group_by_drop_default(mydose))
+  expect_true(dplyr::group_by_drop_default(myres))
+
+  g_conc_nodrop <- group_by(myconc, study, .drop = FALSE)
+  expect_false(dplyr::group_by_drop_default(g_conc_nodrop))
+  expect_identical(nrow(dplyr::group_data(g_conc_nodrop$data)), 2L)
+
+  g_conc_nodrop_add <- group_by(g_conc_nodrop, ID, .add = TRUE)
+  expect_identical(dplyr::group_vars(g_conc_nodrop_add$data), c("study", "ID"))
+  expect_false(dplyr::group_by_drop_default(g_conc_nodrop_add))
+  expect_identical(nrow(dplyr::group_data(g_conc_nodrop_add$data)), 3L)
+
+  g_conc_drop_override <- group_by(g_conc_nodrop, ID, .add = TRUE, .drop = TRUE)
+  expect_true(dplyr::group_by_drop_default(g_conc_drop_override))
+  expect_identical(nrow(dplyr::group_data(g_conc_drop_override$data)), 2L)
+
+  g_dose_nodrop <- group_by(mydose, study, .drop = FALSE)
+  expect_false(dplyr::group_by_drop_default(g_dose_nodrop))
+  g_dose_nodrop_add <- group_by(g_dose_nodrop, ID, .add = TRUE)
+  expect_false(dplyr::group_by_drop_default(g_dose_nodrop_add))
+  expect_identical(dplyr::group_vars(g_dose_nodrop_add$data), c("study", "ID"))
+
+  g_res_nodrop <- group_by(myres, study, .drop = FALSE)
+  expect_false(dplyr::group_by_drop_default(g_res_nodrop))
+  g_res_nodrop_add <- group_by(g_res_nodrop, ID, .add = TRUE)
+  expect_false(dplyr::group_by_drop_default(g_res_nodrop_add))
+  expect_identical(dplyr::group_vars(g_res_nodrop_add$result), c("study", "ID"))
+
+  # Ungroup resets group_by_drop_default() back to TRUE
+  expect_true(dplyr::group_by_drop_default(ungroup(g_conc_nodrop)))
+
+  # Sparse PKNCAconc uses data_sparse for group_by and group_by_drop_default
+  sp_conc <- PKNCAconc(d_conc, conc ~ time | study + ID, sparse = TRUE)
+  g_sp <- group_by(sp_conc, study, .drop = FALSE)
+  expect_false(dplyr::group_by_drop_default(g_sp))
+  g_sp_add <- group_by(g_sp, ID, .add = TRUE)
+  expect_identical(dplyr::group_vars(g_sp_add$data_sparse), c("study", "ID"))
+  expect_false(dplyr::group_by_drop_default(g_sp_add))
+
+  # Zero-row grouped object preserves groups and .drop = FALSE
+  g_zero <- filter(g_conc_nodrop, ID == 999)
+  expect_identical(nrow(g_zero$data), 0L)
+  expect_false(dplyr::group_by_drop_default(g_zero))
+  g_zero_add <- group_by(g_zero, ID, .add = TRUE)
+  expect_identical(dplyr::group_vars(g_zero_add$data), c("study", "ID"))
+  expect_false(dplyr::group_by_drop_default(g_zero_add))
+})

@@ -147,11 +147,18 @@ mutate_PKNCA <- function(.data, ...) {
   ret[[dataname]] <- dplyr::mutate(.data[[dataname]], ...)
   ret
 }
-group_by_PKNCA <- function(.data, ..., .add = FALSE, .drop = dplyr::group_by_drop_default(.data)) {
+group_by_PKNCA <- function(.data,
+                           ...,
+                           .add = FALSE,
+                           .drop = dplyr::group_by_drop_default(.data)) {
   dataname <- getDataName(.data)
   ret <- .data
-  ret[[dataname]] <- dplyr::group_by(.data[[dataname]], ..., .add = FALSE, .drop = .drop)
+  ret[[dataname]] <-
+    dplyr::group_by(.data[[dataname]], ..., .add = .add, .drop = .drop)
   ret
+}
+group_by_drop_default_PKNCA <- function(.tbl) {
+  dplyr::group_by_drop_default(.tbl[[getDataName(.tbl)]])
 }
 ungroup_PKNCA <- function(x, ...) {
   dataname <- getDataName(x)
@@ -282,3 +289,13 @@ ungroup.PKNCAconc <- ungroup_PKNCA
 #' @rdname group_by.PKNCAresults
 #' @export
 ungroup.PKNCAdose <- ungroup_PKNCA
+#' @rdname group_by.PKNCAresults
+#' @param .tbl A `PKNCAconc`, `PKNCAdose`, or `PKNCAresults` object.
+#' @exportS3Method dplyr::group_by_drop_default
+group_by_drop_default.PKNCAresults <- group_by_drop_default_PKNCA
+#' @rdname group_by.PKNCAresults
+#' @exportS3Method dplyr::group_by_drop_default
+group_by_drop_default.PKNCAconc <- group_by_drop_default_PKNCA
+#' @rdname group_by.PKNCAresults
+#' @exportS3Method dplyr::group_by_drop_default
+group_by_drop_default.PKNCAdose <- group_by_drop_default_PKNCA

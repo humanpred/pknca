@@ -7,6 +7,9 @@
 \alias{ungroup.PKNCAresults}
 \alias{ungroup.PKNCAconc}
 \alias{ungroup.PKNCAdose}
+\alias{group_by_drop_default.PKNCAresults}
+\alias{group_by_drop_default.PKNCAconc}
+\alias{group_by_drop_default.PKNCAdose}
 \title{dplyr grouping for PKNCA}
 \usage{
 \method{group_by}{PKNCAresults}(.data, ..., .add = FALSE, .drop = dplyr::group_by_drop_default(.data))
@@ -20,6 +23,12 @@
 \method{ungroup}{PKNCAconc}(x, ...)
 
 \method{ungroup}{PKNCAdose}(x, ...)
+
+\method{group_by_drop_default}{PKNCAresults}(.tbl)
+
+\method{group_by_drop_default}{PKNCAconc}(.tbl)
+
+\method{group_by_drop_default}{PKNCAdose}(.tbl)
 }
 \arguments{
 \item{.data}{A data frame, data frame extension (e.g. a tibble), or a
@@ -42,6 +51,8 @@ data? The default is \code{TRUE} except when \code{.data} has been previously
 grouped with \code{.drop = FALSE}. See \code{\link[dplyr:group_by_drop_default]{group_by_drop_default()}} for details.}
 
 \item{x}{A \code{\link[dplyr:tbl]{tbl()}}}
+
+\item{.tbl}{A \code{PKNCAconc}, \code{PKNCAdose}, or \code{PKNCAresults} object.}
 }
 \description{
 dplyr grouping for PKNCA

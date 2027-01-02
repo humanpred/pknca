@@ -1129,6 +1129,173 @@ test_that("summary.PKNCAdose summarizes formula, route, duration, and groups", {
   expect_equal(out_na_dur[5], "Duration: NA")
 })
 
+test_that("getDepVar and getIndepVar on PKNCAdose match across data.frame, tibble, and grouped data", {
+  d_dose <- data.frame(
+    trt = c("A", "A", "B"),
+    ID = 1:3,
+    time = c(0, 0, 0),
+    dose = c(100, NA_real_, 50)
+  )
+  dose_df <- PKNCAdose(d_dose, dose ~ time | trt + ID)
+  dose_grp <- dplyr::group_by(dose_df, ID)
+  dose_tbl <- dplyr::ungroup(dose_grp)
+
+  expect_s3_class(dose_grp$data, "grouped_df")
+  expect_s3_class(dose_tbl$data, "tbl_df")
+  expect_false(inherits(dose_tbl$data, "grouped_df"))
+
+  # Two-sided formula
+  expect_identical(getDepVar(dose_df), d_dose$dose)
+  expect_identical(getDepVar(dose_tbl), d_dose$dose)
+  expect_identical(getDepVar(dose_grp), d_dose$dose)
+  expect_identical(getIndepVar(dose_df), d_dose$time)
+  expect_identical(getIndepVar(dose_tbl), d_dose$time)
+  expect_identical(getIndepVar(dose_grp), d_dose$time)
+
+  # One-sided formulas (missing LHS or RHS)
+  dose_nodose <- PKNCAdose(d_dose, ~ time | trt + ID)
+  dose_nodose_grp <- dplyr::group_by(dose_nodose, ID)
+  dose_nodose_tbl <- dplyr::ungroup(dose_nodose_grp)
+  expect_identical(getDepVar(dose_nodose_tbl), rep(NA_integer_, 3))
+  expect_identical(getDepVar(dose_nodose_grp), rep(NA_integer_, 3))
+  expect_identical(getIndepVar(dose_nodose_tbl), d_dose$time)
+  expect_identical(getIndepVar(dose_nodose_grp), d_dose$time)
+
+  dose_notime <- PKNCAdose(d_dose, dose ~ . | trt + ID)
+  dose_notime_grp <- dplyr::group_by(dose_notime, ID)
+  dose_notime_tbl <- dplyr::ungroup(dose_notime_grp)
+  expect_identical(getDepVar(dose_notime_tbl), d_dose$dose)
+  expect_identical(getDepVar(dose_notime_grp), d_dose$dose)
+  expect_identical(getIndepVar(dose_notime_tbl), rep(NA_integer_, 3))
+  expect_identical(getIndepVar(dose_notime_grp), rep(NA_integer_, 3))
+
+  # Single-row degenerate input
+  dose_one_grp <- dplyr::filter(dose_grp, ID == 1)
+  dose_one_tbl <- dplyr::ungroup(dose_one_grp)
+  expect_identical(getDepVar(dose_one_grp), 100)
+  expect_identical(getDepVar(dose_one_tbl), 100)
+  expect_identical(getIndepVar(dose_one_grp), 0)
+  expect_identical(getIndepVar(dose_one_tbl), 0)
+
+  # Zero-row degenerate input
+  dose_zero_df <- dplyr::filter(dose_df, ID == 999)
+  dose_zero_grp <- dplyr::filter(dose_grp, ID == 999)
+  dose_zero_tbl <- dplyr::ungroup(dose_zero_grp)
+  expect_identical(getDepVar(dose_zero_df), numeric(0))
+  expect_identical(getDepVar(dose_zero_tbl), numeric(0))
+  expect_identical(getDepVar(dose_zero_grp), numeric(0))
+  expect_identical(getIndepVar(dose_zero_df), numeric(0))
+  expect_identical(getIndepVar(dose_zero_tbl), numeric(0))
+  expect_identical(getIndepVar(dose_zero_grp), numeric(0))
+
+  # Zero-row one-sided formulas
+  expect_identical(
+    getDepVar(dplyr::filter(dose_nodose_grp, ID == 999)),
+    integer(0)
+  )
+  expect_identical(
+    getIndepVar(dplyr::filter(dose_notime_grp, ID == 999)),
+    integer(0)
+  )
+})
+
+test_that("negative dose is refused across plain, grouped, ungrouped, and joined paths", {
+  d_conc <- data.frame(
+    ID = rep(1:2, each = 4),
+    time = rep(c(0, 1, 2, 4), 2),
+    conc = c(0, 10, 5, 2, 0, 8, 4, 1)
+  )
+  d_dose <- data.frame(ID = 1:2, time = 0, dose = 100)
+  iv <- data.frame(start = 0, end = 4, cl.last = TRUE)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | ID)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | ID)
+
+  # Plain constructor and plain mutate
+  expect_error(
+    PKNCAdose(data.frame(ID = 1, time = 0, dose = -10), dose ~ time | ID),
+    class = "pknca_error_dose_negative"
+  )
+  dose_plain <- dplyr::mutate(o_dose, dose = -10)
+  expect_error(
+    pk.nca(PKNCAdata(o_conc, dose_plain, intervals = iv)),
+    class = "pknca_error_dose_negative"
+  )
+
+  # Grouped mutate
+  dose_grouped <- dplyr::mutate(dplyr::group_by(o_dose, ID), dose = -10)
+  expect_s3_class(dose_grouped$data, "grouped_df")
+  expect_error(
+    pk.nca(PKNCAdata(o_conc, dose_grouped, intervals = iv)),
+    class = "pknca_error_dose_negative"
+  )
+
+  # Grouped -> mutate -> ungroup
+  dose_ungrouped <- dplyr::ungroup(dose_grouped)
+  expect_s3_class(dose_ungrouped$data, "tbl_df")
+  expect_false(inherits(dose_ungrouped$data, "grouped_df"))
+  expect_error(
+    pk.nca(PKNCAdata(o_conc, dose_ungrouped, intervals = iv)),
+    class = "pknca_error_dose_negative"
+  )
+
+  # Joined (plain and tibble/grouped)
+  mult_tbl <- tibble::tibble(ID = 1:2, mult = c(-1, 1))
+  dose_join_plain <- dplyr::mutate(
+    dplyr::left_join(o_dose, mult_tbl, by = "ID"),
+    dose = dose * mult
+  )
+  expect_error(
+    pk.nca(PKNCAdata(o_conc, dose_join_plain, intervals = iv)),
+    class = "pknca_error_dose_negative"
+  )
+
+  dose_join_tbl <- dplyr::mutate(
+    dplyr::left_join(dplyr::ungroup(dplyr::group_by(o_dose, ID)), mult_tbl, by = "ID"),
+    dose = dose * mult
+  )
+  expect_s3_class(dose_join_tbl$data, "tbl_df")
+  expect_error(
+    pk.nca(PKNCAdata(o_conc, dose_join_tbl, intervals = iv)),
+    class = "pknca_error_dose_negative"
+  )
+
+  extra_row <- data.frame(
+    ID = 3L,
+    time = 0,
+    dose = -5,
+    exclude = NA_character_,
+    route = "extravascular",
+    duration = 0
+  )
+  dose_full_join <- dplyr::full_join(
+    dplyr::group_by(o_dose, ID),
+    extra_row,
+    by = c("ID", "time", "dose", "exclude", "route", "duration")
+  )
+  expect_error(
+    pk.nca(PKNCAdata(o_conc, dose_full_join, intervals = iv)),
+    class = "pknca_error_dose_negative"
+  )
+
+  # Non-negative, zero, NA, and excluded negative doses remain allowed on tibbles
+  dose_ok <- dplyr::ungroup(
+    dplyr::mutate(
+      dplyr::group_by(o_dose, ID),
+      dose = ifelse(ID == 1, 0, NA_real_)
+    )
+  )
+  expect_no_error(assert_dose_not_negative(dose_ok))
+
+  dose_excl <- dplyr::ungroup(
+    dplyr::mutate(
+      dplyr::group_by(o_dose, ID),
+      dose = ifelse(ID == 1, -10, 100),
+      exclude = ifelse(ID == 1, "bad", NA_character_)
+    )
+  )
+  expect_no_error(assert_dose_not_negative(dose_excl))
+})
+
 test_that("PKNCAdose() keeps factor doseu column as given", {
   d_char <- data.frame(
     subject = c(1L, 2L),

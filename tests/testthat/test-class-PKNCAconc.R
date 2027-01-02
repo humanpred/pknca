@@ -1602,6 +1602,94 @@ test_that("pk.nca() on dense and sparse fixtures matches recorded baseline", {
   )
 })
 
+test_that("getDepVar, getIndepVar, and print.PKNCAconc match across data.frame, tibble, and grouped data", {
+  d_conc <- data.frame(
+    ID = rep(1:2, each = 3),
+    time = rep(c(0, 1, 2), 2),
+    conc = c(0, 10, NA_real_, 0, 8, 4)
+  )
+  conc_df <- PKNCAconc(d_conc, conc ~ time | ID)
+  conc_grp <- dplyr::group_by(conc_df, ID)
+  conc_tbl <- dplyr::ungroup(conc_grp)
+
+  expect_s3_class(conc_grp$data, "grouped_df")
+  expect_s3_class(conc_tbl$data, "tbl_df")
+  expect_false(inherits(conc_tbl$data, "grouped_df"))
+
+  # Dense extractors return identical vectors for all three representations
+  expect_identical(getDepVar(conc_df), d_conc$conc)
+  expect_identical(getDepVar(conc_tbl), d_conc$conc)
+  expect_identical(getDepVar(conc_grp), d_conc$conc)
+  expect_identical(getIndepVar(conc_df), d_conc$time)
+  expect_identical(getIndepVar(conc_tbl), d_conc$time)
+  expect_identical(getIndepVar(conc_grp), d_conc$time)
+
+  # Subject count in print matches for 2 subjects
+  out_df <- utils::capture.output(print(conc_df, n = 0))
+  out_tbl <- utils::capture.output(print(conc_tbl, n = 0))
+  out_grp <- utils::capture.output(print(conc_grp, n = 0))
+  expect_identical(out_df[5], "With 2 subjects defined in the 'ID' column.")
+  expect_identical(out_tbl, out_df)
+  expect_identical(out_grp, out_df)
+
+  # Single-row degenerate input
+  conc_one_df <- dplyr::filter(conc_df, ID == 1, time == 1)
+  conc_one_grp <- dplyr::filter(conc_grp, ID == 1, time == 1)
+  conc_one_tbl <- dplyr::ungroup(conc_one_grp)
+  expect_identical(getDepVar(conc_one_df), 10)
+  expect_identical(getDepVar(conc_one_tbl), 10)
+  expect_identical(getDepVar(conc_one_grp), 10)
+  expect_identical(getIndepVar(conc_one_df), 1)
+  expect_identical(getIndepVar(conc_one_tbl), 1)
+  expect_identical(getIndepVar(conc_one_grp), 1)
+  expect_identical(
+    utils::capture.output(print(conc_one_grp, n = 0))[5],
+    "With 1 subjects defined in the 'ID' column."
+  )
+
+  # Zero-row degenerate input
+  conc_zero_df <- dplyr::filter(conc_df, ID == 999)
+  conc_zero_grp <- dplyr::filter(conc_grp, ID == 999)
+  conc_zero_tbl <- dplyr::ungroup(conc_zero_grp)
+  expect_identical(getDepVar(conc_zero_df), numeric(0))
+  expect_identical(getDepVar(conc_zero_tbl), numeric(0))
+  expect_identical(getDepVar(conc_zero_grp), numeric(0))
+  expect_identical(getIndepVar(conc_zero_df), numeric(0))
+  expect_identical(getIndepVar(conc_zero_tbl), numeric(0))
+  expect_identical(getIndepVar(conc_zero_grp), numeric(0))
+  expect_identical(
+    utils::capture.output(print(conc_zero_df, n = 0))[5],
+    "With 0 subjects defined in the 'ID' column."
+  )
+  expect_identical(
+    utils::capture.output(print(conc_zero_tbl, n = 0))[5],
+    "With 0 subjects defined in the 'ID' column."
+  )
+  expect_identical(
+    utils::capture.output(print(conc_zero_grp, n = 0))[5],
+    "With 0 subjects defined in the 'ID' column."
+  )
+
+  # Sparse PKNCAconc behaves identically
+  sp_df <- PKNCAconc(d_conc, conc ~ time | ID, sparse = TRUE)
+  sp_grp <- dplyr::group_by(sp_df, ID)
+  sp_tbl <- dplyr::ungroup(sp_grp)
+  expect_identical(getDepVar(sp_tbl), d_conc$conc)
+  expect_identical(getDepVar(sp_grp), d_conc$conc)
+  expect_identical(getIndepVar(sp_tbl), d_conc$time)
+  expect_identical(getIndepVar(sp_grp), d_conc$time)
+  expect_identical(
+    utils::capture.output(print(sp_grp, n = 0))[5],
+    "With 2 subjects defined in the 'ID' column."
+  )
+  sp_zero_grp <- dplyr::filter(sp_grp, ID == 999)
+  expect_identical(getDepVar(sp_zero_grp), numeric(0))
+  expect_identical(
+    utils::capture.output(print(sp_zero_grp, n = 0))[5],
+    "With 0 subjects defined in the 'ID' column."
+  )
+})
+
 test_that("PKNCAconc() keeps factor unit columns as given", {
   d_char <- data.frame(
     subject = c(1L, 1L, 2L, 2L),
