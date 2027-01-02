@@ -34,7 +34,8 @@ be_within_var(
   reference_value,
   model_type = c("anova", "nlme", "isc"),
   alpha = 0.1,
-  sequence = NULL
+  sequence = NULL,
+  comparison = c("pairwise", "all_arms")
 )
 ```
 
@@ -74,19 +75,50 @@ be_within_var(
 
   The column name of the randomization sequence, used by
   `model_type = "isc"`. When `NULL`, a subject's sequence is its
-  treatment-by-period pattern.
+  treatment-by-period pattern (derived within each reference-test subset
+  under `comparison = "pairwise"`).
+
+- comparison:
+
+  How studies with more than two treatment arms are analyzed:
+  `"pairwise"` (the default, matching
+  [`be_assess()`](https://humanpred.github.io/pknca/reference/be_assess.md))
+  subsets `data` to the reference and each test formulation in turn
+  (including derived sequences for `model_type = "isc"` with
+  `sequence = NULL`, and the full-replicate requirement of
+  `model_type = "nlme"`), while `"all_arms"` analyzes all formulations
+  together (fitting a single mixed model for `model_type = "nlme"`).
+  Two-arm studies are unaffected.
 
 ## Value
 
 An object of class `be_within_var`: a list with `swR`, `swT`, `s2wR`,
 `s2wT`, `cvwr_percent`, `cvwt_percent`, `df_wR`, `df_wT`, `sw_ratio` (=
 `swT`/`swR`), `sw_ratio_ci_upper` (the upper `1 - alpha` confidence
-bound of the ratio), `model_type`, and `alpha`. `swT` and the ratio are
-`NA` when the test formulation is not replicated (for example a partial
-replicate design), with `NA` degrees of freedom. A formulation that is
-replicated but whose replicates leave no residual degrees of freedom
-(too few subjects with replicate administrations) also has `NA`
-variances, with 0 degrees of freedom.
+bound of the ratio), `model_type`, `alpha`, and `comparison`. When
+`data` contains a single test formulation (or only the reference), every
+element is an unnamed scalar under either `comparison`. When `data`
+contains more than one test formulation, multi-arm outputs are named and
+ordered by the sorted test levels: under `comparison = "pairwise"`, both
+the reference quantities (`swR`, `s2wR`, `cvwr_percent`, `df_wR`) and
+the test-arm quantities (`swT`, `s2wT`, `cvwt_percent`, `df_wT`,
+`sw_ratio`, `sw_ratio_ci_upper`) are named vectors with one element per
+test level (for `"anova"` and `"isc"` with a fixed `sequence`, the
+reference values repeat across test levels; for `"nlme"`, and for
+`"isc"` with `sequence = NULL` when derived sequences differ by pair,
+they are computed per pair); under `comparison = "all_arms"`, the
+reference quantities remain unnamed scalars and only the test-arm
+quantities are named vectors. `swT` and the ratio are `NA` for any test
+formulation that is not replicated (for example a partial replicate
+design), with `NA` degrees of freedom; a formulation that is replicated
+but whose replicates leave no residual degrees of freedom (too few
+subjects with replicate administrations) also has `NA` variances, with 0
+degrees of freedom. For `model_type = "nlme"` under
+`comparison = "pairwise"`, when a test arm is not estimable (not
+replicated or with 0 residual degrees of freedom), that pair's reference
+values (`swR`, `s2wR`, `cvwr_percent`, and `df_wR`) are `NA` too (the
+reference variance comes from the pair's joint fit) without stopping
+estimable pairs, and an error is signaled only if no pair is estimable.
 
 ## See also
 

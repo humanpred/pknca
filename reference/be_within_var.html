@@ -126,7 +126,8 @@ requires a fully replicated design; it can differ slightly from <code>"anova"</c
 <span>  <span class="va">reference_value</span>,</span>
 <span>  model_type <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"anova"</span>, <span class="st">"nlme"</span>, <span class="st">"isc"</span><span class="op">)</span>,</span>
 <span>  alpha <span class="op">=</span> <span class="fl">0.1</span>,</span>
-<span>  sequence <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  sequence <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  comparison <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"pairwise"</span>, <span class="st">"all_arms"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -168,7 +169,18 @@ index drugs).</p></dd>
 <dt id="arg-sequence">sequence<a class="anchor" aria-label="anchor" href="#arg-sequence"></a></dt>
 <dd><p>The column name of the randomization sequence, used by
 <code>model_type = "isc"</code>.  When <code>NULL</code>, a subject's sequence is its
-treatment-by-period pattern.</p></dd>
+treatment-by-period pattern (derived within each reference-test subset
+under <code>comparison = "pairwise"</code>).</p></dd>
+
+
+<dt id="arg-comparison">comparison<a class="anchor" aria-label="anchor" href="#arg-comparison"></a></dt>
+<dd><p>How studies with more than two treatment arms are
+analyzed: <code>"pairwise"</code> (the default, matching <code><a href="be_assess.html">be_assess()</a></code>) subsets
+<code>data</code> to the reference and each test formulation in turn (including
+derived sequences for <code>model_type = "isc"</code> with <code>sequence = NULL</code>, and
+the full-replicate requirement of <code>model_type = "nlme"</code>), while
+<code>"all_arms"</code> analyzes all formulations together (fitting a single mixed
+model for <code>model_type = "nlme"</code>).  Two-arm studies are unaffected.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -176,12 +188,29 @@ treatment-by-period pattern.</p></dd>
     <p>An object of class <code>be_within_var</code>: a list with <code>swR</code>, <code>swT</code>,
 <code>s2wR</code>, <code>s2wT</code>, <code>cvwr_percent</code>, <code>cvwt_percent</code>, <code>df_wR</code>, <code>df_wT</code>,
 <code>sw_ratio</code> (= <code>swT</code>/<code>swR</code>), <code>sw_ratio_ci_upper</code> (the upper <code>1 - alpha</code>
-confidence bound of the ratio), <code>model_type</code>, and <code>alpha</code>.  <code>swT</code> and the
-ratio are <code>NA</code> when the test formulation is not replicated (for example a
-partial replicate design), with <code>NA</code> degrees of freedom.  A formulation
-that is replicated but whose replicates leave no residual degrees of
-freedom (too few subjects with replicate administrations) also has <code>NA</code>
-variances, with 0 degrees of freedom.</p>
+confidence bound of the ratio), <code>model_type</code>, <code>alpha</code>, and <code>comparison</code>.
+When <code>data</code> contains a single test formulation (or only the reference),
+every element is an unnamed scalar under either <code>comparison</code>.  When
+<code>data</code> contains more than one test formulation, multi-arm outputs are
+named and ordered by the sorted test levels: under <code>comparison = "pairwise"</code>, both the reference quantities (<code>swR</code>, <code>s2wR</code>,
+<code>cvwr_percent</code>, <code>df_wR</code>) and the test-arm quantities (<code>swT</code>, <code>s2wT</code>,
+<code>cvwt_percent</code>, <code>df_wT</code>, <code>sw_ratio</code>, <code>sw_ratio_ci_upper</code>) are named
+vectors with one element per test level (for <code>"anova"</code> and <code>"isc"</code> with
+a fixed <code>sequence</code>, the reference values repeat across test levels; for
+<code>"nlme"</code>, and for <code>"isc"</code> with <code>sequence = NULL</code> when derived sequences
+differ by pair, they are computed per pair); under <code>comparison = "all_arms"</code>, the reference quantities remain unnamed scalars and only
+the test-arm quantities are named vectors.  <code>swT</code> and the ratio are <code>NA</code>
+for any test formulation that is not replicated (for example a partial
+replicate design), with <code>NA</code> degrees of freedom; a formulation that is
+replicated but whose replicates leave no residual degrees of freedom
+(too few subjects with replicate administrations) also has <code>NA</code>
+variances, with 0 degrees of freedom.  For <code>model_type = "nlme"</code> under
+<code>comparison = "pairwise"</code>, when a test arm is not estimable (not
+replicated or with 0 residual degrees of freedom), that pair's
+reference values (<code>swR</code>, <code>s2wR</code>, <code>cvwr_percent</code>, and <code>df_wR</code>) are <code>NA</code>
+too (the reference variance comes from the pair's joint fit) without
+stopping estimable pairs, and an error is signaled only if no pair is
+estimable.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
