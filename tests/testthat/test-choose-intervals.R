@@ -3533,3 +3533,167 @@ test_that("CDISC export defaults to extravascular when route column is absent fr
   expect_identical(d_cdisc$PPENINT, "PT2H")
   expect_identical(d_cdisc$PPTPTREF, "LAST DOSE PRIOR TO INTERVAL")
 })
+
+# Counter and spy helper for check.interval.specification() in interval selection
+pknca_test_choose_check_calls <- new.env(parent = emptyenv())
+pknca_test_choose_check_orig <- check.interval.specification
+pknca_test_choose_check_counting <- function(x, impute = NA_character_) {
+  pknca_test_choose_check_calls$n <- pknca_test_choose_check_calls$n + 1L
+  pknca_test_choose_check_orig(x = x, impute = impute)
+}
+
+test_that("legacy_interval_table reuses cached template and validates bounds", {
+  local_interval_cols()
+  PKNCA:::interval_cols_clear_caches()
+
+  pknca_test_choose_check_calls$n <- 0L
+  testthat::local_mocked_bindings(
+    check.interval.specification = pknca_test_choose_check_counting,
+    .package = "PKNCA"
+  )
+
+  t1 <- PKNCA:::legacy_interval_table(0, 24)
+  t2 <- PKNCA:::legacy_interval_table(c(0, 24), c(24, 48))
+  expect_identical(pknca_test_choose_check_calls$n, 1L)
+  expect_identical(
+    t1,
+    pknca_test_choose_check_orig(
+      data.frame(start = 0, end = 24, auclast = TRUE, cmax = TRUE, tmax = TRUE)
+    )
+  )
+  expect_identical(
+    t2,
+    pknca_test_choose_check_orig(
+      data.frame(
+        start = c(0, 24),
+        end = c(24, 48),
+        auclast = TRUE,
+        cmax = TRUE,
+        tmax = TRUE
+      )
+    )
+  )
+
+  # Degenerate and invalid bounds signal the same classed errors
+  expect_error(
+    PKNCA:::legacy_interval_table(numeric(0), numeric(0)),
+    class = "pknca_error_interval_no_rows"
+  )
+  expect_error(
+    PKNCA:::legacy_interval_table(NA_real_, 24),
+    class = "pknca_error_interval_na_start"
+  )
+  expect_error(
+    PKNCA:::legacy_interval_table("0", 24),
+    class = "pknca_error_interval_start_end_not_numeric"
+  )
+  expect_error(
+    PKNCA:::legacy_interval_table(24, 12),
+    class = "pknca_error_interval_end_not_after_start"
+  )
+
+  # Adding a parameter rebuilds the cached legacy template once
+  add.interval.col(
+    name = "pknca_test_legacy_tmpl_param",
+    FUN = "pk.calc.cmax",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "Test col",
+    desc = "Test col"
+  )
+  t3 <- PKNCA:::legacy_interval_table(0, 24)
+  expect_identical(pknca_test_choose_check_calls$n, 2L)
+  expect_true("pknca_test_legacy_tmpl_param" %in% names(t3))
+  expect_identical(t3$pknca_test_legacy_tmpl_param, FALSE)
+})
+
+test_that("PKNCAdata avoids per-subject check.interval.specification for legacy and user single.dose.aucs", {
+  local_interval_cols()
+  local_pknca_options(.default = TRUE)
+  PKNCA:::interval_cols_clear_caches()
+
+  d_conc_1 <- data.frame(
+    subject = rep(1:5, each = 5L),
+    time = rep(c(0, 1, 2, 6, 12), 5L),
+    conc = rep(c(0, 10, 8, 4, 1), 5L)
+  )
+  d_dose_1 <- data.frame(subject = 1:5, time = c(0, 2, 4, 0, 1), dose = 100)
+  o_conc_1 <- PKNCAconc(d_conc_1, conc ~ time | subject)
+  o_dose_1 <- PKNCAdose(d_dose_1, dose ~ time | subject)
+
+  d_conc_3 <- data.frame(
+    subject = rep(1:5, each = 10L),
+    time = rep(c(0, 1, 8, 24, 25, 32, 48, 49, 56, 72), 5L),
+    conc = rep(c(0, 10, 4, 1, 11, 5, 1.2, 12, 6, 1.3), 5L)
+  )
+  d_dose_3 <- expand.grid(subject = 1:5, time = c(0, 24, 48), dose = 100)
+  o_conc_3 <- PKNCAconc(d_conc_3, conc ~ time | subject)
+  o_dose_3 <- PKNCAdose(d_dose_3, dose ~ time | subject)
+
+  custom_sd <- data.frame(start = 0, end = c(6, 12), cmax = c(TRUE, FALSE), auclast = c(FALSE, TRUE))
+
+  # Warm up registry caches before counting
+  invisible(PKNCA:::default_single_dose_aucs())
+  invisible(PKNCA:::legacy_interval_template())
+
+  pknca_test_choose_check_calls$n <- 0L
+  testthat::local_mocked_bindings(
+    check.interval.specification = pknca_test_choose_check_counting,
+    .package = "PKNCA"
+  )
+
+  # Legacy 1-dose: no per-subject check.interval.specification calls
+  o_leg1 <- PKNCAdata(
+    o_conc_1, o_dose_1,
+    options = list(auto.interval.method = "legacy")
+  )
+  expect_identical(pknca_test_choose_check_calls$n, 0L)
+  expect_equal(o_leg1$intervals$start, rep(d_dose_1$time, each = 2L))
+  expect_equal(o_leg1$intervals$end, rep(d_dose_1$time, each = 2L) + c(24, Inf))
+  # Stored global default was not mutated by shifting
+  expect_equal(PKNCA.options("single.dose.aucs")$start, c(0, 0))
+
+  # Legacy 3-dose: no per-subject check.interval.specification calls
+  o_leg3 <- PKNCAdata(
+    o_conc_3, o_dose_3,
+    options = list(auto.interval.method = "legacy")
+  )
+  expect_identical(pknca_test_choose_check_calls$n, 0L)
+  expect_equal(nrow(o_leg3$intervals), 15L)
+
+  # Builder 3-dose: no per-subject check.interval.specification calls
+  o_bld3 <- PKNCAdata(o_conc_3, o_dose_3)
+  expect_identical(pknca_test_choose_check_calls$n, 0L)
+  expect_equal(nrow(o_bld3$intervals), 15L)
+
+  # User single.dose.aucs via PKNCAdata(options = ): validated once, not per subject
+  o_opt_sd <- PKNCAdata(
+    o_conc_1, o_dose_1,
+    options = list(single.dose.aucs = custom_sd)
+  )
+  expect_identical(pknca_test_choose_check_calls$n, 1L)
+  expect_equal(o_opt_sd$intervals$start, rep(d_dose_1$time, each = 2L))
+  expect_equal(o_opt_sd$intervals$end, rep(d_dose_1$time, each = 2L) + c(6, 12))
+
+  # User single.dose.aucs via global PKNCA.options(): 0 per-subject calls
+  PKNCA.options(single.dose.aucs = custom_sd)
+  pknca_test_choose_check_calls$n <- 0L
+  o_glob_sd <- PKNCAdata(o_conc_1, o_dose_1)
+  expect_identical(pknca_test_choose_check_calls$n, 0L)
+  expect_identical(o_glob_sd$intervals, o_opt_sd$intervals)
+
+  # After add.interval.col(), stale global single.dose.aucs is normalized once
+  add.interval.col(
+    name = "pknca_test_stale_sd_param",
+    FUN = "pk.calc.cmax",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "Test col",
+    desc = "Test col"
+  )
+  pknca_test_choose_check_calls$n <- 0L
+  o_stale <- PKNCAdata(o_conc_1, o_dose_1)
+  expect_identical(pknca_test_choose_check_calls$n, 2L)
+  expect_true("pknca_test_stale_sd_param" %in% names(o_stale$intervals))
+  expect_identical(o_stale$intervals$pknca_test_stale_sd_param, rep(FALSE, 10L))
+})

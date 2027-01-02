@@ -317,6 +317,8 @@ test_that("interval_cols_clear_caches() clears every cache of the registry, and 
   PKNCA:::interval_consistent_sets()
   PKNCA:::interval_auc_params()
   PKNCA:::pknca_interval_context()
+  PKNCA:::default_single_dose_aucs()
+  PKNCA:::legacy_interval_template()
   get.parameter.deps("half.life")
   cache_names <- PKNCA:::interval_cols_cache_names()
   expect_equal(
@@ -324,7 +326,8 @@ test_that("interval_cols_clear_caches() clears every cache of the registry, and 
     c(
       "parameter_classification", "auc_basis_families", "interval.cols_derived",
       "interval_consistent_sets", "interval_auc_params", "parameter_deps_index",
-      "interval_table_context"
+      "interval_table_context", "default_single_dose_aucs",
+      "legacy_interval_template"
     )
   )
   for (cache_name in cache_names) {

@@ -257,7 +257,8 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
   # use a marked merged copy for internal option reads below.
   ret$options <- validate_pknca_options(options)
   options_merged <- mark_pknca_options_merged(
-    merge_pknca_options(options = ret$options)
+    merge_pknca_options(options = ret$options),
+    user_names = names(ret$options)
   )
 
   # Which profiles the automatic reference finder may use for secondary
@@ -319,6 +320,12 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
         options = options_merged
       )
     user_single_dose_aucs <- ret$options[["single.dose.aucs"]]
+    # Bring a stored global single.dose.aucs table up to date with any
+    # parameters registered after it was set, once before the group loop.
+    if (!interval_spec_has_current_cols(options_merged[["single.dose.aucs"]])) {
+      options_merged[["single.dose.aucs"]] <-
+        check.interval.specification(options_merged[["single.dose.aucs"]])
+    }
     used_single_dose_aucs <- FALSE
     for (idx in seq_len(nrow(n_conc_dose))) {
       current_conc <- n_conc_dose$data_conc[[idx]]
@@ -345,7 +352,6 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
                 current_conc$time,
                 current_dose$time,
                 options = options_merged,
-                single.dose.aucs = user_single_dose_aucs,
                 sparse = is_sparse_pk(ret$conc),
                 time.conc.nominal = current_conc[["time.nominal"]],
                 time.dosing.nominal = current_dose[["time.nominal"]],
@@ -361,7 +367,6 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
                 current_conc$time,
                 current_dose$time,
                 options = options_merged,
-                single.dose.aucs = user_single_dose_aucs,
                 route = dose_route_for_intervals(
                   route = current_dose$route,
                   duration = current_dose$duration

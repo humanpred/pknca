@@ -2313,3 +2313,103 @@ test_that("is_default_single_dose_aucs handles defaults, registry additions, and
     )
   )
 })
+
+# Counter and spy helpers for default_single_dose_aucs() cache tests
+pknca_test_sd_default_calls <- new.env(parent = emptyenv())
+pknca_test_sd_defaults_orig <- PKNCA_options_defaults
+pknca_test_sd_defaults_counting <- function(name = NULL) {
+  if (identical(name, "single.dose.aucs")) {
+    pknca_test_sd_default_calls$n <- pknca_test_sd_default_calls$n + 1L
+  }
+  pknca_test_sd_defaults_orig(name = name)
+}
+
+pknca_test_check_spec_calls <- new.env(parent = emptyenv())
+pknca_test_check_spec_orig <- check.interval.specification
+pknca_test_check_spec_counting <- function(x, impute = NA_character_) {
+  pknca_test_check_spec_calls$n <- pknca_test_check_spec_calls$n + 1L
+  pknca_test_check_spec_orig(x = x, impute = impute)
+}
+
+test_that("default single.dose.aucs table is built once per registry state", {
+  local_interval_cols()
+  local_pknca_options(.default = TRUE)
+  PKNCA:::interval_cols_clear_caches()
+
+  pknca_test_sd_default_calls$n <- 0L
+  testthat::local_mocked_bindings(
+    PKNCA_options_defaults = pknca_test_sd_defaults_counting,
+    .package = "PKNCA"
+  )
+
+  d_conc <- data.frame(
+    subject = rep(1:5, each = 5L),
+    time = rep(c(0, 1, 2, 6, 12), 5L),
+    conc = rep(c(0, 10, 8, 4, 1), 5L)
+  )
+  d_dose <- data.frame(subject = 1:5, time = c(0, 0, 1, 2, 3), dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+
+  o_first <- PKNCAdata(o_conc, o_dose)
+  expect_identical(pknca_test_sd_default_calls$n, 1L)
+  expect_equal(nrow(o_first$intervals), 5L)
+
+  # A second call with the same registry state reuses the cached default table
+  o_second <- PKNCAdata(o_conc, o_dose)
+  expect_identical(pknca_test_sd_default_calls$n, 1L)
+  expect_identical(o_second$intervals, o_first$intervals)
+
+  # Registering a new parameter invalidates the cache so the table rebuilds once
+  add.interval.col(
+    name = "pknca_test_sd_cache_param",
+    FUN = "pk.calc.cmax",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "Test cache col",
+    desc = "Test cache col"
+  )
+  o_after <- PKNCAdata(o_conc, o_dose)
+  expect_identical(pknca_test_sd_default_calls$n, 2L)
+  expect_true("pknca_test_sd_cache_param" %in% names(o_after$intervals))
+  expect_identical(o_after$intervals$pknca_test_sd_cache_param, rep(FALSE, 5L))
+})
+
+test_that("is_default_single_dose_aucs skips re-checking customized 2-row tables", {
+  local_pknca_options(.default = TRUE)
+
+  default_tbl <- PKNCA:::default_single_dose_aucs()
+  custom_2row <- check.interval.specification(
+    data.frame(
+      start = 0,
+      end = c(12, Inf),
+      auclast = c(TRUE, FALSE),
+      aucinf.obs = c(FALSE, TRUE)
+    )
+  )
+  default_with_attr <- default_tbl
+  attr(default_with_attr, "extra_meta") <- "tag"
+
+  pknca_test_check_spec_calls$n <- 0L
+  testthat::local_mocked_bindings(
+    check.interval.specification = pknca_test_check_spec_counting,
+    .package = "PKNCA"
+  )
+
+  expect_true(PKNCA:::is_default_single_dose_aucs(default_tbl))
+  expect_false(PKNCA:::is_default_single_dose_aucs(custom_2row))
+  expect_identical(pknca_test_check_spec_calls$n, 0L)
+
+  # Matching column values with extra attributes still normalize and return TRUE
+  expect_true(PKNCA:::is_default_single_dose_aucs(default_with_attr))
+  expect_identical(pknca_test_check_spec_calls$n, 1L)
+})
+
+test_that("mark_pknca_options_merged records user_names and unmark clears it", {
+  marked <- PKNCA:::mark_pknca_options_merged(
+    list(a = 1, b = 2),
+    user_names = "a"
+  )
+  expect_identical(attr(marked, "pknca_user_options", exact = TRUE), "a")
+  expect_identical(PKNCA:::unmark_pknca_options(marked), list(a = 1, b = 2))
+})

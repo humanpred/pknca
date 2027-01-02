@@ -752,6 +752,8 @@ snapshot_registry_caches <- function(param) {
     interval_auc_params = PKNCA:::interval_auc_params(),
     parameter_deps_index = PKNCA:::parameter_deps_index(),
     interval_table_context = PKNCA:::pknca_interval_context(),
+    default_single_dose_aucs = PKNCA:::default_single_dose_aucs(),
+    legacy_interval_template = PKNCA:::legacy_interval_template(),
     requires = PKNCA:::set_requires_inputs(param),
     arg_spec =
       if (param %in% names(cols)) {
@@ -799,6 +801,8 @@ test_that("every registry cache matches fresh recomputation after each mutation 
   expect_true(param %in% names(after_add$interval_auc_params))
   expect_true(param %in% after_add$interval_consistent_sets$judged)
   expect_true(param %in% names(after_add$parameter_deps_index$fun_key))
+  expect_true(param %in% names(after_add$default_single_dose_aucs))
+  expect_true(param %in% names(after_add$legacy_interval_template))
   expect_true(after_add$requires[[param]]$requires_dose_amt)
   expect_identical(after_add$arg_spec$arglist$auc, "aucint.inf.obs")
 
@@ -878,9 +882,10 @@ test_that(".PKNCAEnv holds only known state and listed registry caches", {
     )
   expected_caches <-
     c(
-      "auc_basis_families", "interval_auc_params",
-      "interval_consistent_sets", "interval.cols_derived",
-      "interval_table_context", "parameter_classification",
+      "auc_basis_families", "default_single_dose_aucs",
+      "interval_auc_params", "interval_consistent_sets",
+      "interval.cols_derived", "interval_table_context",
+      "legacy_interval_template", "parameter_classification",
       "parameter_deps_index"
     )
   expect_setequal(PKNCA:::interval_cols_cache_names(), expected_caches)
