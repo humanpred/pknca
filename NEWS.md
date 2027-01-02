@@ -2516,6 +2516,12 @@ analysis that relied on the generated intervals:
   `auto.interval.method = "legacy"`, and `difftime` duration conversions now
   use the column's original time unit instead of `timeu_pref`.
 
+* `superposition()` with `auc.type = "AUClast"` or `"AUCall"` no longer fits a
+  half-life or returns all `NA` when `lambda.z` is not estimable and
+  `tau * n.tau > tlast`, because neither extrapolation type uses `lambda.z`.
+  `auc.type = "AUCinf"` continues to warn and return `NA` when no half-life can
+  be estimated.
+
 * `pk.calc.cav()` (and `cav.*` parameters in `pk.nca()`) over an infinite
   interval (such as `end = Inf`) with a finite `auc` still returns `0`, and now
   signals `pknca_warning_cav_infinite_interval` and attaches `"The interval has

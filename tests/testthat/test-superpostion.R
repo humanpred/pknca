@@ -1444,3 +1444,237 @@ test_that("superposition.PKNCAconc() matches superposition.numeric() with mc.cor
     ignore_attr = "row.names"
   )
 })
+
+superposition_unexpected_halflife <- function(...) {
+  rlang::abort("pk.calc.half.life() should not be called")
+}
+
+test_that("superposition() does not require half-life for AUClast or AUCall", {
+  # Profile with only one point after tmax: lambda.z is not estimable, so
+  # AUClast and AUCall extrapolate without fitting a half-life.
+  expect_silent(
+    res_auclast_1 <- superposition(
+      conc = c(0, 2, 1), time = 0:2, tau = 4, auc.type = "AUClast", n.tau = 1
+    )
+  )
+  expect_equal(res_auclast_1, data.frame(conc = c(0, 2, 1, 0), time = c(0, 1, 2, 4)))
+
+  expect_silent(
+    res_auclast_2 <- superposition(
+      conc = c(0, 2, 1), time = 0:2, tau = 4, auc.type = "AUClast", n.tau = 2
+    )
+  )
+  expect_equal(res_auclast_2, data.frame(conc = c(0, 2, 1, 0), time = c(0, 1, 2, 4)))
+
+  expect_warning(
+    res_auclast_ss <- superposition(
+      conc = c(0, 2, 1), time = 0:2, tau = 4, auc.type = "AUClast", n.tau = Inf
+    ),
+    class = "pknca_warning_superposition_zero_conc"
+  )
+  expect_equal(res_auclast_ss, data.frame(conc = c(0, 2, 1, 0), time = c(0, 1, 2, 4)))
+
+  # AUClast with tau == tlast accumulates at time 0 and reaches steady state
+  # without zeros or warnings.
+  expect_silent(
+    res_auclast_accum_2 <- superposition(
+      conc = c(0, 2, 1), time = 0:2, tau = 2, auc.type = "AUClast", n.tau = 2
+    )
+  )
+  expect_equal(res_auclast_accum_2, data.frame(conc = c(1, 2, 1), time = c(0, 1, 2)))
+
+  expect_silent(
+    res_auclast_accum_ss <- superposition(
+      conc = c(0, 2, 1), time = 0:2, tau = 2, auc.type = "AUClast", n.tau = Inf
+    )
+  )
+  expect_equal(res_auclast_accum_ss, data.frame(conc = c(1, 2, 1), time = c(0, 1, 2)))
+
+  # Trailing BLQ with tau > tlast for AUClast
+  expect_warning(
+    res_auclast_blq <- superposition(
+      conc = c(0, 10, 5, 0), time = c(0, 1, 2, 4),
+      tau = 24, n.tau = Inf, auc.type = "AUClast"
+    ),
+    class = "pknca_warning_superposition_zero_conc"
+  )
+  expect_equal(
+    res_auclast_blq,
+    data.frame(conc = c(0, 10, 5, 0, 0), time = c(0, 1, 2, 4, 24))
+  )
+
+  # AUCall without a trailing BLQ matches AUClast
+  expect_silent(
+    res_aucall_no_blq <- superposition(
+      conc = c(0, 2, 1), time = 0:2, tau = 4, auc.type = "AUCall", n.tau = 1
+    )
+  )
+  expect_equal(
+    res_aucall_no_blq,
+    data.frame(conc = c(0, 2, 1, 0), time = c(0, 1, 2, 4))
+  )
+
+  # AUCall with a trailing BLQ interpolates linearly from (2, 5) to (6, 0):
+  # f(4) = 2.5, f(5) = 1.25, f(6) = 0, and 0 thereafter.
+  expect_silent(
+    res_aucall_1 <- superposition(
+      conc = c(0, 10, 5, 0), time = c(0, 1, 2, 6),
+      tau = 4, n.tau = 1, auc.type = "AUCall"
+    )
+  )
+  expect_equal(
+    res_aucall_1,
+    data.frame(conc = c(0, 10, 5, 2.5), time = c(0, 1, 2, 4))
+  )
+
+  expect_silent(
+    res_aucall_2 <- superposition(
+      conc = c(0, 10, 5, 0), time = c(0, 1, 2, 6),
+      tau = 4, n.tau = 2, auc.type = "AUCall"
+    )
+  )
+  expect_equal(
+    res_aucall_2,
+    data.frame(conc = c(2.5, 11.25, 5, 2.5), time = c(0, 1, 2, 4))
+  )
+
+  expect_silent(
+    res_aucall_ss <- superposition(
+      conc = c(0, 10, 5, 0), time = c(0, 1, 2, 6),
+      tau = 4, n.tau = Inf, auc.type = "AUCall"
+    )
+  )
+  expect_equal(
+    res_aucall_ss,
+    data.frame(conc = c(2.5, 11.25, 5, 2.5), time = c(0, 1, 2, 4))
+  )
+
+  expect_warning(
+    res_aucall_ss_zero <- superposition(
+      conc = c(0, 10, 5, 0), time = c(0, 1, 2, 6),
+      tau = 8, n.tau = Inf, auc.type = "AUCall"
+    ),
+    class = "pknca_warning_superposition_zero_conc"
+  )
+  expect_equal(
+    res_aucall_ss_zero,
+    data.frame(conc = c(0, 10, 5, 0, 0), time = c(0, 1, 2, 6, 8))
+  )
+
+  # AUCinf without an estimable half-life stays NA with its warning
+  expect_warning(
+    res_aucinf_1 <- superposition(
+      conc = c(0, 2, 1), time = 0:2, tau = 4, auc.type = "AUCinf", n.tau = 1
+    ),
+    regexp = "Too few points for half-life calculation",
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_equal(res_aucinf_1, data.frame(conc = NA, time = c(0, 1, 2, 4)))
+
+  expect_warning(
+    res_aucinf_ss <- superposition(
+      conc = c(0, 2, 1), time = 0:2, tau = 4, auc.type = "AUCinf", n.tau = Inf
+    ),
+    regexp = "Too few points for half-life calculation",
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_equal(res_aucinf_ss, data.frame(conc = NA, time = c(0, 1, 2, 4)))
+
+  # Degenerate single positive point with check.blq = FALSE
+  expect_silent(
+    res_single_last <- superposition(
+      conc = 10, time = 0, tau = 4, n.tau = 1,
+      check.blq = FALSE, auc.type = "AUClast"
+    )
+  )
+  expect_equal(res_single_last, data.frame(conc = c(10, 0), time = c(0, 4)))
+
+  expect_silent(
+    res_single_all <- superposition(
+      conc = 10, time = 0, tau = 4, n.tau = 1,
+      check.blq = FALSE, auc.type = "AUCall"
+    )
+  )
+  expect_equal(res_single_all, data.frame(conc = c(10, 0), time = c(0, 4)))
+
+  expect_warning(
+    res_single_ss <- superposition(
+      conc = 10, time = 0, tau = 4, n.tau = Inf,
+      check.blq = FALSE, auc.type = "AUClast"
+    ),
+    class = "pknca_warning_superposition_zero_conc"
+  )
+  expect_equal(res_single_ss, data.frame(conc = c(10, 0), time = c(0, 4)))
+
+  expect_warning(
+    res_single_inf <- superposition(
+      conc = 10, time = 0, tau = 4, n.tau = 1,
+      check.blq = FALSE, auc.type = "AUCinf"
+    ),
+    class = "pknca_warning_halflife_too_few_points"
+  )
+  expect_equal(res_single_inf, data.frame(conc = NA, time = c(0, 4)))
+})
+
+test_that("superposition() skips pk.calc.half.life() for AUClast and AUCall", {
+  local_mocked_bindings(pk.calc.half.life = superposition_unexpected_halflife)
+
+  # Even when half-life would be estimable (and with clast.pred = TRUE),
+  # pk.calc.half.life() is not called for AUClast or AUCall.
+  expect_equal(
+    superposition(
+      conc = c(0, 8, 4, 2, 1, 0), time = 0:5, tau = 8,
+      n.tau = 1, auc.type = "AUClast"
+    ),
+    data.frame(conc = c(0, 8, 4, 2, 1, 0, 0), time = c(0:5, 8))
+  )
+  expect_warning(
+    res_ss_last <- superposition(
+      conc = c(0, 8, 4, 2, 1, 0), time = 0:5, tau = 8,
+      n.tau = Inf, auc.type = "AUClast", clast.pred = TRUE
+    ),
+    class = "pknca_warning_superposition_zero_conc"
+  )
+  expect_equal(
+    res_ss_last,
+    data.frame(conc = c(0, 8, 4, 2, 1, 0, 0), time = c(0:5, 8))
+  )
+  expect_equal(
+    superposition(
+      conc = c(0, 8, 4, 2, 1, 0), time = 0:5, tau = 8,
+      n.tau = 1, additional.times = 4.5, auc.type = "AUCall",
+      clast.pred = TRUE
+    ),
+    data.frame(conc = c(0, 8, 4, 2, 1, 0.5, 0, 0), time = c(0:4, 4.5, 5, 8))
+  )
+  expect_warning(
+    res_ss_all <- superposition(
+      conc = c(0, 8, 4, 2, 1, 0), time = 0:5, tau = 8,
+      n.tau = Inf, additional.times = 4.5, auc.type = "AUCall"
+    ),
+    class = "pknca_warning_superposition_zero_conc"
+  )
+  expect_equal(
+    res_ss_all,
+    data.frame(conc = c(0, 8, 4, 2, 1, 0.5, 0, 0), time = c(0:4, 4.5, 5, 8))
+  )
+
+  # PKNCAconc grouped method also skips half-life for AUClast
+  withr::local_options(list(mc.cores = 1L))
+  o_conc <- PKNCAconc(
+    data.frame(
+      ID = rep(1:2, each = 3),
+      conc = rep(c(0, 2, 1), 2),
+      time = rep(0:2, 2)
+    ),
+    conc ~ time | ID
+  )
+  expect_equal(
+    superposition(o_conc, tau = 4, n.tau = 1, auc.type = "AUClast"),
+    tibble::tibble(
+      ID = rep(1:2, each = 4),
+      conc = rep(c(0, 2, 1, 0), 2),
+      time = rep(c(0, 1, 2, 4), 2)
+    )
+  )
+})
