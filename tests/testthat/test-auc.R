@@ -1370,6 +1370,127 @@ test_that("pk.calc.auc AUCall is additive over partial intervals in the post-tla
   )
 })
 
+test_that("AUCall equals AUClast when the last sample is above LOQ and adds only the BLQ triangle otherwise", {
+  # Last sample above LOQ: c(0, 2, 1) at 0:2.
+  # Linear: AUC = 1 + 1.5 = 2.5; AUMC = 0.5*(0 + 2) + 0.5*(2 + 2) = 3.
+  # Log down on [1, 2]: AUC = 1 + 1/log(2); AUMC = 1 + 1/log(2)^2.
+  conc_pos <- c(0, 2, 1)
+  time_pos <- c(0, 1, 2)
+  # BLQ after last above-LOQ sample: c(0, 2, 1, 0) at c(0, 1, 2, 4).
+  # Post-Tlast triangle [2, 4]: AUC = 2 * 1 / 2 = 1; AUMC = 2 * (2*1 + 0) / 2 = 2.
+  conc_blq <- c(0, 2, 1, 0)
+  time_blq <- c(0, 1, 2, 4)
+
+  methods <- c("linear", "lin up/log down", "lin-log")
+  for (method in methods) {
+    exp_auc_last <- if (method == "linear") 2.5 else 1 + 1 / log(2)
+    exp_aumc_last <- if (method == "linear") 3 else 1 + 1 / log(2)^2
+    tol <- if (method == "linear") 0 else 1e-12
+
+    # Finite interval end past a positive last sample adds no area or moment
+    for (end_t in c(2, 4, 40, Inf)) {
+      expect_equal(
+        as.numeric(pk.calc.auc(conc_pos, time_pos, interval = c(0, end_t), auc.type = "AUCall", method = method)),
+        exp_auc_last,
+        tolerance = tol,
+        info = paste("auc", method, end_t)
+      )
+      expect_equal(
+        as.numeric(pk.calc.auc.all(conc_pos, time_pos, interval = c(0, end_t), method = method)),
+        exp_auc_last,
+        tolerance = tol,
+        info = paste("auc.all", method, end_t)
+      )
+      expect_equal(
+        as.numeric(pk.calc.aumc(conc_pos, time_pos, interval = c(0, end_t), auc.type = "AUCall", method = method)),
+        exp_aumc_last,
+        tolerance = tol,
+        info = paste("aumc", method, end_t)
+      )
+      expect_equal(
+        as.numeric(pk.calc.aumc.all(conc_pos, time_pos, interval = c(0, end_t), method = method)),
+        exp_aumc_last,
+        tolerance = tol,
+        info = paste("aumc.all", method, end_t)
+      )
+      expect_equal(
+        as.numeric(pk.calc.aucint.all(conc_pos, time_pos, start = 0, end = end_t, method = method)),
+        exp_auc_last,
+        tolerance = tol,
+        info = paste("aucint.all", method, end_t)
+      )
+      expect_equal(
+        as.numeric(pk.calc.aumcint.all(conc_pos, time_pos, start = 0, end = end_t, method = method)),
+        exp_aumc_last,
+        tolerance = tol,
+        info = paste("aumcint.all", method, end_t)
+      )
+    }
+
+    # Additivity across an interval end past a positive last sample
+    auc_part_1 <- as.numeric(pk.calc.auc.all(conc_pos, time_pos, interval = c(0, 1.5), method = method))
+    auc_part_2 <- as.numeric(pk.calc.auc.all(conc_pos, time_pos, interval = c(1.5, 4), method = method))
+    expect_equal(auc_part_1 + auc_part_2, exp_auc_last, tolerance = 1e-12, info = paste("additive", method))
+    expect_equal(
+      as.numeric(pk.calc.auc.all(conc_pos, time_pos, interval = c(2, 4), method = method)),
+      0,
+      info = paste("post-tlast zero", method)
+    )
+
+    # BLQ after the last above-LOQ value: adds only the [2, 4] triangle, not [4, 6]
+    expect_equal(
+      as.numeric(pk.calc.auc.all(conc_blq, time_blq, interval = c(0, 6), method = method)),
+      exp_auc_last + 1,
+      tolerance = tol,
+      info = paste("auc.all blq", method)
+    )
+    expect_equal(
+      as.numeric(pk.calc.aumc.all(conc_blq, time_blq, interval = c(0, 6), method = method)),
+      exp_aumc_last + 2,
+      tolerance = tol,
+      info = paste("aumc.all blq", method)
+    )
+    expect_equal(
+      as.numeric(pk.calc.aucint.all(conc_blq, time_blq, start = 0, end = 6, method = method)),
+      exp_auc_last + 1,
+      tolerance = tol,
+      info = paste("aucint.all blq", method)
+    )
+    expect_equal(
+      as.numeric(pk.calc.aumcint.all(conc_blq, time_blq, start = 0, end = 6, method = method)),
+      exp_aumc_last + 2,
+      tolerance = tol,
+      info = paste("aumcint.all blq", method)
+    )
+
+    # Dropping trailing BLQs via conc.blq leaves the last sample above LOQ
+    blq_drop_last <- list(first = "keep", middle = "drop", last = "drop")
+    expect_equal(
+      as.numeric(pk.calc.auc.all(conc_blq, time_blq, interval = c(0, 6), method = method, conc.blq = blq_drop_last)),
+      exp_auc_last,
+      tolerance = tol,
+      info = paste("auc.all blq drop", method)
+    )
+    expect_equal(
+      as.numeric(pk.calc.aumc.all(conc_blq, time_blq, interval = c(0, 6), method = method, conc.blq = blq_drop_last)),
+      exp_aumc_last,
+      tolerance = tol,
+      info = paste("aumc.all blq drop", method)
+    )
+  }
+
+  # IV back-extrapolation with AUCall and finite end past a positive last sample
+  # c0 = 4 at t = 0, conc = c(2, 1) at t = c(1, 2): linear AUC = 3 + 1.5 = 4.5, AUMC = 1 + 2 = 3
+  expect_equal(
+    as.numeric(pk.calc.auciv(conc = c(2, 1), time = c(1, 2), c0 = 4, auc = NA, auc.type = "AUCall", interval = c(0, 4), method = "linear")),
+    4.5
+  )
+  expect_equal(
+    as.numeric(pk.calc.aumciv(conc = c(2, 1), time = c(1, 2), c0 = 4, aumc = NA, auc.type = "AUCall", interval = c(0, 4), method = "linear")),
+    3
+  )
+})
+
 test_that("interval AUCs add up across a fall to a BLQ sample within the profile", {
   conc <- c(0, 4, 0, 6)
   time <- 0:3

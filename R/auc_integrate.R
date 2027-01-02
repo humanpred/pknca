@@ -250,6 +250,18 @@ choose_interval_method <- function(conc, time, tlast, method, auc.type, options,
   ret
 }
 
+# AUCall adds only the triangle from Clast to the first BLQ sample after it.
+# With no sample after Tlast, AUCall equals AUClast so an estimated interval
+# end does not become a BLQ point to draw a triangle to.
+resolve_aucall_type <- function(auc.type, tlast, time) {
+  if (auc.type %in% "AUCall" && length(time) > 0L &&
+      isTRUE(tlast >= max(time))) {
+    "AUClast"
+  } else {
+    auc.type
+  }
+}
+
 #' Choose the integration method of each piece of an interval of a profile
 #'
 #' An interval that starts or ends between two measurements cuts the segment

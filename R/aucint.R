@@ -238,13 +238,8 @@ pk.calc.auxcint <- function(conc, time,
     # concentrations, the same way pk.calc.auxc() ignores everything after tlast
     # for AUCinf.
     data <- data[data$time <= tlast, , drop = FALSE]
-  } else if (auc_type_calc %in% "AUCall" && tlast >= max(data$time)) {
-    # AUCall draws its triangle from clast to the first measurement below the
-    # limit of quantification.  With nothing measured after tlast there is no
-    # triangle to draw and AUCall is AUClast, so the concentration estimated at
-    # the end of the interval must not become the point it is drawn to.
-    auc_type_calc <- "AUClast"
   }
+  auc_type_calc <- resolve_aucall_type(auc_type_calc, tlast, data$time)
   # Only the ends of the interval are estimated.  A dose within the interval is
   # integrated across with the concentrations measured on either side of it:
   # the interval asks for the profiles on both sides of that dose to be

@@ -17,6 +17,19 @@ the dosing including dose amount and route.
   `PPTEST` texts, and calculated results do not change; code that matched the
   previous descriptions or sponsor-defined `PPTEST` text needs an update.
 
+* `pk.calc.auc()`, `pk.calc.aumc()`, `pk.calc.auc.all()`, `pk.calc.aumc.all()`,
+  `pk.calc.auciv()`, `pk.calc.aumciv()`, and `pk.calc.aucabove()` with
+  `auc.type = "AUCall"` and a finite `interval` end past the last measured
+  sample no longer add a triangle to the interval end when the last measured
+  concentration is above the LOQ.  AUCall adds only the triangle from Clast to
+  the first BLQ measurement after it, so when the last measurement is above the
+  LOQ, AUCall equals AUClast (matching `interval = c(0, Inf)`,
+  `pk.calc.aucint.all()`, `pk.calc.aumcint.all()`, and `pk.nca()`).  For
+  concentrations `c(0, 2, 1)` at times `0:2` over `interval = c(0, 4)` with
+  `method = "linear"`, `pk.calc.auc.all()` now returns 2.5 (was 3.5),
+  `pk.calc.aumc.all()` returns 3 (was 5), and `pk.calc.aucabove()` with
+  `conc_above = 0.5` returns 1.5625 (was 1.8125).
+
 * `pk.tss()`, `pk.tss.monoexponential()`, and `pk.tss.stepwise.linear()` now
   work from and return time since each subject's first dose (the earliest of
   that subject's `time.dosing` when `subject.dosing` is given, or the earliest
