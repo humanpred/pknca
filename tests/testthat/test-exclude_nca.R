@@ -1573,18 +1573,17 @@ test_that("Tobit residual exclusion rule factories validate their threshold argu
   }
 })
 
-test_that("half-life QC rules drop interval AUCs and conditional IV roots from the static affected set", {
+test_that("half-life QC rules drop interval AUCs and IV last/all AUCs from the affected set", {
   affected <- exclude_nca_halflife_affected_parameters()
-  # Every registered interval AUC or AUMC to infinity, and every conditional
-  # IV AUC/AUMC root (which enters half-life QC dynamically only when
-  # half-life extrapolated a pre-bolus gap), is omitted from the static set
+  # Every registered interval AUC or AUMC to infinity, and every IV AUC/AUMC
+  # to last or all, is omitted from the half-life QC affected set
   all_names <- names(get.interval.cols())
   interval_aucs <- grep("^(aucint|aumcint|aucivint|aumcivint)\\.inf\\.", all_names, value = TRUE)
   expect_length(interval_aucs, 12L)
   expect_false(any(interval_aucs %in% affected))
-  cond_roots <- grep("^aum?civ(int\\.)?(last|all)$", all_names, value = TRUE)
-  expect_length(cond_roots, 8L)
-  expect_false(any(cond_roots %in% affected))
+  iv_last_all <- grep("^aum?civ(int\\.)?(last|all)$", all_names, value = TRUE)
+  expect_length(iv_last_all, 8L)
+  expect_false(any(iv_last_all %in% affected))
   expect_equal(
     sort(setdiff(get.parameter.deps("half.life"), affected)),
     c(

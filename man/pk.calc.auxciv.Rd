@@ -152,7 +152,8 @@ the calling function names it (\code{auc} or \code{aumc})}
 
 \item{auciv}{The AUC calculated using \code{c0}}
 
-\item{aumc}{The AUMC calculated using \code{conc} and \code{time} without \code{c0}}
+\item{aumc}{The AUMC calculated using \code{conc} and \code{time} without \code{c0}
+(unused when \code{time.dose} is supplied)}
 }
 \value{
 The AUXC calculated using \code{c0}

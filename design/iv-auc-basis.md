@@ -112,10 +112,13 @@ PK):
   available.  This applies equally to an infusion followed by a bolus and to a
   bolus during an infusion.  When `lambda.z` did not enter a result (one bolus,
   an infusion, or several boluses with a sample or BLQ before each), `lambda.z`
-  is marked unused (`exclude_unused_args`) and half-life QC rules leave the
-  result and its dependents untouched; when `lambda.z` did enter the result
-  (recorded as `"Extrapolation: half-life"` in `PPANMETH`), half-life QC rules
-  exclude them when the half-life is excluded.
+  is marked unused (`exclude_unused_args`) so half-life calculation failures do
+  not exclude the result; when `lambda.z` did enter the result, `PPANMETH`
+  records `"Extrapolation: half-life"` and a missing or excluded half-life
+  from `pk.nca()` reaches the result through its arguments.  As for
+  `aucint.*` and `aucivint.*`, half-life QC rules (`exclude_nca_span.ratio()`
+  and the fit-quality rules) never exclude `aucivlast`, `aucivall`,
+  `aumcivlast`, `aumcivall`, or parameters calculated only from them.
 - **Interval not starting at an IV dose or missing dose times:** an interval
   that does not start at an IV dose returns `NA` with the exclusion reason
   `"The interval does not start at an IV dose"` (or `"dose time is missing"`

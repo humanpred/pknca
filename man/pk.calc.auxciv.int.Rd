@@ -17,7 +17,7 @@ pk.calc.auxciv.int(
   duration.dose = 0,
   conc.measured = conc,
   time.measured = time,
-  auxc,
+  auxc = NA_real_,
   fun_auxcint_last,
   options = list(),
   auc.type = "AUClast",
@@ -37,7 +37,7 @@ pk.calc.auciv.int(
   duration.dose = 0,
   conc.measured = conc,
   time.measured = time,
-  auc,
+  auc = NA_real_,
   options = list(),
   auc.type = "AUClast",
   lambda.z = NA,
@@ -54,7 +54,7 @@ pk.calc.aumciv.int(
   duration.dose = 0,
   conc.measured = conc,
   time.measured = time,
-  aumc,
+  aumc = NA_real_,
   options = list(),
   auc.type = "AUClast",
   lambda.z = NA,
@@ -75,7 +75,8 @@ bolus must be given as \code{"intravascular"} with a duration of zero)}
 group before imputation (the same as \code{conc} and \code{time} without it), to
 tell a measured concentration at the dose time from an imputed one}
 
-\item{auxc}{The AUXC over the interval from the AUCint or AUMCint family}
+\item{auxc}{Optional unused argument retained for backwards compatibility
+(validated as a scalar number or \code{NA} when supplied)}
 
 \item{fun_auxcint_last}{The AUClast-type AUXCint function
 (\code{\link[=pk.calc.aucint.last]{pk.calc.aucint.last()}} or \code{\link[=pk.calc.aumcint.last]{pk.calc.aumcint.last()}}), used as a fallback
@@ -84,19 +85,20 @@ when \code{fun_auxcint} is \code{NULL}}
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}
 
-\item{auc.type, lambda.z, clast}{The AUC type of \code{auxc} and, for \code{"AUCinf"},
-the half-life inputs it was calculated with}
+\item{auc.type, lambda.z, clast}{The AUC type and, for \code{"AUCinf"} (or
+extrapolation to an interior IV bolus), the half-life inputs}
 
 \item{fun_auxcint}{The AUXCint function (\code{\link[=pk.calc.aucint]{pk.calc.aucint()}} or
-\code{\link[=pk.calc.aumcint]{pk.calc.aumcint()}}) used to integrate the profiles with and without
-\eqn{C_0} over \verb{[start, end]} (required when \code{auc.type} is \code{"AUCinf"})}
+\code{\link[=pk.calc.aumcint]{pk.calc.aumcint()}}) used to integrate the profile over \verb{[start, end]}
+(required when \code{auc.type} is \code{"AUCinf"} or when extrapolating to a later
+IV bolus)}
 
 \item{auxc_name}{The name of \code{auxc} in an error message:  the argument as
 the calling function names it (\code{auc} or \code{aumc})}
 
-\item{auc}{The AUC over the interval from the AUCint family}
+\item{auc}{Optional unused argument retained for backwards compatibility}
 
-\item{aumc}{The AUMC over the interval from the AUMCint family}
+\item{aumc}{Optional unused argument retained for backwards compatibility}
 }
 \value{
 The AUXC over the interval with C0 back-extrapolated
@@ -106,46 +108,32 @@ Calculate AUXC (AUC or AUMC) over an interval for IV dosing with C0
 back-extrapolation
 }
 \details{
-The interval must start at an IV dose.  For an IV bolus, the AUXC
-over the interval from the AUCint or AUMCint family (\code{auxc}) estimates the
-concentration at the start of the interval from the profile before the
-dose (see \code{\link[=pk.calc.auxcint]{pk.calc.auxcint()}}), which is the trough rather than the
-concentration just after the bolus.  Here, \code{auxc} is adjusted by the
-difference between the interval AUXC of the profile with \eqn{C_0} at each
-IV bolus in \verb{[start, end)} and that of the profile without \eqn{C_0} over
-\verb{[start, end]}, so unchanged segments and tails cancel while every
-segment's integration method (including \eqn{T_{\max}} for \code{"lin-log"})
-reflects the profile with \eqn{C_0}.  \eqn{C_0} is calculated with the
-methods of \code{\link[=pk.calc.c0]{pk.calc.c0()}} from the concentrations from each bolus dose
-time to the end of the interval or the next dose (with BLQ and missing
-concentrations handled as the AUCint handles them).  As for \code{\link[=pk.calc.c0]{pk.calc.c0()}}
-and \code{aucivlast}, a nonzero concentration measured at the dose time is
-\eqn{C_0} when it is above the first concentration after the dose (for a
-single bolus at \code{start}, the AUXCint then already starts from it and is
-returned unchanged); at or below it, it is the trough measured before the
-dose.  A concentration that imputation put at the dose time is not a
-measurement of \eqn{C_0}:  the concentrations measured before imputation
-(\code{conc.measured}) are used.  A post-bolus sample at a later IV bolus dose
-(strictly above both the previous measured sample and that dose's next
-measured sample in the same profile, or strictly above the next when there
-is no previous sample; BLQ counts as 0 and missing values are skipped
-regardless of \code{conc.blq} and \code{conc.na}) belongs only to the later dose and
-is excluded from the earlier dose's \eqn{C_0} and AUXC; a sample at or
-below a higher previous sample (such as from a larger earlier dose) is
-kept as predose.
+The interval must start at an IV dose.  The profile is integrated
+over \verb{[start, end]} with \eqn{C_0} at each IV bolus in \verb{[start, end)}
+(splitting at each interior bolus while weighting AUMC by the time since
+\code{start}).  \eqn{C_0} is calculated with the methods of \code{\link[=pk.calc.c0]{pk.calc.c0()}} from
+the unimputed concentrations (\code{conc.measured}) from each bolus dose time
+to the end of the interval or the next dose.  As for \code{\link[=pk.calc.c0]{pk.calc.c0()}} and
+\code{aucivlast}, a nonzero concentration measured at the dose time is
+\eqn{C_0} when it is above the first concentration after the dose; at or
+below it, it is the trough measured before the dose.  A post-bolus sample
+at a later IV bolus (strictly above both the previous measured sample and
+that dose's next measured sample in the same profile, or strictly above
+the next when there is no previous sample; BLQ counts as 0 and missing
+values are skipped regardless of \code{conc.blq} and \code{conc.na}) belongs only to
+the later dose and is excluded from the earlier dose's \eqn{C_0} and AUXC;
+a sample at or below a higher previous sample is kept as predose.
 
-An interval that starts at an IV infusion with no IV boluses in
-\verb{[start, end)} has nothing to back-extrapolate, so the AUXCint is returned
-unchanged; an interval that does not start at an IV dose gives \code{NA} with
-the reason \code{"The interval does not start at an IV dose"}.  Infusions after
-an initial bolus add nothing.  When a later IV bolus falls inside the
-interval, the piece before it needs a concentration directly before that
-bolus (not a post-bolus sample) unless that piece ends in BLQ, in which
-case the concentration before the bolus is \code{0}; without one, every
-\code{auc.type} extrapolates to the bolus with \code{lambda.z}, and returns \code{NA}
-without a half-life.
-
-Like the AUMCint, the AUMC is weighted by the time since \code{start}.
+An interval starting at an IV infusion with no IV boluses in \verb{[start, end)}
+has nothing to back-extrapolate, so the profile is integrated directly
+without \eqn{C_0}; an interval that does not start at an IV dose gives
+\code{NA} with the reason \code{"The interval does not start at an IV dose"}.
+Infusions after an initial bolus add nothing.  When a later IV bolus falls
+inside the interval, the piece before it needs a concentration directly
+before that bolus (not a post-bolus sample) unless that piece ends in BLQ,
+in which case the concentration before the bolus is \code{0}; without one,
+every \code{auc.type} extrapolates to the bolus with \code{lambda.z}, and returns
+\code{NA} without a half-life.
 }
 \section{Functions}{
 \itemize{

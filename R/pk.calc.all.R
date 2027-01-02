@@ -1746,21 +1746,6 @@ na_fallback_exclude <- function(reason) {
   structure(NA_real_, exclude = reason, exclude_fallback = TRUE)
 }
 
-# Capture warnings raised while calling `fun` into `env$warnings` so they can
-# be replayed only if the result actually enters a downstream calculation.
-pknca_capture_one_warning <- function(cnd, env) {
-  env$warnings[[length(env$warnings) + 1L]] <- cnd
-  rlang::cnd_muffle(cnd)
-}
-
-pknca_capture_warnings <- function(fun, args, env) {
-  env$warnings <- list()
-  withCallingHandlers(
-    do.call(fun, args),
-    warning = purrr::partial(pknca_capture_one_warning, env = env)
-  )
-}
-
 # Combine exclusion reasons from a calculation's inputs with the exclusion the
 # calculation itself set (the "exclude" attribute).  "DO NOT EXCLUDE" on the
 # result wins and clears everything.  When `fallback` is TRUE, `from_result`
@@ -2096,7 +2081,6 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
   # typically requests a handful of the few hundred registered parameters.
   param_names <- setdiff(names(all_intervals), c("start", "end"))
   requested <- vapply(X = interval[param_names], FUN = as.logical, FUN.VALUE = TRUE)
-  orig_requested <- names(requested)[requested]
   # Make sure that we calculate all of the dependencies.  Do this in reverse
   # order for dependencies of dependencies.
   for (n in rev(param_names)) {
@@ -2114,15 +2098,6 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
   # calculation (`ae`, `totdose`, ...) is computed here.
   deferred <- interval_deferred_params(interval)
   to_calculate <- setdiff(names(requested)[requested], deferred)
-  # When half.life runs only as a conditional dependency (for extrapolating a
-  # gap before a later IV bolus), buffer its warnings and replay them only if
-  # a downstream parameter actually uses lambda.z.
-  hl_conditional_only <-
-    ("half.life" %in% to_calculate) &&
-    !any(orig_requested %in% pknca_unconditional_halflife_params())
-  hl_warning_env <-
-    if (hl_conditional_only) new.env(parent = emptyenv()) else NULL
-  hl_warnings_emitted <- FALSE
   c0_only <- c0_only_params(to_calculate, all_intervals = all_intervals)
   # Percent back-extrapolated checks unimputed conc/time for a measured
   # concentration at time 0, while reading auc/auciv from the imputed row.
@@ -2466,12 +2441,7 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
         }
       }
       # Do the calculation
-      tmp_result <-
-        if (hl_conditional_only && identical(n, "half.life")) {
-          pknca_capture_warnings(current_fun, call_args, hl_warning_env)
-        } else {
-          do.call(current_fun, call_args)
-        }
+      tmp_result <- do.call(current_fun, call_args)
       # The handling of the exclude column is documented in the
       # "vignettes/v80-writing-parameter-functions.Rmd" vignette.  Document any
       # changes to this section of code there.
@@ -2481,13 +2451,6 @@ pk.nca.interval <- function(conc, time, volume, duration.conc,
         names(exclude_from_argument),
         attr(tmp_result, "exclude_unused_args")
       )
-      if (hl_conditional_only && !hl_warnings_emitted &&
-          "lambda.z" %in% args_used) {
-        hl_warnings_emitted <- TRUE
-        for (w in hl_warning_env$warnings) {
-          rlang::cnd_signal(w)
-        }
-      }
       attr(tmp_result, "exclude_unused_args") <- NULL
       exclude_fallback <- isTRUE(attr(tmp_result, "exclude_fallback"))
       attr(tmp_result, "exclude_fallback") <- NULL

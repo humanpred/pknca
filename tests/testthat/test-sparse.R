@@ -3671,8 +3671,9 @@ test_that("sparse IV estimators extrapolate pre-bolus gaps with lambda.z, verify
   expect_equal(r_blq$sp[["aucivlast"]], 96.65, tolerance = 1e-10)
   expect_equal(r_blq$sp[["aumcivlast"]], 1944, tolerance = 1e-10)
 
-  # Statement 3 for sparse: half-life QC excludes sparse aucivlast and its
-  # companions/dependents ONLY when half-life extrapolated a pre-bolus gap
+  # Half-life QC rules never exclude sparse aucivlast or its companions and
+  # dependents, even when half-life extrapolated a pre-bolus gap (PPANMETH
+  # records when half-life was used)
   d_sp_t24 <- data.frame(
     id = seq_len(3L * length(t24)),
     t = rep(t24, each = 3L),
@@ -3710,7 +3711,18 @@ test_that("sparse IV estimators extrapolate pre-bolus gaps with lambda.z, verify
     "cl.iv.last", "mrt.iv.last"
   )
   expect_true(all(is.na(ex_sp_t24$exclude[ex_sp_t24$PPTESTCD %in% sp_check])))
-  expect_true(all(ex_sp_gap$exclude[ex_sp_gap$PPTESTCD %in% sp_check] == "span.ratio < 100"))
+  expect_true(all(is.na(ex_sp_gap$exclude[ex_sp_gap$PPTESTCD %in% sp_check])))
+  expect_equal(ex_sp_gap$exclude[ex_sp_gap$PPTESTCD == "half.life"], "span.ratio < 100")
+  expect_false(any(grepl(
+    "Extrapolation: half-life",
+    ex_sp_t24$PPANMETH[ex_sp_t24$PPTESTCD %in% c("aucivlast", "aumcivlast")],
+    fixed = TRUE
+  )))
+  expect_true(all(grepl(
+    "Extrapolation: half-life",
+    ex_sp_gap$PPANMETH[ex_sp_gap$PPTESTCD %in% c("aucivlast", "aumcivlast")],
+    fixed = TRUE
+  )))
 
   # Steady-state infusion without a sample at time 0 (doses at -24 and 0):
   # sparse and dense give the same NA and exact exclusion reason

@@ -59,21 +59,22 @@ the dosing including dose amount and route.
 
 * `pk.calc.auciv()`, `pk.calc.aumciv()`, `pk.calc.auxciv()`,
   `pk.calc.auciv.int()`, `pk.calc.aumciv.int()`, and `pk.calc.auxciv.int()`
-  now adjust the given `auc`/`aumc` by the difference between the full profile
-  with `c0` at the dose time and the full profile without `c0`, rather than
-  replacing only the first segment.  Under `auc.method = "lin-log"`, every
-  segment's integration method (including Tmax) reflects the profile with `c0`
-  in place: for concentrations `c(5, 3, 10, 4, 2)` at times `c(0, 1, 2, 4, 6)`
-  with `c0 = 15`, `aucivlast` and `aucivint.last` now return `32.13716` (using
-  the log trapezoid on every segment of `15, 3, 10, 4, 2`) instead of
-  `32.90785`; when `c0` is not the profile maximum, the measured Tmax still
-  governs.  Results under `"linear"` and `"lin up/log down"` are unchanged
-  except when `conc.blq = "keep"` keeps a BLQ (zero) concentration right after
-  `time = 0` before a later positive sample (previously the two-point segment
-  difference treated that zero as after Tlast and returned `auc` unchanged):
-  for concentrations `c(5, 0, 8, 4, 2)` at times `c(0, 0.25, 1, 2, 4)` with
-  `c0 = 15` and `conc.blq = "keep"`, linear `aucivlast` now returns `16.875`
-  instead of `15.625`.
+  integrate the full profile with `C0` in place (directly when `time.dose` is
+  supplied, or by full-profile difference from `auc`/`aumc` in direct `c0`
+  calls without `time.dose`), rather than replacing only the first segment.
+  Under `auc.method = "lin-log"`, every segment's integration method (including
+  Tmax) reflects the profile with `c0` in place: for concentrations
+  `c(5, 3, 10, 4, 2)` at times `c(0, 1, 2, 4, 6)` with `c0 = 15`, `aucivlast`
+  and `aucivint.last` now return `32.13716` (using the log trapezoid on every
+  segment of `15, 3, 10, 4, 2`) instead of `32.90785`; when `c0` is not the
+  profile maximum, the measured Tmax still governs.  Results under `"linear"`
+  and `"lin up/log down"` are unchanged except when `conc.blq = "keep"` keeps a
+  BLQ (zero) concentration right after `time = 0` before a later positive
+  sample (previously the two-point segment difference treated that zero as
+  after Tlast and returned `auc` unchanged): for concentrations
+  `c(5, 0, 8, 4, 2)` at times `c(0, 0.25, 1, 2, 4)` with `c0 = 15` and
+  `conc.blq = "keep"`, linear `aucivlast` now returns `16.875` instead of
+  `15.625`.
 
 * `pk.calc.auc()`, `pk.calc.aumc()`, `pk.calc.auc.all()`, `pk.calc.aumc.all()`,
   `pk.calc.auciv()`, `pk.calc.aumciv()`, and `pk.calc.aucabove()` with
@@ -769,17 +770,18 @@ the dosing including dose amount and route.
 * The half-life exclusion rules (`exclude_nca_span.ratio()`,
   `exclude_nca_min.hl.r.squared()`, `exclude_nca_min.hl.adj.r.squared()`, and
   the new Tobit residual rules) no longer exclude the interval AUCs and AUMCs
-  to infinity (`aucint.inf.*`, `aumcint.inf.*`, `aucivint.inf.*`,
-  `aumcivint.inf.*`, and their dose-normalized forms) or the parameters that
-  depend on the half-life only through them (such as `cl.int.inf.*`,
-  `cav.int.inf.*`, `mrt.int.inf.*`, `vss.int.inf.*`, `kel.int.inf.*`,
-  `thalf.eff.int.inf.*`, and `f.int.*`).  A half-life that fits poorly can
-  still extrapolate well over the short span after the last measurable
-  concentration within an interval; the method (`PPANMETH`) column still says
-  when the half-life was used.  Parameters that also depend on the half-life
-  another way, such as `aucinf.obs` and `vz.int.inf.*`, are still excluded.
-  The set is computed from the parameter registry, so a parameter added later
-  follows the same rule (@billdenney, #806).
+  (`aucint.*`, `aumcint.*`, `aucivint.*`, `aumcivint.*`, and their
+  dose-normalized forms), the IV AUCs and AUMCs to last or all (`aucivlast`,
+  `aucivall`, `aumcivlast`, `aumcivall`), or the parameters that depend on the
+  half-life only through them (such as `cl.int.inf.*`, `cav.int.inf.*`,
+  `mrt.int.inf.*`, `vss.int.inf.*`, `kel.int.inf.*`, `thalf.eff.int.inf.*`,
+  `f.int.*`, `cl.iv.last`, `mrt.iv.last`, and `vss.iv.last`).  A half-life that
+  fits poorly can still extrapolate well over a short span within an interval;
+  the method (`PPANMETH`) column still says when the half-life was used.
+  Parameters that also depend on the half-life another way, such as
+  `aucinf.obs`, `aucivinf.obs`, `vz.int.inf.*`, and `vz.iv.last`, are still
+  excluded.  The set is computed from the parameter registry, so a parameter
+  added later follows the same rule (@billdenney, #806).
 
 * On R 4.1 and 4.2, an argument that must be one value now gives its classed
   error (see "Bug fixes") when it is given a longer value, as it does on R 4.3

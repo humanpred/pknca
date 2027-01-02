@@ -132,17 +132,16 @@ unchanged, and so are results holding both sets of parameters, which
 \code{exclude_nca_min.hl.r.squared()}, \code{exclude_nca_min.hl.adj.r.squared()},
 \code{exclude_nca_max.hl.tobit.residual()}, and
 \code{exclude_nca_max.hl.adj.tobit.residual()}) exclude interval AUCs or AUMCs
-(\verb{aucint.inf.*}, \verb{aumcint.inf.*}, \verb{aucivint.inf.*}, \verb{aumcivint.inf.*}) or
-parameters whose only dependency on the half-life runs through them (such
-as \verb{cl.int.inf.*}, \verb{cav.int.inf.*}, \verb{mrt.int.inf.*}, \verb{vss.int.inf.*},
-\verb{kel.int.inf.*}, and \verb{thalf.eff.int.inf.*}).  Parameters that also depend
-on the half-life by another route (such as \verb{vz.int.inf.*}, which depends
-on \code{lambda.z} directly, or \verb{aucinf.*}) are still excluded.  The IV AUCs
-and AUMCs to last or all (\code{aucivlast}, \code{aucivall}, \code{aucivint.last},
-\code{aucivint.all}, and the matching \verb{aumciv*}) and parameters calculated
-only from them are excluded by half-life QC rules only when \code{lambda.z}
-entered the calculation to extrapolate before a later IV bolus (recorded
-as \code{"Extrapolation: half-life"} in \code{PPANMETH}).
+(\verb{aucint.*}, \verb{aumcint.*}, \verb{aucivint.*}, \verb{aumcivint.*}), the IV AUCs or
+AUMCs to last or all (\code{aucivlast}, \code{aucivall}, \code{aumcivlast},
+\code{aumcivall}), or parameters whose only dependency on the half-life runs
+through them (such as \verb{cl.int.inf.*}, \verb{cav.int.inf.*}, \verb{mrt.int.inf.*},
+\verb{vss.int.inf.*}, \verb{kel.int.inf.*}, \verb{thalf.eff.int.inf.*}, \code{cl.iv.last},
+\code{mrt.iv.last}, and \code{vss.iv.last}), whether or not \code{lambda.z} entered the
+calculation (\code{PPANMETH} records \code{"Extrapolation: half-life"} when it
+did).  Parameters that also depend on the half-life by another route
+(such as \verb{vz.int.inf.*} and \code{vz.iv.last}, which depend on \code{lambda.z}
+directly, or \verb{aucinf.*} and \verb{aucivinf.*}) are still excluded.
 }
 }
 
