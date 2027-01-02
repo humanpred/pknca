@@ -17,6 +17,24 @@ the dosing including dose amount and route.
   `PPTEST` texts, and calculated results do not change; code that matched the
   previous descriptions or sponsor-defined `PPTEST` text needs an update.
 
+* `pk.calc.auciv()`, `pk.calc.aumciv()`, `pk.calc.auxciv()`,
+  `pk.calc.auciv.int()`, `pk.calc.aumciv.int()`, and `pk.calc.auxciv.int()`
+  now adjust the given `auc`/`aumc` by the difference between the full profile
+  with `c0` at the dose time and the full profile without `c0`, rather than
+  replacing only the first segment.  Under `auc.method = "lin-log"`, every
+  segment's integration method (including Tmax) reflects the profile with `c0`
+  in place: for concentrations `c(5, 3, 10, 4, 2)` at times `c(0, 1, 2, 4, 6)`
+  with `c0 = 15`, `aucivlast` and `aucivint.last` now return `32.13716` (using
+  the log trapezoid on every segment of `15, 3, 10, 4, 2`) instead of
+  `32.90785`; when `c0` is not the profile maximum, the measured Tmax still
+  governs.  Results under `"linear"` and `"lin up/log down"` are unchanged
+  except when `conc.blq = "keep"` keeps a BLQ (zero) concentration right after
+  `time = 0` before a later positive sample (previously the two-point segment
+  difference treated that zero as after Tlast and returned `auc` unchanged):
+  for concentrations `c(5, 0, 8, 4, 2)` at times `c(0, 0.25, 1, 2, 4)` with
+  `c0 = 15` and `conc.blq = "keep"`, linear `aucivlast` now returns `16.875`
+  instead of `15.625`.
+
 * `pk.calc.auc()`, `pk.calc.aumc()`, `pk.calc.auc.all()`, `pk.calc.aumc.all()`,
   `pk.calc.auciv()`, `pk.calc.aumciv()`, and `pk.calc.aucabove()` with
   `auc.type = "AUCall"` and a finite `interval` end past the last measured

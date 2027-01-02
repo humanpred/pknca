@@ -2342,14 +2342,6 @@ test_that("every registered parameter gives a reason with each NA in pk.nca()", 
   )
   expect_true(all(not_exercised %in% parameters))
   parameters <- setdiff(parameters, not_exercised)
-  # Known to give NA without a reason in these fixtures, from the IV
-  # back-extrapolation functions (and cl.iv.* calculated from them).  When they
-  # gain reasons, this test fails until they are removed from the list.
-  known_without_reason <- c(
-    "aucivinf.obs", "aucivinf.pred", "aumcivinf.obs", "aumcivinf.pred",
-    "cl.iv.inf.obs", "cl.iv.inf.pred", "cl.iv.obs", "cl.iv.pred",
-    "aucivpext.inf.obs", "aucivpext.inf.pred"
-  )
   fixtures <- list(
     all_missing = list(conc = rep(NA_real_, 6), dose = 100),
     all_zero = list(conc = rep(0, 6), dose = 100),
@@ -2358,7 +2350,6 @@ test_that("every registered parameter gives a reason with each NA in pk.nca()", 
     dose_zero = list(conc = c(0, 5, 8, 6, 3, 1), dose = 0),
     dose_missing = list(conc = c(0, 5, 8, 6, 3, 1), dose = NA)
   )
-  found_without_reason <- character(0)
   for (current_route in c("extravascular", "intravascular")) {
     for (current_fixture in names(fixtures)) {
       for (current_conc_na in list("drop", 0)) {
@@ -2374,12 +2365,10 @@ test_that("every registered parameter gives a reason with each NA in pk.nca()", 
         expect_gt(nrow(res), 0)
         expect_true(any(is.na(res$PPORRES)), info = current_info)
         no_reason <- unique(res$PPTESTCD[is.na(res$PPORRES) & is.na(res$exclude)])
-        expect_equal(setdiff(no_reason, known_without_reason), character(0), info = current_info)
-        found_without_reason <- union(found_without_reason, no_reason)
+        expect_equal(no_reason, character(0), info = current_info)
       }
     }
   }
-  expect_setequal(found_without_reason, known_without_reason)
 })
 
 test_that("a reason is given with a single value only, never beside a valid value", {

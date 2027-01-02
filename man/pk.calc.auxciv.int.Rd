@@ -78,8 +78,8 @@ tell a measured concentration at the dose time from an imputed one}
 \item{auxc}{The AUXC over the interval from the AUCint or AUMCint family}
 
 \item{fun_auxcint_last}{The AUClast-type AUXCint function
-(\code{\link[=pk.calc.aucint.last]{pk.calc.aucint.last()}} or \code{\link[=pk.calc.aumcint.last]{pk.calc.aumcint.last()}}) used for the segment
-that is replaced when \code{auc.type} is not \code{"AUCinf"}}
+(\code{\link[=pk.calc.aucint.last]{pk.calc.aucint.last()}} or \code{\link[=pk.calc.aumcint.last]{pk.calc.aumcint.last()}}), used as a fallback
+when \code{fun_auxcint} is \code{NULL}}
 
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}
@@ -88,9 +88,8 @@ that is replaced when \code{auc.type} is not \code{"AUCinf"}}
 the half-life inputs it was calculated with}
 
 \item{fun_auxcint}{The AUXCint function (\code{\link[=pk.calc.aucint]{pk.calc.aucint()}} or
-\code{\link[=pk.calc.aumcint]{pk.calc.aumcint()}}) used for the segment that is replaced when \code{auc.type}
-is \code{"AUCinf"}, so that the segment starts from the concentration that
-\code{auxc} estimated at the start of the interval (with \code{lambda.z})}
+\code{\link[=pk.calc.aumcint]{pk.calc.aumcint()}}) used to integrate the profiles with and without
+\eqn{C_0} over \verb{[start, end]} (required when \code{auc.type} is \code{"AUCinf"})}
 
 \item{auxc_name}{The name of \code{auxc} in an error message:  the argument as
 the calling function names it (\code{auc} or \code{aumc})}
@@ -111,9 +110,12 @@ The interval must start at an IV bolus dose.  The AUXC over the
 interval from the AUCint or AUMCint family (\code{auxc}) estimates the
 concentration at the start of the interval from the profile before the
 dose (see \code{\link[=pk.calc.auxcint]{pk.calc.auxcint()}}), which is the trough rather than the
-concentration just after the bolus.  The segment from the start of the
-interval to the first concentration after the dose is replaced by the one
-starting from \eqn{C_0}, which is calculated with the methods of
+concentration just after the bolus.  Here, \code{auxc} is adjusted by the
+difference between the interval AUXC of the profile with \eqn{C_0} at
+\code{start} and that of the profile without \eqn{C_0} over \verb{[start, end]}, so
+unchanged segments and tails cancel while every segment's integration
+method (including \eqn{T_{\max}} for \code{"lin-log"}) reflects the profile
+with \eqn{C_0}.  \eqn{C_0} is calculated with the methods of
 \code{\link[=pk.calc.c0]{pk.calc.c0()}} from the concentrations from the dose time to the end of the
 interval or the next dose (with BLQ and missing concentrations
 handled as the AUCint handles them).  As for \code{\link[=pk.calc.c0]{pk.calc.c0()}} and
