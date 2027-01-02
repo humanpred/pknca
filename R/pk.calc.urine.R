@@ -421,7 +421,6 @@ PKNCA.set.summary(
   point = business.geomean,
   spread = business.geocv
 )
-register_simple_summaries(families = "clr")
 
 PKNCA.set.summary(
   name = c("ertlst", "ertmax"),

@@ -268,7 +268,19 @@ build_simple_param_registry <- function() {
 
 simple_param_registry <- build_simple_param_registry()
 
-# Register all rows of one family from simple_param_registry in table order.
+# Register geometric mean and CV summaries for every parameter in registry.
+register_simple_summaries <- function(registry = simple_param_registry) {
+  if (nrow(registry) > 0L) {
+    PKNCA.set.summary(
+      name = registry$name,
+      description = "geometric mean and geometric coefficient of variation",
+      point = business.geomean, spread = business.geocv
+    )
+  }
+  invisible(registry$name)
+}
+
+# Register all rows and summaries of one family from simple_param_registry.
 register_simple_family <- function(family_name,
                                    registry = simple_param_registry) {
   checkmate::assert_string(family_name, min.chars = 1, na.ok = FALSE)
@@ -280,21 +292,5 @@ register_simple_family <- function(family_name,
     )
   }
   register_registry_rows(rows, c("family", "variant"))
-}
-
-# Register geometric mean and CV summaries for every parameter in registry
-# (optionally filtered to `families`).
-register_simple_summaries <- function(registry = simple_param_registry,
-                                      families = NULL) {
-  if (!is.null(families)) {
-    registry <- registry[registry$family %in% families, , drop = FALSE]
-  }
-  if (nrow(registry) > 0L) {
-    PKNCA.set.summary(
-      name = registry$name,
-      description = "geometric mean and geometric coefficient of variation",
-      point = business.geomean, spread = business.geocv
-    )
-  }
-  invisible(registry$name)
+  register_simple_summaries(rows)
 }

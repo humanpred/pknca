@@ -264,14 +264,10 @@ test_that("simple_param_registry table and helpers validate inputs and rebuild c
   expect_equal(nrow(rebuilt), 137L)
   expect_equal(anyDuplicated(rebuilt$name), 0L)
 
-  # Re-registering one family and summaries leaves the live registry unchanged
+  # Re-registering one family (including its summaries) leaves the live registry unchanged
   fixture <- registry_test_read_fixture()
   expect_equal(register_simple_family("cav"), rebuilt$name[rebuilt$family == "cav"])
   expect_equal(register_simple_family("clr"), rebuilt$name[rebuilt$family == "clr"])
-  expect_equal(
-    register_simple_summaries(families = "clr"),
-    rebuilt$name[rebuilt$family == "clr"]
-  )
   expect_equal(register_simple_summaries(), rebuilt$name)
   expect_equal(registry_test_dump_interval_cols(), fixture$interval_cols)
   registry_test_expect_summary_equal(
@@ -586,6 +582,7 @@ test_that("auc_param_registry table and helpers validate inputs and rebuild clea
   # Canonical variant order: all AUC rows then all AUMC rows, with _se and _df
   # right after their parent
   grid_vars <- rownames(auc_parameter_grid)
+  expect_identical(simple_auc_variants, c(grid_vars, "sparse.last"))
   expected_order <- character(0)
   for (kind in c("auc", "aumc")) {
     se_col <- paste0(kind, "_se")
@@ -648,4 +645,22 @@ test_that("auc_param_registry desc, pptest_cdisc, and formula satisfy length, un
   expect_equal(anyDuplicated(descs), 0L)
   expect_equal(anyDuplicated(gen_tests), 0L)
   expect_equal(length(intersect(gen_tests, published_texts)), 0L)
+
+  # All 12 sparse SE formula notes cite Nedelman and Jia (1998) and Holder
+  # (2001); only inf.obs SEs add Yuan (1993) and sparse_lambda_z_se.
+  se_rows <- reg[reg$role == "se", , drop = FALSE]
+  expect_equal(nrow(se_rows), 12L)
+  base_note <-
+    "Weighted covariance across subjects (Nedelman and Jia 1998, Holder 2001)"
+  inf_note <- paste0(
+    base_note,
+    ". Extrapolation follows Yuan (1993) with optional delta-method ",
+    "lambda.z uncertainty (sparse_lambda_z_se)."
+  )
+  for (i in seq_len(nrow(se_rows))) {
+    nm <- se_rows$name[[i]]
+    expected_note <-
+      if (grepl("inf\\.obs$", se_rows$variant[[i]])) inf_note else base_note
+    expect_identical(cols[[nm]]$formula_note, expected_note, info = nm)
+  }
 })

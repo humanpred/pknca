@@ -46,8 +46,9 @@ pooled individual samples with the Bailer point estimate and the
 Nedelman-Jia/Holder standard error rather than integrating the
 arithmetic-mean profile.  They wrap \code{\link[=pk.calc.sparse_auc]{pk.calc.sparse_auc()}} and
 \code{\link[=pk.calc.sparse_aumc]{pk.calc.sparse_aumc()}} (with \code{auc.type = "AUClast"} or \code{"AUCall"}),
-reporting the results under the unified parameter names.  AUCall adds the
-triangle from tlast to the next time, whose mean is zero.
+reporting the results under the unified parameter names.  AUCall and AUMCall
+add the triangle from tlast to the next time, whose mean is zero, extending
+the trapezoidal weights to that time.
 }
 \details{
 The sparse variance theory is defined for the linear trapezoidal

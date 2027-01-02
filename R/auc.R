@@ -534,8 +534,9 @@ unify_sparse_result <- function(x, name, method) {
 #' Nedelman-Jia/Holder standard error rather than integrating the
 #' arithmetic-mean profile.  They wrap [pk.calc.sparse_auc()] and
 #' [pk.calc.sparse_aumc()] (with `auc.type = "AUClast"` or `"AUCall"`),
-#' reporting the results under the unified parameter names.  AUCall adds the
-#' triangle from tlast to the next time, whose mean is zero.
+#' reporting the results under the unified parameter names.  AUCall and AUMCall
+#' add the triangle from tlast to the next time, whose mean is zero, extending
+#' the trapezoidal weights to that time.
 #'
 #' @inheritParams pk.calc.sparse_auc
 #' @returns A data.frame with the point estimate, its standard error, and the
