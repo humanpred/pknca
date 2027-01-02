@@ -214,9 +214,7 @@ simple_add_labels <- function(reg) {
   )
   is_thalf <- reg$family == "thalf.eff"
   p_basis <- auc_lbl
-  p_basis[is_thalf] <- sub("^AUC(inf)?", "MRT", p_basis[is_thalf])
-  md_vss <- reg$family == "vss" & reg$context %in% c("md", "ivmd")
-  p_basis[md_vss] <- sub("^AUCinf,", "Clast,", p_basis[md_vss])
+  p_basis[is_thalf] <- sub("^AUC", "MRT", p_basis[is_thalf])
   reg$pretty_name <- paste0(
     fam$label, " (", ctx$pretty, "based on ", p_basis, ")"
   )
