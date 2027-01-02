@@ -311,8 +311,7 @@ interval_ref_vary <- function(intervals, row, param, default = NULL) {
   if (is.na(value)) {
     return(if (is.null(default)) character(0) else default)
   }
-  ret <- impute_split(as.character(value))[[1]]
-  ret[nzchar(ret)]
+  impute_method_split(as.character(value), empty_na = FALSE)[[1]]
 }
 
 # Validate varying group columns against the concentration data:  each must be
@@ -360,8 +359,8 @@ assert_ref_vary <- function(ref_vary, o_conc, what = "`ref_vary`") {
 assert_interval_ref_vary <- function(intervals, o_conc) {
   for (col in interval_ref_vary_cols(intervals)) {
     for (value in unique(stats::na.omit(as.character(intervals[[col]])))) {
-      parsed <- impute_split(value)[[1]]
-      assert_ref_vary(parsed[nzchar(parsed)], o_conc, what = sprintf("Column '%s'", col))
+      parsed <- impute_method_split(value, empty_na = FALSE)[[1]]
+      assert_ref_vary(parsed, o_conc, what = sprintf("Column '%s'", col))
     }
   }
   invisible(intervals)
@@ -700,19 +699,6 @@ secondary_ref_created_text <- function(param, linked) {
   }
 }
 
-# The parameters a one-row interval will calculate, including the dependencies
-# that pk.nca.interval() expands before its calculation loop.
-interval_expanded_params <- function(interval_row) {
-  all_intervals <- get.interval.cols()
-  for (n in rev(names(all_intervals))) {
-    deps <- spec_all_depends(all_intervals[[n]])
-    if (isTRUE(interval_row[[n]]) && length(deps) > 0) {
-      interval_row[deps] <- TRUE
-    }
-  }
-  interval_row
-}
-
 # TRUE when the parameter can be calculated on this row without any
 # cross-interval linkage.  It mirrors the argument-resolution ladder of
 # pk.nca.interval():  a column named after the formal supplies the value
@@ -721,14 +707,14 @@ interval_expanded_params <- function(interval_row) {
 # is also an own argument because test and reference would then be one value.
 # The finder may only fire where that ladder would abort.
 secondary_legacy_resolvable <- function(interval_row, info) {
-  expanded <- interval_expanded_params(interval_row)
+  expanded <- interval_requested_params(interval_row, expand = TRUE)
   all(vapply(
     X = seq_along(info$ref_args),
     FUN = function(i) {
       formal <- names(info$ref_args)[i]
       target <- info$ref_args[[i]]
       !is.null(interval_row[[formal]]) ||
-        (!(target %in% info$own_args) && isTRUE(expanded[[target]]))
+        (!(target %in% info$own_args) && (target %in% expanded))
     },
     FUN.VALUE = TRUE
   ))
@@ -873,9 +859,9 @@ find_secondary_reference_groups <- function(intervals, row, param, info, conc, g
   # The requesting row can be its own groups' reference only when it calculates
   # what the reference supplies, so that nothing the row did not request is
   # added to its results
-  expanded <- interval_expanded_params(intervals[row, , drop = FALSE])
-  row_has_sources <-
-    all(vapply(X = unname(info$ref_args), FUN = function(x) isTRUE(expanded[[x]]), FUN.VALUE = TRUE))
+  expanded <-
+    interval_requested_params(intervals[row, , drop = FALSE], expand = TRUE)
+  row_has_sources <- all(unname(info$ref_args) %in% expanded)
   n_own <- length(own_idx)
   overrides <- vector(mode = "list", length = n_own)
   reasons <- rep(NA_character_, n_own)

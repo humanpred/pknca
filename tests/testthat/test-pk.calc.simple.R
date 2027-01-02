@@ -847,6 +847,29 @@ test_that("pk.calc.mrt.md.iv", {
                info="auctau <= 0 becomes NA (not Inf)")
   expect_equal(pk.calc.mrt.md.iv(1, 2, 1.5, 24, duration.dose=NA), structure(NA_real_, exclude = "A dose time or duration is missing"),
                info="a missing infusion duration becomes NA")
+  # Equal infinite window and tau match, giving the same result as without
+  # start/end; a finite window does not match an infinite tau
+  expect_equal(
+    pk.calc.mrt.md.iv(
+      1, 2, 1.5, tau = Inf, duration.dose = 0, start = 0, end = Inf
+    ),
+    Inf
+  )
+  expect_equal(
+    pk.calc.mrt.md.iv(
+      1, 2, 1.5, tau = Inf, duration.dose = 0, start = 0, end = Inf
+    ),
+    pk.calc.mrt.md.iv(1, 2, 1.5, tau = Inf, duration.dose = 0)
+  )
+  expect_equal(
+    pk.calc.mrt.md.iv(
+      1, 2, 1.5, tau = Inf, duration.dose = 0, start = 0, end = 24
+    ),
+    structure(
+      NA_real_,
+      exclude = "The interval is not one dosing interval (end - start must equal tau)"
+    )
+  )
 })
 
 test_that("pk.calc.mrt.md.iv uses the dose-weighted mean input time for several doses (#694)", {

@@ -650,23 +650,11 @@ set_requires_inputs <- function(params, route = NULL) {
   ret
 }
 
-# The parameters requested by at least one interval
-requested_parameters <- function(intervals) {
-  candidates <- intersect(names(intervals), names(get.interval.cols()))
-  keep <-
-    vapply(
-      X = candidates,
-      FUN = function(x) any(intervals[[x]] %in% TRUE),
-      FUN.VALUE = TRUE
-    )
-  candidates[keep]
-}
-
 # Which requested parameters need any of `absent`, the inputs that were not
 # given.  Names are those of `pknca_requires_inputs`.
 uncalculable_without <- function(intervals, absent, route = NULL) {
   checkmate::assert_subset(absent, names(pknca_requires_inputs))
-  params <- requested_parameters(intervals)
+  params <- interval_requested_params(intervals, expand = FALSE)
   if (length(params) == 0 || length(absent) == 0) {
     return(character(0))
   }

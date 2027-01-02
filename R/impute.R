@@ -151,7 +151,13 @@ impute_split_column <- function(intervals, impute) {
   }
   # "a,b", "a b", NA, and "" name the same methods as their normalized form
   methods <-
-    impute_paste(impute_split(get_impute_method(intervals = intervals, impute = impute)), empty_na = FALSE)
+    impute_paste(
+      impute_method_split(
+        get_impute_method(intervals = intervals, impute = impute),
+        empty_na = FALSE
+      ),
+      empty_na = FALSE
+    )
   window_cols <- setdiff(interval_describe_cols(intervals), c("start", "end", impute_col))
   window_methods <-
     unique(data.frame(
@@ -595,18 +601,28 @@ assert_impute_method <- function(impute, intervals = data.frame()) {
   invisible(ret)
 }
 
+# Drop missing and empty pieces from a split specification
+impute_drop_empty_pieces <- function(v) {
+  v[!is.na(v) & nzchar(v)]
+}
+
 # Split each imputation specification in `x` into its method names, as written
 # (with or without the "PKNCA_impute_method_" prefix), separated by commas or
-# spaces.  A specification with no names in it (NA or "") is NA_character_.
-impute_method_split <- function(x) {
+# spaces.  A specification with no names in it (NA, "", or only separators)
+# gives NA_character_ when `empty_na` is TRUE and character(0) when FALSE.
+impute_method_split <- function(x, empty_na = TRUE) {
+  checkmate::assert_flag(empty_na)
   if (all(is.na(x))) {
     x <- rep(NA_character_, length(x))
   }
   ret <- strsplit(x = x, split = "[, ]+", perl = TRUE)
-  # A separator at the start splits off an empty name before the first method
-  ret <- lapply(X = ret, FUN = function(v) v[nzchar(v)])
-  mask_none <- vapply(X = ret, FUN = length, FUN.VALUE = 1L) == 0
-  ret[mask_none] <- NA_character_
+  # A separator at the start splits off an empty name before the first method,
+  # and an NA entry splits to NA_character_; both are dropped here so
+  # `empty_na` handles every empty entry uniformly.
+  ret <- lapply(X = ret, FUN = impute_drop_empty_pieces)
+  if (empty_na) {
+    ret[lengths(ret) == 0L] <- NA_character_
+  }
   ret
 }
 

@@ -5,7 +5,6 @@
 R/001-add.interval.col.R	interval_cols_refresh_aliases	1	Intersects registry alias names when refreshing historical parameter aliases (no table join)
 R/PKNCA.options.R	PKNCA.set.summary	1	Orders historical parameter names in the summary registry list (no table join)
 R/check.intervals.R	assert_interval_ids_identify_one	1	Selects registered parameter columns present in an intervals data.frame (no table join)
-R/check.intervals.R	requested_parameters	1	Selects registered parameter columns present in an intervals data.frame (no table join)
 R/class-PKNCAresults.R	as.data.frame.PKNCAresults	2	Computes shared key columns and passes dplyr::inner_join to join_unify_factor_keys() to filter requested interval rows
 R/class-summary_PKNCAresults.R	get_summary_PKNCAresults_caption	1	Filters caption description list names to summarized parameters (no table join)
 R/class-summary_PKNCAresults.R	summarize_PKNCAresults_group	6	Selects shared group and parameter columns and passes dplyr::inner_join to join_unify_factor_keys() for single-group filtering
