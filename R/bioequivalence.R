@@ -538,6 +538,29 @@ be_expand_limits <- function(swR, regulator) {
   max(as.numeric(trt_per_subj)) <= 1
 }
 
+# Convert a period vector `x` to an unordered factor whose level order matches
+# the values: factor level order for factors (dropping unused levels), value
+# order for numbers, dates, and date-times, numeric order for character strings
+# that all parse as finite numbers or share a non-digit prefix followed by a
+# whole number (such as `"P1"` to `"P10"`), and character order otherwise.
+.be_period_factor <- function(x) {
+  if (!is.character(x)) {
+    if (is.double(x)) x[is.nan(x)] <- NA
+    return(factor(x, ordered = FALSE))
+  }
+  u <- unique(x[!is.na(x)])
+  num <- suppressWarnings(as.numeric(u))
+  if (
+    !all(is.finite(num)) &&
+      all(grepl("^[^0-9]*[0-9]+$", u)) &&
+      length(unique(sub("[0-9]+$", "", u))) == 1L
+  ) {
+    num <- suppressWarnings(as.numeric(sub("^[^0-9]*", "", u)))
+  }
+  ord <- if (all(is.finite(num))) order(num, u) else order(u)
+  factor(x, levels = u[ord])
+}
+
 # TRUE when the data describe a crossover design: some subject receives more
 # than one treatment, or (across multiple periods) a sequence receives more
 # than one treatment, or (with one row per subject) a treatment appears in more
@@ -609,6 +632,9 @@ be_expand_limits <- function(swR, regulator) {
 #' @param subject,sequence,period,treatment Column names (length-1 character)
 #'   identifying the subject, randomization sequence, period, and treatment.
 #'   `sequence` may be `NA` to derive it from the treatment-by-period pattern.
+#'   Period values keep their value order, including numeric order for numeric
+#'   text and text with a shared non-digit prefix followed by a whole number
+#'   (such as `"P1"` to `"P10"`).
 #' @param reference_value The value of `treatment` that is the reference
 #'   formulation.
 #' @returns An object of class `be_design`: a list with elements `design` (one
@@ -668,7 +694,7 @@ be_design <- function(data, subject, sequence, period, treatment, reference_valu
 
   subj <- as.character(data[[subject]])
   trt <- as.character(data[[treatment]])
-  per <- data[[period]]
+  per <- .be_period_factor(data[[period]])
   .be_check_one_row_per_period(subj, per, "pknca_error_be_design_duplicate_period", .be_one_endpoint_msg)
   # Per-subject treatment pattern, ordered by period -- the realized sequence.
   patterns <- tapply(seq_len(nrow(data)), subj, .be_subject_pattern, per = per, trt = trt)
@@ -920,7 +946,9 @@ print.be_design <- function(x, ...) {
 #' @param value The column name of the (untransformed) endpoint value; it is
 #'   log-transformed internally.
 #' @param subject,period,treatment Column names identifying the subject, period,
-#'   and treatment.
+#'   and treatment.  Period values keep their value order, including numeric
+#'   order for numeric text and text with a shared non-digit prefix followed by
+#'   a whole number (such as `"P1"` to `"P10"`).
 #' @param reference_value The value of `treatment` that is the reference.
 #' @param model_type `"anova"` (the default; the EMA estimator), `"isc"` (the
 #'   FDA estimator), or `"nlme"` (mixed model with treatment-specific residual
@@ -988,12 +1016,16 @@ be_within_var <- function(data, value, subject, period, treatment,
   }
   assert_numeric_between(alpha, lower = 0, upper = 1)
   reference_value <- as.character(reference_value)
-  .be_check_one_row_per_period(as.character(data[[subject]]), data[[period]], "pknca_error_be_within_var_duplicate_period", .be_one_endpoint_msg)
+  per <- .be_period_factor(data[[period]])
+  .be_check_one_row_per_period(
+    as.character(data[[subject]]), per,
+    "pknca_error_be_within_var_duplicate_period", .be_one_endpoint_msg
+  )
 
   work <- data.frame(
     .subject = factor(as.character(data[[subject]])),
     .sequence = if (is.null(sequence)) NA_character_ else as.character(data[[sequence]]),
-    .period = factor(as.character(data[[period]])),
+    .period = per,
     .trt = as.character(data[[treatment]]),
     .val = data[[value]]
   )
@@ -1181,6 +1213,7 @@ be_within_var <- function(data, value, subject, period, treatment,
 # test formulation.  nlme is a hard dependency of PKNCA (in Imports).
 .be_within_var_mixed <- function(work, reference_value, test_levels) {
   work$.trt <- .be_trt_factor(work$.trt, reference_value, drop = TRUE)
+  work$.period <- droplevels(work$.period)
   work <- .be_set_factor_contrasts(work)
   model <- tryCatch(
     nlme::lme(
@@ -1332,7 +1365,7 @@ print.be_within_var <- function(x, ...) {
   if (!any(keep_row)) {
     return(empty)
   }
-  per <- droplevels(as.factor(work$.period[keep_row]))
+  per <- droplevels(work$.period[keep_row])
   if (nlevels(per) == 0L) {
     return(empty)
   }
@@ -2518,7 +2551,7 @@ print.be_within_var <- function(x, ...) {
   }
   w$.trt <- .be_trt_factor(w$.trt, ref, drop = TRUE)
   w$.subject <- droplevels(as.factor(w$.subject))
-  w$.period <- droplevels(as.factor(w$.period))
+  w$.period <- droplevels(w$.period)
   w <- .be_set_factor_contrasts(w, include_subject = TRUE)
   design_terms <-
     if (.be_is_parallel(w)) {
@@ -2835,7 +2868,7 @@ be_dataset.default <- function(object, reference_col, reference_value,
   data$.subject <- factor(as.character(data[[subject]]))
   data$.sequence <-
     if (!is.na(sequence)) factor(as.character(data[[sequence]])) else factor(rep(NA_character_, nrow(data)))
-  data$.period <- factor(as.character(data[[period]]))
+  data$.period <- .be_period_factor(data[[period]])
   data$.trt <- .be_trt_factor(
     data[[reference_col]], reference_value, drop = TRUE, contrasts = FALSE
   )
@@ -5996,6 +6029,9 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   object or detected from common column names.  `sequence` may be absent.
 #'   `period` may be absent when each subject has one row per requested
 #'   endpoint (a parallel design), and the data are then a single period.
+#'   Period values keep their value order, including numeric order for numeric
+#'   text and text with a shared non-digit prefix followed by a whole number
+#'   (such as `"P1"` to `"P10"`).
 #' @param design An optional [be_design()] object.  When `NULL`, the design is
 #'   classified from the subjects, periods, and treatments of the requested
 #'   endpoints that have at least one usable value, including administrations

@@ -5782,6 +5782,410 @@ test_that("crossover with zero complete subjects errors instead of running as pa
   )
 })
 
+test_that(".be_period_factor keeps value order across types and degenerate inputs", {
+  # Numeric and integer periods keep numeric order.
+  f_num <- PKNCA:::.be_period_factor(c(10, 2, 1, 3))
+  expect_identical(levels(f_num), c("1", "2", "3", "10"))
+  expect_identical(as.character(f_num), c("10", "2", "1", "3"))
+  expect_false(is.ordered(f_num))
+
+  f_int <- PKNCA:::.be_period_factor(c(10L, -1L, 0L, 2L))
+  expect_identical(levels(f_int), c("-1", "0", "2", "10"))
+
+  # Numbers stored as text sort numerically ("10" after "9"), keeping distinct
+  # string representations such as "01" and "1" in deterministic order.
+  f_chr_num <- PKNCA:::.be_period_factor(c("10", "2", "1", "9"))
+  expect_identical(levels(f_chr_num), c("1", "2", "9", "10"))
+  f_chr_pad <- PKNCA:::.be_period_factor(c("1", "01", "10", "2"))
+  expect_identical(levels(f_chr_pad), c("01", "1", "2", "10"))
+
+  # Text with a shared non-digit prefix followed by a whole number (including
+  # leading zeros) sorts by the number, breaking equal-value ties by text.
+  f_chr_p <- PKNCA:::.be_period_factor(c("P10", "P2", "P1", "P3"))
+  expect_identical(levels(f_chr_p), c("P1", "P2", "P3", "P10"))
+  f_chr_period <- PKNCA:::.be_period_factor(
+    c("Period 10", "Period 2", "Period 1")
+  )
+  expect_identical(levels(f_chr_period), c("Period 1", "Period 2", "Period 10"))
+  f_chr_visit <- PKNCA:::.be_period_factor(
+    c("Visit 2", "Visit 10", "Visit 02", "Visit 1")
+  )
+  expect_identical(
+    levels(f_chr_visit),
+    c("Visit 1", "Visit 02", "Visit 2", "Visit 10")
+  )
+  f_chr_p_pad <- PKNCA:::.be_period_factor(c("P02", "P10", "P01", NA))
+  expect_identical(levels(f_chr_p_pad), c("P01", "P02", "P10"))
+  expect_identical(as.character(f_chr_p_pad), c("P02", "P10", "P01", NA))
+
+  # Other text (mixed prefixes, case mismatch, trailing text, digits in prefix,
+  # mixed numeric and prefixed text, non-finite numbers) keeps character order.
+  expect_identical(
+    levels(PKNCA:::.be_period_factor(c("P1", "Q2", "P10"))),
+    c("P1", "P10", "Q2")
+  )
+  expect_identical(
+    levels(PKNCA:::.be_period_factor(c("P1", "p2", "P10"))),
+    c("P1", "P10", "p2")
+  )
+  expect_identical(
+    levels(PKNCA:::.be_period_factor(c("P1a", "P2", "P10"))),
+    c("P10", "P1a", "P2")
+  )
+  expect_identical(
+    levels(PKNCA:::.be_period_factor(c("D1P2", "D1P10", "D2P1"))),
+    c("D1P10", "D1P2", "D2P1")
+  )
+  expect_identical(
+    levels(PKNCA:::.be_period_factor(c("1", "P2", "P10"))),
+    c("1", "P10", "P2")
+  )
+  f_chr_inf <- PKNCA:::.be_period_factor(c("10", "Inf", "2"))
+  expect_identical(levels(f_chr_inf), c("10", "2", "Inf"))
+  big_p <- paste0("P", strrep("9", 400L))
+  expect_identical(
+    levels(PKNCA:::.be_period_factor(c("P10", "P2", big_p))),
+    c("P10", "P2", big_p)
+  )
+
+  # Factors keep their own level order (dropping unused levels), and ordered
+  # factors become unordered with the same level order.
+  f_fac <- PKNCA:::.be_period_factor(
+    factor(c("P1", "P2", "P10"), levels = c("P10", "P1", "P2", "Unused"))
+  )
+  expect_identical(levels(f_fac), c("P10", "P1", "P2"))
+  expect_identical(as.character(f_fac), c("P1", "P2", "P10"))
+
+  f_ord <- PKNCA:::.be_period_factor(
+    ordered(c("C", "A", "B"), levels = c("B", "C", "A"))
+  )
+  expect_identical(levels(f_ord), c("B", "C", "A"))
+  expect_false(is.ordered(f_ord))
+
+  f_fac_na <- PKNCA:::.be_period_factor(
+    factor(c("P2", NA, "P1"), levels = c("P2", "P1", NA), exclude = NULL)
+  )
+  expect_identical(levels(f_fac_na), c("P2", "P1"))
+  expect_identical(as.character(f_fac_na), c("P2", NA, "P1"))
+
+  # Dates, date-times, and difftime keep chronological/value order.
+  dates <- as.Date(c("2025-01-10", "2025-01-02", "2024-12-31"))
+  f_date <- PKNCA:::.be_period_factor(dates)
+  expect_identical(levels(f_date), c("2024-12-31", "2025-01-02", "2025-01-10"))
+
+  ct <- as.POSIXct(
+    c(
+      "2025-01-10 08:00:00",
+      "2025-01-02 00:00:00",
+      "2025-01-02 12:30:00",
+      "2025-01-02 00:00:00"
+    ),
+    tz = "UTC"
+  )
+  # as.character() on POSIXt omits "00:00:00" on R >= 4.3 and keeps it
+  # alongside non-midnight times on R < 4.3; check level count, time order,
+  # and row-to-level mapping independently of that label convention.
+  f_ct <- PKNCA:::.be_period_factor(ct)
+  expect_identical(nlevels(f_ct), 3L)
+  expect_identical(levels(f_ct), as.character(ct)[c(2L, 3L, 1L)])
+  expect_identical(as.integer(f_ct), c(3L, 1L, 2L, 1L))
+  expect_false(is.ordered(f_ct))
+
+  lt <- as.POSIXlt(ct)
+  f_lt <- PKNCA:::.be_period_factor(lt)
+  expect_identical(nlevels(f_lt), 3L)
+  expect_identical(levels(f_lt), as.character(lt)[c(2L, 3L, 1L)])
+  expect_identical(as.integer(f_lt), c(3L, 1L, 2L, 1L))
+  expect_false(is.ordered(f_lt))
+  expect_identical(f_lt, f_ct)
+
+  f_dt <- PKNCA:::.be_period_factor(as.difftime(c(10, 2, 1), units = "days"))
+  expect_identical(levels(f_dt), c("1", "2", "10"))
+
+  # Degenerate inputs: empty, all-NA, mixed NA/NaN, and single point.
+  for (empty_x in list(
+    numeric(0),
+    character(0),
+    factor(),
+    as.Date(character(0)),
+    as.POSIXct(character(0), tz = "UTC"),
+    as.POSIXlt(character(0), tz = "UTC")
+  )) {
+    f_empty <- PKNCA:::.be_period_factor(empty_x)
+    expect_identical(length(f_empty), 0L)
+    expect_identical(levels(f_empty), character(0))
+  }
+  for (na_x in list(
+    c(NA_real_, NA_real_),
+    c(NA_character_, NA_character_),
+    factor(c(NA, NA), levels = c("B", "A")),
+    as.Date(c(NA, NA)),
+    as.POSIXct(c(NA_real_, NA_real_), origin = "1970-01-01", tz = "UTC"),
+    as.POSIXlt(c(NA_real_, NA_real_), origin = "1970-01-01", tz = "UTC")
+  )) {
+    f_na <- PKNCA:::.be_period_factor(na_x)
+    expect_identical(length(f_na), 2L)
+    expect_true(all(is.na(f_na)))
+    expect_identical(levels(f_na), character(0))
+  }
+  f_nan <- PKNCA:::.be_period_factor(c(10, NA, 2, NaN))
+  expect_identical(levels(f_nan), c("2", "10"))
+  expect_identical(as.character(f_nan), c("10", NA, "2", NA))
+
+  expect_identical(levels(PKNCA:::.be_period_factor(10)), "10")
+  expect_identical(levels(PKNCA:::.be_period_factor("10")), "10")
+  expect_identical(
+    levels(PKNCA:::.be_period_factor(factor("B", levels = c("B", "A")))),
+    "B"
+  )
+})
+
+test_that("periods 1, 2, 3, 10 match 1, 2, 3, 5 across be_design, be_dataset, be_within_var, and be_assess", {
+  # Helper dataset: 24 subjects in a full replicate without a sequence column,
+  # half on periods (1, 2, 3, 10) and half on (1, 2, 3, 4), so text sorting
+  # splits sequences into four (TRTR/RTRT/TRRT/RTTR) instead of two.
+  set.seed(20261230)
+  d10 <- data.frame(
+    subject = rep(1:24, each = 4L),
+    period = c(rep(c(1, 2, 3, 10), 12L), rep(c(1, 2, 3, 4), 12L)),
+    treatment = c(
+      rep(c("T", "R", "T", "R"), 6L), rep(c("R", "T", "R", "T"), 6L),
+      rep(c("T", "R", "T", "R"), 6L), rep(c("R", "T", "R", "T"), 6L)
+    ),
+    PPTESTCD = "cmax",
+    PPORRES = exp(4.6 + rep(c(0, 0, 0, 0.25), 24L) + stats::rnorm(96L, 0, 0.35)),
+    PPORRESU = "ng/mL",
+    stringsAsFactors = FALSE
+  )
+  d5 <- d10
+  d5$period[d5$period == 10] <- 5
+
+  d10_chr <- d10
+  d10_chr$period <- as.character(d10_chr$period)
+
+  d10_p_chr <- d10
+  d10_p_chr$period <- paste0("P", d10_p_chr$period)
+
+  d10_period_chr <- d10
+  d10_period_chr$period <- paste0("Period ", d10_period_chr$period)
+
+  d10_fac <- d10
+  d10_fac$period <- factor(
+    paste0("Period ", d10_fac$period),
+    levels = c("Period 1", "Period 2", "Period 3", "Period 4", "Period 10")
+  )
+
+  d10_date <- d10
+  d10_date$period <- as.Date("2025-01-01") + d10_date$period * 7L
+
+  # Single-cohort 1, 2, 3, 10 vs 1, 2, 3, 5 (all 24 subjects share periods).
+  d10_all <- d10
+  d10_all$period <- rep(c(1, 2, 3, 10), 24L)
+  d5_all <- d10_all
+  d5_all$period[d5_all$period == 10] <- 5
+  d10_all_chr <- d10_all
+  d10_all_chr$period <- as.character(d10_all_chr$period)
+  d10_all_p_chr <- d10_all
+  d10_all_p_chr$period <- paste0("P", d10_all_p_chr$period)
+  d10_all_visit_chr <- d10_all
+  d10_all_visit_chr$period <- sprintf("Visit %02d", d10_all_visit_chr$period)
+  d10_all_fac <- d10_all
+  d10_all_fac$period <- factor(
+    paste0("P", d10_all_fac$period),
+    levels = c("P1", "P2", "P3", "P10")
+  )
+
+  # be_design() derives TRTR/RTRT for every representation (numeric, numeric
+  # text, prefixed text, factor, and date).
+  for (dat in list(
+    d10, d5, d10_chr, d10_p_chr, d10_period_chr, d10_fac, d10_date,
+    d10_all, d5_all, d10_all_chr, d10_all_p_chr, d10_all_visit_chr, d10_all_fac
+  )) {
+    des <- be_design(dat, "subject", NA_character_, "period", "treatment", "R")
+    expect_identical(des$sequences, c("RTRT", "TRTR"))
+    expect_identical(des$design, "full_replicate")
+  }
+
+  # be_dataset() keeps value order in .period levels and derived sequences.
+  ds10 <- be_dataset(d10, "treatment", "R", "cmax", subject = "subject", period = "period")
+  ds10_chr <- be_dataset(d10_chr, "treatment", "R", "cmax", subject = "subject", period = "period")
+  ds10_p_chr <- be_dataset(d10_p_chr, "treatment", "R", "cmax", subject = "subject", period = "period")
+  ds10_period_chr <- be_dataset(d10_period_chr, "treatment", "R", "cmax", subject = "subject", period = "period")
+  ds10_fac <- be_dataset(d10_fac, "treatment", "R", "cmax", subject = "subject", period = "period")
+  ds10_date <- be_dataset(d10_date, "treatment", "R", "cmax", subject = "subject", period = "period")
+  expect_identical(levels(ds10$data$.period), c("1", "2", "3", "4", "10"))
+  expect_identical(levels(ds10_chr$data$.period), c("1", "2", "3", "4", "10"))
+  expect_identical(levels(ds10_p_chr$data$.period), c("P1", "P2", "P3", "P4", "P10"))
+  expect_identical(
+    levels(ds10_period_chr$data$.period),
+    c("Period 1", "Period 2", "Period 3", "Period 4", "Period 10")
+  )
+  expect_identical(
+    levels(ds10_fac$data$.period),
+    c("Period 1", "Period 2", "Period 3", "Period 4", "Period 10")
+  )
+  expect_identical(
+    levels(ds10_date$data$.period),
+    c("2025-01-08", "2025-01-15", "2025-01-22", "2025-01-29", "2025-03-12")
+  )
+  for (ds in list(ds10, ds10_chr, ds10_p_chr, ds10_period_chr, ds10_fac, ds10_date)) {
+    seq_id <- PKNCA:::.be_isc_sequence(
+      ds$data, droplevels(factor(ds$data$.subject)), derived = TRUE
+    )
+    expect_identical(sort(unique(seq_id)), c("RTRT", "TRTR"))
+  }
+
+  # Factor periods with non-alphabetical level order follow the factor levels
+  # in be_design(), be_dataset(), and derived ISC sequences.
+  d_rev_fac <- data.frame(
+    subject = rep(1:4, each = 2L),
+    period = factor(
+      rep(c("First", "Second"), 4L),
+      levels = c("Second", "First")
+    ),
+    treatment = rep(c("T", "R"), 4L),
+    PPTESTCD = "cmax",
+    PPORRES = c(100, 105, 98, 102, 101, 99, 104, 100),
+    PPORRESU = "ng/mL",
+    stringsAsFactors = FALSE
+  )
+  des_rev <- be_design(
+    d_rev_fac, "subject", NA_character_, "period", "treatment", "R"
+  )
+  expect_identical(des_rev$sequences, "RT")
+  ds_rev <- be_dataset(
+    d_rev_fac, "treatment", "R", "cmax", subject = "subject", period = "period"
+  )
+  expect_identical(levels(ds_rev$data$.period), c("Second", "First"))
+  expect_identical(
+    unique(PKNCA:::.be_isc_sequence(
+      ds_rev$data, droplevels(factor(ds_rev$data$.subject)), derived = TRUE
+    )),
+    "RT"
+  )
+
+  # 2x2 without sequence on periods (2, 10) vs (1, 2): all subjects are TR.
+  d_two <- data.frame(
+    subject = rep(1:12, each = 2L),
+    period = c(rep(c(2, 10), 6L), rep(c(1, 2), 6L)),
+    treatment = rep(c("T", "R"), 12L),
+    PPTESTCD = "cmax",
+    PPORRES = seq(100, 123),
+    PPORRESU = "ng/mL",
+    stringsAsFactors = FALSE
+  )
+  des_two <- be_design(
+    d_two, "subject", NA_character_, "period", "treatment", "R"
+  )
+  ds_two <- be_dataset(
+    d_two, "treatment", "R", "cmax", subject = "subject", period = "period"
+  )
+  expect_identical(des_two$sequences, "TR")
+  expect_identical(levels(ds_two$data$.period), c("1", "2", "10"))
+  expect_identical(
+    unique(PKNCA:::.be_isc_sequence(
+      ds_two$data, droplevels(factor(ds_two$data$.subject)), derived = TRUE
+    )),
+    "TR"
+  )
+
+  # be_within_var() matches 1, 2, 3, 5 for numeric, text, prefixed text,
+  # factor, and date periods across anova, isc, and nlme.
+  for (mt in c("anova", "isc", "nlme")) {
+    wv5 <- be_within_var(
+      d5, "PPORRES", "subject", "period", "treatment", "R", model_type = mt
+    )
+    for (dat in list(d10, d10_chr, d10_p_chr, d10_period_chr, d10_fac, d10_date)) {
+      wv <- be_within_var(
+        dat, "PPORRES", "subject", "period", "treatment", "R", model_type = mt
+      )
+      expect_equal(wv, wv5, tolerance = 1e-12)
+    }
+  }
+
+  # be_assess() gives identical results for 1, 2, 3, 10 (numeric, text,
+  # prefixed text, factor, and date) and 1, 2, 3, 5 under every regulator.
+  skip_if_no_be_mixed()
+  regulators <- c("ABE", "EMA", "HC", "GCC", "FDA", "NTID", "HVNTID", "descriptive")
+  for (reg in regulators) {
+    res5 <- be_assess(
+      d5, "treatment", "R", "cmax", regulator = reg,
+      subject = "subject", period = "period"
+    )
+    for (dat in list(d10, d10_chr, d10_p_chr, d10_period_chr, d10_fac, d10_date)) {
+      res <- be_assess(
+        dat, "treatment", "R", "cmax", regulator = reg,
+        subject = "subject", period = "period"
+      )
+      expect_equal(
+        as.data.frame(res), as.data.frame(res5),
+        tolerance = 1e-12, label = reg
+      )
+    }
+
+    res5_all <- be_assess(
+      d5_all, "treatment", "R", "cmax", regulator = reg,
+      subject = "subject", period = "period"
+    )
+    for (dat in list(d10_all, d10_all_chr, d10_all_p_chr, d10_all_visit_chr, d10_all_fac)) {
+      res_all <- be_assess(
+        dat, "treatment", "R", "cmax", regulator = reg,
+        subject = "subject", period = "period"
+      )
+      expect_equal(
+        as.data.frame(res_all), as.data.frame(res5_all),
+        tolerance = 1e-12, label = paste(reg, "single-cohort")
+      )
+    }
+  }
+})
+
+# Counting wrapper for `.be_period_factor` used to confirm downstream fitters
+# do not re-normalize period columns that are already factors.
+be_period_factor_counter <- new.env(parent = emptyenv())
+be_period_factor_counter$n <- 0L
+be_period_factor_real <- PKNCA:::.be_period_factor
+be_period_factor_spy <- function(x) {
+  be_period_factor_counter$n <- be_period_factor_counter$n + 1L
+  be_period_factor_real(x)
+}
+
+test_that(".be_period_factor runs only at the raw-period entry points", {
+  skip_if_no_be_mixed()
+  d <- be_replicate_long(
+    generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40),
+    "cmax"
+  )
+  d$sequence <- NULL
+  d$period <- c("P1", "P2", "P3", "P10")[as.integer(d$period)]
+
+  testthat::local_mocked_bindings(.be_period_factor = be_period_factor_spy)
+
+  be_period_factor_counter$n <- 0L
+  des <- be_design(d, "subject", NA_character_, "period", "treatment", "R")
+  expect_identical(des$sequences, c("RTRT", "TRTR"))
+  expect_identical(be_period_factor_counter$n, 1L)
+
+  for (mt in c("anova", "isc", "nlme")) {
+    be_period_factor_counter$n <- 0L
+    be_within_var(
+      d, "PPORRES", "subject", "period", "treatment", "R", model_type = mt
+    )
+    expect_identical(be_period_factor_counter$n, 1L)
+  }
+
+  # be_assess() calls .be_period_factor() once in be_dataset() and once in
+  # be_design(); downstream fitters and extractors do not call it again.
+  for (reg in c("ABE", "EMA", "FDA")) {
+    be_period_factor_counter$n <- 0L
+    be_assess(
+      d, "treatment", "R", "cmax", regulator = reg,
+      subject = "subject", period = "period"
+    )
+    expect_identical(be_period_factor_counter$n, 2L)
+  }
+})
+
 test_that("be_fit_model_isc() and .be_lmer_cache_key() do not collide on pasted labels", {
   # Non-replicated 2x2 crossover where subject "1 A" + trt "B" and
   # subject "1" + trt "A B" paste to the same string "1 A B"

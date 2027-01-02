@@ -55,7 +55,10 @@ formulation.}
 sequence, and period.  When \code{NULL} they are taken from the \code{PKNCAresults}
 object or detected from common column names.  \code{sequence} may be absent.
 \code{period} may be absent when each subject has one row per requested
-endpoint (a parallel design), and the data are then a single period.}
+endpoint (a parallel design), and the data are then a single period.
+Period values keep their value order, including numeric order for numeric
+text and text with a shared non-digit prefix followed by a whole number
+(such as \code{"P1"} to \code{"P10"}).}
 
 \item{covariates}{An optional character vector of column names added to
 every model as additive fixed effects (numeric columns as linear terms,

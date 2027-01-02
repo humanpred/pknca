@@ -12,7 +12,10 @@ single endpoint (filter long NCA results to one \code{PPTESTCD} first).}
 
 \item{subject, sequence, period, treatment}{Column names (length-1 character)
 identifying the subject, randomization sequence, period, and treatment.
-\code{sequence} may be \code{NA} to derive it from the treatment-by-period pattern.}
+\code{sequence} may be \code{NA} to derive it from the treatment-by-period pattern.
+Period values keep their value order, including numeric order for numeric
+text and text with a shared non-digit prefix followed by a whole number
+(such as \code{"P1"} to \code{"P10"}).}
 
 \item{reference_value}{The value of \code{treatment} that is the reference
 formulation.}
