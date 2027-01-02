@@ -378,6 +378,16 @@ pk.calc.erint <- function(ae, start, end) {
   if (length(ae) == 0 || length(start) == 0 || length(end) == 0) {
     return(NA_real_)
   }
+  abort_check(
+    checkmate::check_number(start, na.ok = TRUE, finite = FALSE),
+    .var.name = "start",
+    class = "pknca_error_interval_start_invalid"
+  )
+  abort_check(
+    checkmate::check_number(end, na.ok = TRUE, finite = FALSE),
+    .var.name = "end",
+    class = "pknca_error_interval_end_invalid"
+  )
   if (is.infinite(end)) {
     return(
       structure(

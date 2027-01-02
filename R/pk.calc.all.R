@@ -175,22 +175,28 @@ pk_nca_run_splitdata <- function(splitdata, data, data_calc, verbose) {
     rlang::inform("Starting PK NCA calculations.", class = "pknca_message_pk_start")
   }
   results_all <-
-    purrr::pmap(
-      .l = list(
-        data_conc = splitdata$data_conc,
-        data_sparse_conc = data_sparse_conc,
-        data_dose = splitdata$data_dose,
-        data_intervals = splitdata$data_intervals,
-        timeu = group_timeu,
-        warning_prefix = unname(group_warning_prefix)
+    tryCatch(
+      purrr::pmap(
+        .l = list(
+          data_conc = splitdata$data_conc,
+          data_sparse_conc = data_sparse_conc,
+          data_dose = splitdata$data_dose,
+          data_intervals = splitdata$data_intervals,
+          timeu = group_timeu,
+          warning_prefix = unname(group_warning_prefix)
+        ),
+        .f = pk.nca.intervals,
+        options = data$options,
+        # A PKNCAdata object without an impute setting has no whole-dataset
+        # imputation
+        impute = data$impute %||% NA_character_,
+        verbose = verbose,
+        .progress = data$options$progress
       ),
-      .f = pk.nca.intervals,
-      options = data$options,
-      # A PKNCAdata object without an impute setting has no whole-dataset
-      # imputation
-      impute = data$impute %||% NA_character_,
-      verbose = verbose,
-      .progress = data$options$progress
+      purrr_error_indexed = purrr::partial(
+        pk_nca_unwrap_pmap_error,
+        group_prefixes = unname(group_warning_prefix)
+      )
     )
   if (verbose) {
     rlang::inform("Combining completed dense PK calculation results.", class = "pknca_message_dense_pk_combine")
@@ -841,6 +847,64 @@ sparse_impute_zeros <- function(conc, time, subject, conc_imputed, time_imputed)
   )
 }
 
+# TRUE when `e` is a diagnosed PKNCA error (has a `pknca_error_*` class and no
+# `pknca_error_internal_*` class).
+is_diagnosed_pknca_error <- function(e) {
+  cls <- class(e)
+  any(grepl("^pknca_error_", cls)) &&
+    !any(grepl("^pknca_error_internal_", cls))
+}
+
+# Re-signal any diagnosed `pknca_error_*` raised inside `purrr::pmap()` so
+# callers see the PKNCA class directly, with the failing group named in the
+# message and the `purrr_error_indexed` error kept as the parent.  Internal
+# errors (`pknca_error_internal_*`), bug wrappers around undiagnosed interval
+# errors, and non-PKNCA errors remain `purrr_error_indexed`.
+pk_nca_unwrap_pmap_error <- function(e, group_prefixes = character()) {
+  parent <- e$parent
+  is_bug_wrapper <-
+    inherits(parent, "pknca_error_interval_calculation") &&
+    !is.null(parent$parent) &&
+    !is_diagnosed_pknca_error(parent$parent)
+  if (is_diagnosed_pknca_error(parent) && !is_bug_wrapper) {
+    idx <- e$location
+    prefix <-
+      if (
+        checkmate::test_int(idx, lower = 1L, upper = length(group_prefixes))
+      ) {
+        group_prefixes[[idx]]
+      } else {
+        ""
+      }
+    err_class <- grep("^pknca_error_", class(parent), value = TRUE)
+    rlang::abort(
+      paste0(prefix, parent$message),
+      class = err_class,
+      parent = e
+    )
+  }
+  rlang::cnd_signal(e)
+}
+
+# Run one interval calculation, rejecting intervals that use both half-life
+# inclusion and exclusion flags.
+pk_nca_run_interval <- function(args, uses_include_hl, uses_exclude_hl,
+                                regimen_warnings) {
+  if (uses_include_hl && uses_exclude_hl) {
+    rlang::abort(
+      paste(
+        "Cannot both include and exclude half-life points for the same",
+        "interval"
+      ),
+      class = "pknca_error_include_exclude_halflife"
+    )
+  }
+  pknca_collect_regimen_warnings(
+    do.call(pk.nca.interval, args),
+    regimen_warnings
+  )
+}
+
 # Re-raise an error from a single interval calculation with the interval named.
 #
 # PKNCA raises a `pknca_error_*` condition wherever it has diagnosed the problem
@@ -849,14 +913,19 @@ sparse_impute_zeros <- function(conc, time, subject, conc_imputed, time_imputed)
 # or another package, is a case PKNCA did not anticipate, so only those ask for a
 # bug report.
 interval_calculation_error <- function(e, error_preamble) {
-  diagnosed <-
-    any(grepl("^pknca_error_", class(e))) &&
-    !any(grepl("^pknca_error_internal_", class(e)))
+  diagnosed <- is_diagnosed_pknca_error(e)
   msg <- sprintf("%s: %s", error_preamble, e$message)
-  if (!diagnosed) {
+  if (diagnosed) {
+    orig_classes <- setdiff(
+      grep("^pknca_error_", class(e), value = TRUE),
+      "pknca_error_interval_calculation"
+    )
+    err_class <- c(orig_classes, "pknca_error_interval_calculation")
+  } else {
     msg <- paste("Please report a bug.", msg, sep = "\n")
+    err_class <- "pknca_error_interval_calculation"
   }
-  rlang::abort(msg, class = "pknca_error_interval_calculation", parent = e)
+  rlang::abort(msg, class = err_class, parent = e)
 }
 
 # How a parameter is calculated in the interval at hand:  which function runs,
@@ -1052,21 +1121,30 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
       if ("lloq" %in% names(conc_data_interval)) {
         args$lloq <- conc_data_interval$lloq
       }
-      if (uses_include_hl && uses_exclude_hl) {
-        rlang::abort(
-          "Cannot both include and exclude half-life points for the same interval",
-          class = "pknca_error_include_exclude_halflife"
-        )
-      }
       # Try the calculation
       if (use_debug) {
         # debugging mode does not need coverage
-        calculated_interval <- pknca_collect_regimen_warnings(do.call(pk.nca.interval, args), regimen_warnings) # nocov
+        # nocov start
+        calculated_interval <- pk_nca_run_interval(
+          args = args,
+          uses_include_hl = uses_include_hl,
+          uses_exclude_hl = uses_exclude_hl,
+          regimen_warnings = regimen_warnings
+        )
+        # nocov end
       } else {
         calculated_interval <-
           tryCatch(
-            pknca_collect_regimen_warnings(do.call(pk.nca.interval, args), regimen_warnings),
-            error = function(e) interval_calculation_error(e, error_preamble = error_preamble)
+            pk_nca_run_interval(
+              args = args,
+              uses_include_hl = uses_include_hl,
+              uses_exclude_hl = uses_exclude_hl,
+              regimen_warnings = regimen_warnings
+            ),
+            error = purrr::partial(
+              interval_calculation_error,
+              error_preamble = error_preamble
+            )
           )
       }
       # Add all the new data into the output, keeping the dense and sparse

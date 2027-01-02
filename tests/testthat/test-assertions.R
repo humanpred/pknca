@@ -513,3 +513,163 @@ test_that("assert_time_calc_units() validates units and allow_null", {
     )
   }
 })
+
+test_that("assertions in R/assertions.R signal classed pknca_error_* conditions", {
+  # assert_conc()
+  err_inf <- expect_error(
+    assert_conc(c(1, Inf)),
+    regexp = "Assertion on 'conc' failed: Must be finite.",
+    fixed = TRUE,
+    class = "pknca_error_conc_not_finite"
+  )
+  expect_s3_class(err_inf, "pknca_error_conc_invalid")
+  err_ninf <- expect_error(
+    assert_conc(c(-Inf, 1)),
+    class = "pknca_error_conc_not_finite"
+  )
+  expect_s3_class(err_ninf, "pknca_error_conc_invalid")
+  expect_error(
+    assert_conc("A"),
+    regexp = "Assertion on 'conc' failed: Must be of type 'numeric', not 'character'.",
+    fixed = TRUE,
+    class = "pknca_error_conc_invalid"
+  )
+  expect_error(
+    assert_conc(c(1, NA), any_missing_conc = FALSE),
+    regexp = "Contains missing values",
+    class = "pknca_error_conc_invalid"
+  )
+  expect_warning(
+    expect_equal(assert_conc(numeric(0)), numeric(0)),
+    class = "pknca_warning_no_concentration"
+  )
+  expect_equal(assert_conc(c(1, NA), any_missing_conc = TRUE), c(1, NA))
+
+  # assert_time()
+  expect_error(
+    assert_time(NA),
+    class = "pknca_error_time_invalid"
+  )
+  expect_error(
+    assert_time(c(1, 0)),
+    class = "pknca_error_time_invalid"
+  )
+  expect_error(
+    assert_time(c(0, 0)),
+    class = "pknca_error_time_invalid"
+  )
+  expect_error(
+    assert_time("A"),
+    class = "pknca_error_time_invalid"
+  )
+  expect_warning(
+    expect_equal(assert_time(numeric(0)), numeric(0)),
+    class = "pknca_warning_no_time"
+  )
+
+  # assert_conc_time()
+  expect_error(
+    assert_conc_time(conc = 1, time = 1:2),
+    class = "pknca_error_conc_time_length"
+  )
+  expect_error(
+    assert_conc_time(conc = c(1, Inf), time = 1:2),
+    class = "pknca_error_conc_not_finite"
+  )
+
+  # assert_intervaltime_single()
+  expect_error(
+    assert_intervaltime_single(interval = c(2, 1)),
+    class = "pknca_error_interval_invalid"
+  )
+  expect_error(
+    assert_intervaltime_single(interval = c(1, 1)),
+    class = "pknca_error_interval_invalid"
+  )
+  expect_error(
+    assert_intervaltime_single(interval = 1),
+    class = "pknca_error_interval_invalid"
+  )
+  err_ivl_inf <- expect_error(
+    assert_intervaltime_single(interval = c(-Inf, 1)),
+    class = "pknca_error_interval_infinite_start"
+  )
+  expect_s3_class(err_ivl_inf, "pknca_error_interval_invalid")
+  expect_error(
+    assert_intervaltime_single(start = "a", end = 2),
+    class = "pknca_error_interval_start_invalid"
+  )
+  expect_error(
+    assert_intervaltime_single(start = NA_real_, end = 2),
+    class = "pknca_error_interval_start_invalid"
+  )
+  err_start_inf <- expect_error(
+    assert_intervaltime_single(start = -Inf, end = 2),
+    class = "pknca_error_interval_infinite_start"
+  )
+  expect_s3_class(err_start_inf, "pknca_error_interval_start_invalid")
+  expect_error(
+    assert_intervaltime_single(start = 2, end = 1),
+    class = "pknca_error_interval_end_invalid"
+  )
+  expect_error(
+    assert_intervaltime_single(start = 0, end = c(1, 2)),
+    class = "pknca_error_interval_end_invalid"
+  )
+  expect_equal(assert_intervaltime_single(start = 0, end = Inf), c(0, Inf))
+
+  # assert_numeric_between()
+  expect_error(
+    assert_numeric_between("a"),
+    class = "pknca_error_numeric_between"
+  )
+  expect_error(
+    assert_numeric_between(NA_real_, any.missing = FALSE),
+    class = "pknca_error_numeric_between"
+  )
+  expect_error(
+    assert_numeric_between(0, lower = 0),
+    class = "pknca_error_numeric_between"
+  )
+
+  # assert_param_name()
+  expect_error(
+    assert_param_name(1),
+    class = "pknca_error_invalid_param_name"
+  )
+  expect_error(
+    assert_param_name(""),
+    class = "pknca_error_invalid_param_name"
+  )
+  expect_error(
+    assert_param_name(NA_character_),
+    class = "pknca_error_invalid_param_name"
+  )
+
+  # assert_unit_col() and assert_unit_value()
+  d_unit <- data.frame(A = 1, B = "mg", stringsAsFactors = FALSE)
+  expect_error(
+    assert_unit_col(1, d_unit),
+    class = "pknca_error_invalid_unit"
+  )
+  expect_error(
+    assert_unit_col("B", "not_a_df"),
+    class = "pknca_error_invalid_unit"
+  )
+  expect_error(
+    assert_unit_col("missing_col", d_unit),
+    class = "pknca_error_invalid_unit"
+  )
+  expect_error(
+    assert_unit_col("A", d_unit),
+    class = "pknca_error_invalid_unit"
+  )
+  expect_error(
+    assert_unit_value(1),
+    class = "pknca_error_invalid_unit"
+  )
+  expect_error(
+    assert_unit_value(c("mg", "ug")),
+    class = "pknca_error_invalid_unit"
+  )
+})

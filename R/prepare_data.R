@@ -13,14 +13,14 @@
 #' @keywords Internal
 #' @noRd
 full_join_PKNCAconc_PKNCAdose <- function(o_conc, o_dose, extra_cols_conc = character()) {
-  checkmate::assert_class(o_conc, "PKNCAconc")
+  assert_PKNCAconc_class(o_conc)
   is_bootstrap <- !is.null(o_conc$bootstrap)
   if (identical(o_dose, NA)) {
     # Whether this matters depends on which parameters were requested, which is
     # only known where the intervals are; full_join_PKNCAdata() reports it.
     n_dose <- tibble::tibble(data_dose=list(NA))
   } else {
-    checkmate::assert_class(o_dose, "PKNCAdose")
+    assert_PKNCAdose(o_dose)
     n_dose <-
       prepare_PKNCAdose(
         o_dose,
@@ -64,11 +64,11 @@ full_join_PKNCAconc_PKNCAdose <- function(o_conc, o_dose, extra_cols_conc = char
 # multiply rows when joining doses or trigger a misleading nonuniform-units
 # error when building the units table.
 assert_dose_join_keys <- function(o_conc, o_dose) {
-  checkmate::assert_class(o_conc, "PKNCAconc")
+  assert_PKNCAconc_class(o_conc)
   if (identical(o_dose, NA)) {
     return(invisible(NULL))
   }
-  checkmate::assert_class(o_dose, "PKNCAdose")
+  assert_PKNCAdose(o_dose)
   conc_groups <- pknca_conc_group_cols(o_conc)
   dose_groups <- dplyr::group_vars(o_dose)
   if (is_sparse_pk(o_conc)) {
@@ -430,11 +430,22 @@ check_reserved_column_names <- function(x) {
 #' @noRd
 #' @keywords Internal
 standardize_column_names <- function(x, cols, group_cols=NULL, insert_if_missing=list()) {
-  checkmate::assert_list(cols)
-  checkmate::assert_named(cols)
+  abort_check(
+    checkmate::check_list(cols, names = "named"),
+    .var.name = "cols",
+    class = "pknca_error_standardize_cols_invalid"
+  )
   # `.var.name` is kept here because the default would report `unlist(cols)`
-  checkmate::assert_subset(unlist(cols), choices = names(x), .var.name = "cols")
-  checkmate::assert_character(group_cols, null.ok = TRUE)
+  abort_check(
+    checkmate::check_subset(unlist(cols), choices = names(x)),
+    .var.name = "cols",
+    class = "pknca_error_standardize_cols_invalid"
+  )
+  abort_check(
+    checkmate::check_character(group_cols, null.ok = TRUE),
+    .var.name = "group_cols",
+    class = "pknca_error_standardize_group_cols_invalid"
+  )
   if (!is.null(group_cols) && (length(group_cols) > 0)) {
     # Give a clear error message if group columns overlap
     mask_overlap_colvalues <- group_cols %in% unlist(cols)

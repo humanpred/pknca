@@ -76,7 +76,7 @@
 #' @export
 sparse_bootstrap <- function(object, n_boot = 200, seed = NULL, paired = NULL,
                              replicate_col = "bootstrap") {
-  checkmate::assert_class(object, "PKNCAconc")
+  assert_PKNCAconc_class(object)
   if (!is_sparse_pk(object)) {
     rlang::abort(
       "sparse_bootstrap() resamples sparse data; give `sparse = TRUE` to PKNCAconc()",
@@ -89,9 +89,21 @@ sparse_bootstrap <- function(object, n_boot = 200, seed = NULL, paired = NULL,
       class = "pknca_error_bootstrap_already"
     )
   }
-  checkmate::assert_count(n_boot, positive = TRUE)
-  checkmate::assert_count(seed, null.ok = TRUE)
-  checkmate::assert_string(replicate_col, min.chars = 1)
+  abort_check(
+    checkmate::check_count(n_boot, positive = TRUE),
+    .var.name = "n_boot",
+    class = "pknca_error_bootstrap_n_boot_invalid"
+  )
+  abort_check(
+    checkmate::check_count(seed, null.ok = TRUE),
+    .var.name = "seed",
+    class = "pknca_error_bootstrap_seed_invalid"
+  )
+  abort_check(
+    checkmate::check_string(replicate_col, min.chars = 1),
+    .var.name = "replicate_col",
+    class = "pknca_error_bootstrap_replicate_col_invalid"
+  )
   subject_col <- object$columns$subject
   group_cols <- object$columns$groups$group_vars
   analyte_cols <- object$columns$groups$group_analyte
@@ -121,7 +133,11 @@ sparse_bootstrap <- function(object, n_boot = 200, seed = NULL, paired = NULL,
       class = "pknca_error_sparse_bootstrap_subject"
     )
   }
-  checkmate::assert_subset(paired, choices = setdiff(group_cols, subject_col))
+  abort_check(
+    checkmate::check_subset(paired, choices = setdiff(group_cols, subject_col)),
+    .var.name = "paired",
+    class = "pknca_error_bootstrap_paired_invalid"
+  )
   subject_col_new <- paste0(replicate_col, "_subject")
   clash <- intersect(c(replicate_col, subject_col_new), names(data))
   if (length(clash) > 0) {
@@ -365,9 +381,21 @@ be_dataset.PKNCAresults_sparse_bootstrap <- function(object, reference_col, refe
   data <- as.data.frame(as.data.frame(object, filter_excluded = TRUE))
   data <- data[!(data$PPTESTCD %in% sparse_only_params()), , drop = FALSE]
   group_cols <- setdiff(names(getGroups(object)), c("start", "end", bootstrap$replicate_col))
-  checkmate::assert_string(reference_col)
-  checkmate::assert_choice(reference_col, choices = group_cols)
-  checkmate::assert_character(endpoints, min.len = 1, any.missing = FALSE)
+  abort_check(
+    checkmate::check_string(reference_col),
+    .var.name = "reference_col",
+    class = "pknca_error_be_reference_col_invalid"
+  )
+  abort_check(
+    checkmate::check_choice(reference_col, choices = group_cols),
+    .var.name = "reference_col",
+    class = "pknca_error_be_reference_col_invalid"
+  )
+  abort_check(
+    checkmate::check_character(endpoints, min.len = 1, any.missing = FALSE),
+    .var.name = "endpoints",
+    class = "pknca_error_be_endpoints_invalid"
+  )
   value_unit_cols <- .be_value_unit_cols(data)
   reference_value <- .be_check_reference(data, reference_col, reference_value)
   other_cols <- setdiff(group_cols, reference_col)

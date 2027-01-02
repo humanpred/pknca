@@ -237,9 +237,14 @@ validate_pknca_options <- function(
   call = rlang::caller_env()
 ) {
   if (is.null(base)) {
-    checkmate::assert_list(
-      x = options,
-      names = if (length(options) > 0) "named" else NULL
+    abort_check(
+      checkmate::check_list(
+        x = options,
+        names = if (length(options) > 0) "named" else NULL
+      ),
+      .var.name = "options",
+      class = c(unknown_class, "pknca_error_invalid_option"),
+      call = call
     )
   }
   if (length(options) == 0) {
@@ -538,6 +543,12 @@ merge_pknca_options <- function(options = list(), base = PKNCA.options()) {
       .var.name = "min.hl.points",
       class = option_error_class("min.hl.points")
     )
+    abort_invalid(
+      !is.numeric(x),
+      "min.hl.points",
+      "Must be a numeric value",
+      class = option_error_class("min.hl.points")
+    )
 
     if (min(x %% 1, 1 - (x %% 1)) >
         100*.Machine$double.eps) {
@@ -558,6 +569,12 @@ merge_pknca_options <- function(options = list(), base = PKNCA.options()) {
     abort_check(
       checkmate::check_number(x, lower = 3, na.ok = FALSE),
       .var.name = "max.hl.points",
+      class = option_error_class("max.hl.points")
+    )
+    abort_invalid(
+      !is.numeric(x),
+      "max.hl.points",
+      "Must be a numeric value",
       class = option_error_class("max.hl.points")
     )
     if (is.finite(x) && min(x %% 1, 1 - (x %% 1)) > 100*.Machine$double.eps) {
@@ -1103,6 +1120,15 @@ PKNCA.options <- function(..., default=FALSE, check=FALSE, name, value) {
 #' @family PKNCA calculation and summary settings
 #' @export
 PKNCA.choose.option <- function(name, value=NULL, options=list()) {
+  abort_check(
+    checkmate::check_list(
+      x = options,
+      names = if (length(options) > 0) "named" else NULL,
+      null.ok = TRUE
+    ),
+    .var.name = "options",
+    class = c("pknca_error_invalid_option_list", "pknca_error_invalid_option")
+  )
   if (!is.null(value)) {
     PKNCA.options(name=name, value=value, check=TRUE)
   } else if (name %in% names(options)) {
@@ -1131,7 +1157,16 @@ PKNCA.choose.option <- function(name, value=NULL, options=list()) {
 #' PKNCA.options(default = TRUE)
 #' @export
 PKNCA_options_defaults <- function(name = NULL) {
-  checkmate::assert_character(name, any.missing = FALSE, min.len = 1, null.ok = TRUE)
+  abort_check(
+    checkmate::check_character(
+      name,
+      any.missing = FALSE,
+      min.len = 1,
+      null.ok = TRUE
+    ),
+    .var.name = "name",
+    class = "pknca_error_unknown_options"
+  )
   if (is.null(name)) {
     name <- names(.PKNCA.option.check)
   }
@@ -1220,6 +1255,12 @@ PKNCA.options.describe <- function(name) {
 PKNCA.set.summary <- function(name, description, point, spread,
                               rounding=list(signif=3), reset=FALSE,
                               spread_for=NULL) {
+  abort_invalid(
+    !is_condition_value(reset, uses = "if"),
+    "reset",
+    "Must be TRUE or FALSE (one logical value or number, not NA)",
+    class = "pknca_error_options_flag_invalid"
+  )
   if (reset) {
     rlang::warn(
       "`reset = TRUE` is not intended for general use, summary() may not work after resetting summary instructions",
@@ -1249,24 +1290,40 @@ PKNCA.set.summary <- function(name, description, point, spread,
     current[[current_name]] <- list()
   }
   # Confirm that description is a scalar character string
-  checkmate::assert_string(description)
+  abort_check(
+    checkmate::check_string(description),
+    .var.name = "description",
+    class = "pknca_error_summary_description_invalid"
+  )
   for (current_name in name) {
     current[[current_name]]$description <- description
   }
   # Confirm that point is a function
-  checkmate::assert_function(point)
+  abort_check(
+    checkmate::check_function(point),
+    .var.name = "point",
+    class = "pknca_error_summary_point_invalid"
+  )
   for (current_name in name) {
     current[[current_name]]$point <- point
   }
   # Confirm that spread is a function (if given)
   if (!missing(spread)) {
-    checkmate::assert_function(spread)
+    abort_check(
+      checkmate::check_function(spread),
+      .var.name = "spread",
+      class = "pknca_error_summary_spread_invalid"
+    )
     for (current_name in name) {
       current[[current_name]]$spread <- spread
     }
   }
   if (!is.null(spread_for)) {
-    checkmate::assert_string(spread_for)
+    abort_check(
+      checkmate::check_string(spread_for),
+      .var.name = "spread_for",
+      class = "pknca_error_summary_spread_for_invalid"
+    )
     if (!(spread_for %in% names(get("interval.cols", envir=.PKNCAEnv)))) {
       rlang::abort(
         sprintf("spread_for must be a defined parameter name, not '%s'", spread_for),

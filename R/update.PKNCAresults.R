@@ -67,7 +67,10 @@ update.PKNCAresults <- function(object, data, ...) {
     if (is.null(groups_changed$dose)) 0L else nrow(groups_changed$dose)
   if ((nrow(groups_changed$conc) + n_changed_dose) == 0L) {
     # The data differ (e.g. group order) but no group's data did.
-    message("No changes detected within any group; keeping existing results")
+    rlang::inform(
+      "No changes detected within any group; keeping existing results",
+      class = "pknca_message_update_no_changes"
+    )
     ret <- object
     ret$data <- data
     return(addProvenance(ret, replace = TRUE))
@@ -299,8 +302,16 @@ filter_changed_inner_join <- function(data, changed) {
 # preserving row order (retained rows, then recalculated rows) and unifying
 # factor levels across shared columns.
 combine_updated_results <- function(old_df, new_df) {
-  checkmate::assert_data_frame(old_df)
-  checkmate::assert_data_frame(new_df)
+  abort_check(
+    checkmate::check_data_frame(old_df),
+    .var.name = "old_df",
+    class = "pknca_error_update_results_not_df"
+  )
+  abort_check(
+    checkmate::check_data_frame(new_df),
+    .var.name = "new_df",
+    class = "pknca_error_update_results_not_df"
+  )
   if (nrow(old_df) == 0L) {
     return(new_df)
   }
