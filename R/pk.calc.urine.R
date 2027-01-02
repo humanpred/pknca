@@ -258,7 +258,7 @@ pk.calc.ertlst <- function(conc, volume, time, duration.conc, check = TRUE) {
   urine_rate_result(ret, conc = conc, volume = volume, message_all = message_all)
 }
 
-pknca_concept(pk.calc.ertlst) <- "excretion_rate"
+pknca_concept(pk.calc.ertlst) <- "last_time"
 
 # Add the column to the interval specification
 add.interval.col("ertlst",
@@ -300,7 +300,7 @@ pk.calc.ermax <- function(conc, volume, time, duration.conc, check = TRUE) {
   urine_rate_result(ret, conc = conc, volume = volume, message_all = message_all)
 }
 
-pknca_concept(pk.calc.ermax) <- "excretion_rate"
+pknca_concept(pk.calc.ermax) <- "peak_excretion_rate"
 
 add.interval.col("ermax",
                  FUN="pk.calc.ermax",
@@ -348,7 +348,7 @@ pk.calc.ertmax <- function(conc, volume, time, duration.conc, options = list(), 
   urine_rate_result(ret, conc = conc, volume = volume, message_all = message_all)
 }
 
-pknca_concept(pk.calc.ertmax) <- "excretion_rate"
+pknca_concept(pk.calc.ertmax) <- "peak_time"
 
 add.interval.col("ertmax",
                  FUN="pk.calc.ertmax",

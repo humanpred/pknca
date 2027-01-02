@@ -959,6 +959,14 @@ analysis that relied on the generated intervals:
   `pknca_warning_units_unexpected_conversions` (or abort with
   `pknca_error_units_pporresu_no_match` when preferred units are supplied).
 
+* The excretion-rate parameters use distinct concepts in `pknca_concepts()` and
+  `pknca_parameter_table()`: `ermax` has concept `"peak_excretion_rate"`,
+  `ertmax` has `"peak_time"`, `ertlst` has `"last_time"` (matching `tmax` and
+  `tlast`), and `erint` and `erlst` keep `"excretion_rate"`.  In
+  `pknca_interval_table()`, `include = "excretion_rate"` selects `erint` and
+  `erlst`, while `pknca_presets()$mass_balance` includes all four concepts so
+  the preset continues to select all five excretion-rate parameters.
+
 * `be_within_var()` gained `comparison = c("pairwise", "all_arms")` (matching
   `be_assess()`) and supports studies with more than one test formulation; the
   returned `be_within_var` object records the choice in a `comparison`
