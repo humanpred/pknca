@@ -494,7 +494,7 @@ head(o_nca$data$time_reference)
 #> 5       3 2024-01-17 08:00:00          first_dose
 #> 6       2 2024-01-16 08:00:00          first_dose
 # The concentration times the calculation used are hours after the first dose
-head(o_nca$data$conc$data[, c("Subject", "datetime", "conc")])
+head(as.data.frame(o_nca$data$conc)[, c("Subject", "datetime", "conc")])
 #>   Subject datetime  conc
 #> 1       1     0.00  0.74
 #> 2       1     0.25  2.84
