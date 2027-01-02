@@ -1299,6 +1299,227 @@ test_that("get_summary_PKNCAresults_count_N() handles degenerate inputs", {
   expect_identical(out_empty$N, character(0))
 })
 
+test_that("summary() handles zero-row PKNCAresults for dense and sparse data with and without units", {
+  d_conc <- data.frame(trt = "A", ID = c(1, 1), time = c(10, 12), conc = c(5, 2))
+  d_int <- data.frame(start = 0, end = 5, cmax = TRUE, auclast = TRUE)
+
+  r_dense_no_u <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | trt + ID),
+    intervals = d_int
+  )))
+  u_conv <- pknca_units_table(
+    concu = "ng/mL",
+    timeu = "hr",
+    conversions = data.frame(
+      PPORRESU = "ng/mL",
+      PPSTRESU = "ug/L",
+      conversion_factor = 1
+    )
+  )
+  r_dense_u <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | trt + ID),
+    intervals = d_int,
+    units = u_conv
+  )))
+
+  s_dense_no_u <- summary(r_dense_no_u)
+  s_dense_u <- summary(r_dense_u)
+  expect_s3_class(s_dense_no_u, "summary_PKNCAresults")
+  expect_s3_class(s_dense_u, "summary_PKNCAresults")
+  expect_identical(nrow(s_dense_no_u), 0L)
+  expect_identical(nrow(s_dense_u), 0L)
+  expect_identical(
+    names(s_dense_no_u),
+    c("start", "end", "trt", "N", "auclast", "cmax")
+  )
+  expect_identical(
+    names(s_dense_u),
+    c(
+      "Interval start", "Interval end", "trt", "N",
+      "AUClast (hr*ng/mL)", "Cmax (ug/L)"
+    )
+  )
+  s_dense_u_raw <- summary(r_dense_u, pretty_names = FALSE)
+  expect_identical(nrow(s_dense_u_raw), 0L)
+  expect_identical(
+    names(s_dense_u_raw),
+    c("start", "end", "trt", "N", "auclast (hr*ng/mL)", "cmax (ug/L)")
+  )
+
+  # Sparse zero-row results (no subject column N) with and without units
+  d_sp <- data.frame(
+    trt = "A",
+    ID = c(1, 2, 3, 4),
+    time = c(10, 10, 12, 12),
+    conc = c(5, 6, 2, 3)
+  )
+  r_sp_no_u <- suppressWarnings(suppressMessages(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_sp, conc ~ time | trt + ID, sparse = TRUE),
+    intervals = d_int
+  ))))
+  r_sp_u <- suppressWarnings(suppressMessages(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_sp, conc ~ time | trt + ID, sparse = TRUE, concu = "ng/mL", timeu = "hr"),
+    intervals = d_int
+  ))))
+
+  s_sp_no_u <- summary(r_sp_no_u)
+  s_sp_u <- summary(r_sp_u)
+  expect_identical(nrow(s_sp_no_u), 0L)
+  expect_identical(nrow(s_sp_u), 0L)
+  expect_identical(names(s_sp_no_u), c("start", "end", "trt", "auclast", "cmax"))
+  expect_identical(
+    names(s_sp_u),
+    c(
+      "Interval start", "Interval end", "trt",
+      "AUClast (hr*ng/mL)", "Cmax (ng/mL)"
+    )
+  )
+  s_sp_u_raw <- summary(r_sp_u, pretty_names = FALSE)
+  expect_identical(nrow(s_sp_u_raw), 0L)
+  expect_identical(
+    names(s_sp_u_raw),
+    c("start", "end", "trt", "auclast (hr*ng/mL)", "cmax (ng/mL)")
+  )
+
+  # Zero-row intervals give no leading semicolon in caption
+  o_noint <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | trt + ID, concu = "ng/mL", timeu = "hr"),
+    intervals = d_int
+  )
+  o_noint$intervals <- o_noint$intervals[0L, , drop = FALSE]
+  expect_warning(
+    r_noint <- pk_nca_run(o_noint),
+    class = "pknca_warning_no_intervals"
+  )
+  s_noint <- summary(r_noint)
+  expect_identical(nrow(s_noint), 0L)
+  expect_identical(names(s_noint), c("Interval start", "Interval end", "trt", "N"))
+  expect_identical(attr(s_noint, "caption"), "N: number of subjects")
+
+  # Dropping all group columns with summarize_n = FALSE keeps parameter columns
+  s_nogrp <- suppressWarnings(summary(
+    r_dense_no_u,
+    drop_group = c("ID", "trt", "start", "end"),
+    summarize_n = FALSE
+  ))
+  expect_identical(nrow(s_nogrp), 0L)
+  expect_identical(names(s_nogrp), c("auclast", "cmax"))
+})
+
+test_that("empty summary() matches non-empty unit headers across single, mixed, and missing units", {
+  # Single unit set: empty summary headers equal non-empty summary headers
+  d_ne <- data.frame(
+    trt = "A", ID = c(1, 1, 1), time = c(0, 1, 2), conc = c(0, 5, 2)
+  )
+  d_em <- data.frame(
+    trt = "A", ID = c(1, 1), time = c(10, 12), conc = c(5, 2)
+  )
+  d_int <- data.frame(start = 0, end = 5, auclast = TRUE, cmax = TRUE)
+  r_ne <- pk.nca(PKNCAdata(
+    PKNCAconc(d_ne, conc ~ time | trt + ID, concu = "ng/mL", timeu = "h"),
+    intervals = d_int
+  ))
+  r_em <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_em, conc ~ time | trt + ID, concu = "ng/mL", timeu = "h"),
+    intervals = d_int
+  )))
+  expect_identical(names(summary(r_em)), names(summary(r_ne)))
+  expect_identical(
+    names(summary(r_em)),
+    c("Interval start", "Interval end", "trt", "N", "AUClast (h*ng/mL)", "Cmax (ng/mL)")
+  )
+  expect_identical(
+    names(summary(r_em, pretty_names = FALSE)),
+    names(summary(r_ne, pretty_names = FALSE))
+  )
+
+  # Mixed conc units across groups with shared time unit: only single-unit
+  # parameters carry a unit in the header
+  d_mix_ne <- data.frame(
+    analyte = c("A", "A", "A", "B", "B", "B"),
+    ID = 1,
+    time = c(0, 1, 2, 0, 1, 2),
+    conc = c(0, 5, 2, 0, 8, 4),
+    cu = c("ng/mL", "ng/mL", "ng/mL", "ug/mL", "ug/mL", "ug/mL")
+  )
+  d_mix_em <- d_mix_ne
+  d_mix_em$time <- d_mix_em$time + 10
+  d_int_mix <- data.frame(
+    start = 0, end = 5, auclast = TRUE, cmax = TRUE, tmax = TRUE
+  )
+  r_mix_ne <- pk.nca(PKNCAdata(
+    PKNCAconc(d_mix_ne, conc ~ time | ID / analyte, concu = "cu", timeu = "h"),
+    intervals = d_int_mix
+  ))
+  r_mix_em <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_mix_em, conc ~ time | ID / analyte, concu = "cu", timeu = "h"),
+    intervals = d_int_mix
+  )))
+  expect_identical(names(summary(r_mix_em)), names(summary(r_mix_ne)))
+  expect_identical(
+    names(summary(r_mix_em)),
+    c("Interval start", "Interval end", "analyte", "N", "AUClast", "Cmax", "Tmax (h)")
+  )
+
+  # Parameter with NA unit in the units table keeps its name without units
+  d_int_na_u <- data.frame(start = 0, end = 5, cmax = TRUE, cl.last = TRUE)
+  r_na_u <- suppressWarnings(suppressMessages(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_em, conc ~ time | trt + ID, concu = "ng/mL", timeu = "h"),
+    intervals = d_int_na_u
+  ))))
+  expect_identical(
+    names(summary(r_na_u)),
+    c(
+      "Interval start", "Interval end", "trt", "N",
+      "Cmax (ng/mL)", "CL (based on AUClast)"
+    )
+  )
+
+  # Degenerate: zero-row result with PPORRESU column but NULL data$units
+  r_null_units <- r_em
+  r_null_units$data$units <- NULL
+  expect_identical(
+    names(summary(r_null_units)),
+    c("Interval start", "Interval end", "trt", "N", "AUClast", "Cmax")
+  )
+})
+
+test_that("get_summary_PKNCAresults_result_unit_list() handles empty and degenerate inputs", {
+  empty_res <- data.frame(
+    PPTESTCD = character(0),
+    PPORRESU = character(0),
+    stringsAsFactors = FALSE
+  )
+  # NULL units table returns an empty named list
+  expect_identical(
+    get_summary_PKNCAresults_result_unit_list(
+      data = empty_res, unit_col = "PPORRESU", units = NULL
+    ),
+    stats::setNames(list(), character(0))
+  )
+  # Zero-row units table returns an empty named list
+  expect_identical(
+    get_summary_PKNCAresults_result_unit_list(
+      data = empty_res,
+      unit_col = "PPORRESU",
+      units = data.frame(PPTESTCD = character(0), PPORRESU = character(0))
+    ),
+    stats::setNames(list(), character(0))
+  )
+  # With params = NULL, start, end, and NA PPTESTCD are omitted and factors
+  # are coerced to character
+  u_tbl <- data.frame(
+    PPTESTCD = factor(c("start", "end", "cmax", "cmax", "tmax", NA)),
+    PPORRESU = factor(c("h", "h", "ng/mL", "ug/mL", "h", "h"))
+  )
+  ul <- get_summary_PKNCAresults_result_unit_list(
+    data = empty_res, unit_col = "PPORRESU", units = u_tbl
+  )
+  expect_identical(names(ul), c("cmax", "tmax"))
+  expect_identical(ul$cmax, c("ng/mL", "ug/mL"))
+  expect_identical(ul$tmax, "h")
+})
+
 test_that("summary() returns one row when every group column is dropped", {
   d_conc <- data.frame(
     ID = c(1L, 1L, 2L, 2L),

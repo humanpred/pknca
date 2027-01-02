@@ -2149,3 +2149,185 @@ test_that("pknca_cdisc_governing_dose handles NULL o_conc and NULL duration_valu
   expect_equal(gov_no_dur_untimed$route, c("intravascular", "extravascular"))
   expect_equal(gov_no_dur_untimed$route_class, c("iv_bolus", "extravascular"))
 })
+
+test_that("as.data.frame() handles zero-row PKNCAresults across formats for dense and sparse data with and without units", {
+  d_conc <- data.frame(trt = "A", ID = c(1, 1), time = c(10, 12), conc = c(5, 2))
+  d_int <- data.frame(start = 0, end = 5, cmax = TRUE, auclast = TRUE)
+
+  o_dense_no_u <- PKNCAdata(PKNCAconc(d_conc, conc ~ time | trt + ID), intervals = d_int)
+  o_dense_u <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | trt + ID, concu = "ng/mL", timeu = "hr"),
+    intervals = d_int
+  )
+  u_conv <- pknca_units_table(
+    concu = "ng/mL",
+    timeu = "hr",
+    conversions = data.frame(
+      PPORRESU = "ng/mL",
+      PPSTRESU = "ug/L",
+      conversion_factor = 1
+    )
+  )
+  o_dense_pref <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | trt + ID),
+    intervals = d_int,
+    units = u_conv
+  )
+
+  r_dense_no_u <- suppressWarnings(pk_nca_run(o_dense_no_u))
+  r_dense_u <- suppressWarnings(pk_nca_run(o_dense_u))
+  r_dense_pref <- suppressWarnings(pk_nca_run(o_dense_pref))
+
+  # Long format
+  expect_identical(nrow(as.data.frame(r_dense_no_u, out_format = "long")), 0L)
+  expect_identical(
+    names(as.data.frame(r_dense_no_u, out_format = "long")),
+    c("trt", "ID", "start", "end", "PPTESTCD", "PPORRES", "PPANMETH", "exclude")
+  )
+  expect_identical(
+    names(as.data.frame(r_dense_u, out_format = "long")),
+    c("trt", "ID", "start", "end", "PPTESTCD", "PPORRES", "PPANMETH", "exclude", "PPORRESU")
+  )
+  expect_identical(
+    names(as.data.frame(r_dense_pref, out_format = "long")),
+    c(
+      "trt", "ID", "start", "end", "PPTESTCD", "PPORRES", "PPANMETH",
+      "exclude", "PPORRESU", "PPSTRESU", "PPSTRES"
+    )
+  )
+
+  # Wide format matches across no-units, units, and preferred units
+  w_no_u <- as.data.frame(r_dense_no_u, out_format = "wide")
+  w_u <- as.data.frame(r_dense_u, out_format = "wide")
+  w_pref <- as.data.frame(r_dense_pref, out_format = "wide")
+  expect_identical(nrow(w_no_u), 0L)
+  expect_identical(names(w_no_u), c("trt", "ID", "start", "end", "exclude"))
+  expect_identical(w_u, w_no_u)
+  expect_identical(w_pref, w_no_u)
+
+  # CDISC format (including filter_requested and filter_excluded)
+  c_no_u <- as.data.frame(
+    r_dense_no_u,
+    out_format = "cdisc",
+    filter_requested = TRUE,
+    filter_excluded = TRUE
+  )
+  c_u <- as.data.frame(
+    r_dense_u,
+    out_format = "cdisc",
+    filter_requested = TRUE,
+    filter_excluded = TRUE
+  )
+  c_pref <- as.data.frame(r_dense_pref, out_format = "cdisc")
+  expect_identical(nrow(c_no_u), 0L)
+  expect_identical(nrow(c_u), 0L)
+  expect_identical(nrow(c_pref), 0L)
+  expect_identical(
+    names(c_no_u),
+    c(
+      "trt", "ID", "start", "end", "pknca_parameter", "PPTESTCD", "PPTEST",
+      "PPORRES", "PPANMETH", "exclude", "PPSTINT", "PPENINT", "PPTPTREF",
+      "PPGRPID"
+    )
+  )
+  expect_identical(
+    names(c_u),
+    c(
+      "trt", "ID", "start", "end", "pknca_parameter", "PPTESTCD", "PPTEST",
+      "PPORRES", "PPANMETH", "exclude", "PPORRESU", "PPSTINT", "PPENINT",
+      "PPTPTREF", "PPGRPID"
+    )
+  )
+  expect_identical(
+    names(c_pref),
+    c(
+      "trt", "ID", "start", "end", "pknca_parameter", "PPTESTCD", "PPTEST",
+      "PPORRES", "PPANMETH", "exclude", "PPORRESU", "PPSTRESU", "PPSTRES",
+      "PPSTINT", "PPENINT", "PPTPTREF", "PPGRPID"
+    )
+  )
+
+  # Sparse zero-row results in all three formats with and without units
+  d_sp <- data.frame(
+    trt = "A",
+    ID = c(1, 2, 3, 4),
+    time = c(10, 10, 12, 12),
+    conc = c(5, 6, 2, 3)
+  )
+  r_sp_no_u <- suppressWarnings(suppressMessages(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_sp, conc ~ time | trt + ID, sparse = TRUE),
+    intervals = d_int
+  ))))
+  r_sp_u <- suppressWarnings(suppressMessages(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_sp, conc ~ time | trt + ID, sparse = TRUE, concu = "ng/mL", timeu = "hr"),
+    intervals = d_int
+  ))))
+  expect_identical(
+    names(as.data.frame(r_sp_no_u, out_format = "long")),
+    c("trt", "start", "end", "PPTESTCD", "PPORRES", "PPANMETH", "exclude")
+  )
+  expect_identical(
+    names(as.data.frame(r_sp_u, out_format = "long")),
+    c("trt", "start", "end", "PPTESTCD", "PPORRES", "PPANMETH", "exclude", "PPORRESU")
+  )
+  expect_identical(
+    as.data.frame(r_sp_u, out_format = "wide"),
+    as.data.frame(r_sp_no_u, out_format = "wide")
+  )
+  expect_identical(
+    names(as.data.frame(r_sp_u, out_format = "wide")),
+    c("trt", "start", "end", "exclude")
+  )
+  expect_identical(
+    names(as.data.frame(r_sp_u, out_format = "cdisc")),
+    c(
+      "trt", "start", "end", "pknca_parameter", "PPTESTCD", "PPTEST",
+      "PPORRES", "PPANMETH", "exclude", "PPORRESU", "PPSTINT", "PPENINT",
+      "PPTPTREF", "PPGRPID"
+    )
+  )
+
+  # Direct PKNCAresults(data.frame(), o_data) initializes the same 0-row schema
+  r_direct <- PKNCAresults(data.frame(), data = o_dense_u)
+  expect_identical(nrow(r_direct$result), 0L)
+  expect_identical(names(r_direct$result), names(r_dense_u$result))
+  expect_identical(r_direct$result, r_dense_u$result)
+
+  # Direct PKNCAresults() with an already-typed 0-row result keeps its schema
+  r_typed <- PKNCAresults(
+    r_dense_no_u$result,
+    data = o_dense_u,
+    exclude = "exclude"
+  )
+  expect_identical(nrow(r_typed$result), 0L)
+  expect_identical(r_typed$result, r_dense_u$result)
+
+  # frac_unbound zero-row CDISC output has character(0) PPCAT
+  d_fu <- d_conc
+  d_fu$fu <- 0.5
+  r_fu <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_fu, conc ~ time | trt + ID, frac_unbound = "fu", concu = "ng/mL", timeu = "hr"),
+    intervals = d_int
+  )))
+  c_fu <- as.data.frame(r_fu, out_format = "cdisc")
+  expect_identical(nrow(c_fu), 0L)
+  expect_identical(c_fu$PPCAT, character(0))
+
+  # frac_unbound non-empty CDISC output maps total and unbound to PPCAT
+  d_fu_ne <- data.frame(
+    trt = "A", ID = c(1, 1, 1), time = c(0, 1, 2), conc = c(0, 5, 2), fu = 0.5
+  )
+  r_fu_ne <- pk.nca(PKNCAdata(
+    PKNCAconc(d_fu_ne, conc ~ time | trt + ID, frac_unbound = "fu"),
+    intervals = d_int
+  ))
+  c_fu_ne <- as.data.frame(r_fu_ne, out_format = "cdisc")
+  expect_identical(
+    unique(c_fu_ne$PPCAT[c_fu_ne$frac_unbound == "total concentration"]),
+    "TOTAL CONCENTRATION"
+  )
+  expect_identical(
+    unique(c_fu_ne$PPCAT[c_fu_ne$frac_unbound == "unbound concentration"]),
+    "UNBOUND CONCENTRATION"
+  )
+})

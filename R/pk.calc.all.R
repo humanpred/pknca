@@ -131,6 +131,82 @@ pk_nca_run <- function(data, verbose=FALSE) {
   )
 }
 
+# Build a zero-row data.frame of group columns with the same column order and
+# coerced types that full_join_PKNCAdata() produces across conc, dose, and
+# intervals.
+pk_nca_empty_groups <- function(data) {
+  conc <- as_PKNCAconc(data)
+  conc_df <- pknca_conc_table(conc)
+  group_cols <- pknca_conc_group_cols(conc)
+  groups <- conc_df[0L, group_cols, drop = FALSE]
+  dose <- as_PKNCAdose(data)
+  if (inherits(dose, "PKNCAdose")) {
+    dose_df <- as.data.frame(dose)
+    dose_group_cols <- dplyr::group_vars(dose)
+    if (is_sparse_pk(conc)) {
+      dose_group_cols <- setdiff(
+        dose_group_cols,
+        conc_original_subject_col(conc)
+      )
+    }
+    dose_groups <- dose_df[0L, dose_group_cols, drop = FALSE]
+    shared <- intersect(group_cols, dose_group_cols)
+    if (length(shared) > 0L) {
+      groups <- pknca_join_keyed(
+        x = groups,
+        y = dose_groups,
+        by = shared,
+        relationship = "one-to-one",
+        type = "left"
+      )
+    } else if (ncol(dose_groups) > 0L) {
+      groups <- dplyr::bind_cols(groups, dose_groups)
+    }
+    group_cols <- union(group_cols, dose_group_cols)
+  }
+  if (is.data.frame(data$intervals)) {
+    shared_int <- group_cols[group_cols %in% names(data$intervals)]
+    if (length(shared_int) > 0L) {
+      groups <- pknca_join_keyed(
+        x = groups,
+        y = data$intervals[0L, shared_int, drop = FALSE],
+        by = shared_int,
+        relationship = "one-to-one",
+        type = "left"
+      )
+    }
+  }
+  groups
+}
+
+# Build a zero-row results tibble with the columns and types that pk_nca_run()
+# produces when at least one interval has results (before setExcludeColumn()
+# and pknca_unit_conversion()).
+pk_nca_empty_result <- function(data) {
+  groups <- pk_nca_empty_groups(data)
+  cols <- list()
+  if (is_frac_unbound_pk(data)) {
+    cols$frac_unbound <- character(0)
+  }
+  for (col in names(groups)) {
+    cols[[col]] <- groups[[col]]
+  }
+  cols$start <- numeric(0)
+  cols$end <- numeric(0)
+  keep_cols <- interval_keep_cols(data)
+  extra_keep <- setdiff(
+    intersect(keep_cols, names(data$intervals)),
+    names(cols)
+  )
+  for (col in extra_keep) {
+    cols[[col]] <- data$intervals[[col]][0L]
+  }
+  cols$PPTESTCD <- character(0)
+  cols$PPORRES <- numeric(0)
+  cols$PPANMETH <- character(0)
+  tibble::new_tibble(cols, nrow = 0L)
+}
+
 #' Calculate the NCA results for a PKNCAdata object
 #'
 #' @param data A PKNCAdata object with merged options

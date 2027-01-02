@@ -2482,6 +2482,16 @@ analysis that relied on the generated intervals:
   accurate when two consecutive concentrations are nearly equal
   (@jacobach5025-blip, #942).
 
+* Analyses with units that produce no result rows (in `pk.nca()`, `update()`,
+  `get_halflife_points()`, `get_halflife_fit()`, or `PKNCAresults()`) no longer
+  stop with an internal `dplyr` join error (`Problem with PPTESTCD`) inside
+  `pknca_unit_conversion()`.  Zero-row `PKNCAresults` objects carry the
+  standard result columns (and unit columns when units are given), so
+  `pk.nca()` raises `pknca_error_no_results` after the same warnings with or
+  without units, `update()` and the half-life helpers work with units on
+  empty subsets, and `summary()` and `as.data.frame()` (`"long"`, `"wide"`,
+  and `"cdisc"`) return consistent zero-row tables.
+
 * `summary()` on `PKNCAresults` objects no longer stops with `factor level is
   duplicated` when distinct groups paste to the same text (for example,
   `study = "A"` with `arm = "B C"` and `study = "A B"` with `arm = "C"`, or

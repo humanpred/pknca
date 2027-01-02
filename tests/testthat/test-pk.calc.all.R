@@ -6238,6 +6238,390 @@ test_that("pk.nca cav warning ignores ctrough on infinite intervals and handles 
   )
 })
 
+test_that("pk.nca() and pk_nca_run() match with and without units when no results are produced (dense)", {
+  d_conc_excl <- data.frame(
+    trt = "A",
+    ID = c(1, 1, 1),
+    time = c(0, 1, 2),
+    conc = c(0, 10, 5),
+    excl = c("bad", "bad", "bad")
+  )
+  d_int <- data.frame(start = 0, end = 24, cmax = TRUE, auclast = TRUE)
+
+  o_conc_no_u <- suppressWarnings(
+    PKNCAconc(d_conc_excl, conc ~ time | trt + ID, exclude = "excl")
+  )
+  o_conc_u <- suppressWarnings(
+    PKNCAconc(
+      d_conc_excl,
+      conc ~ time | trt + ID,
+      exclude = "excl",
+      concu = "ng/mL",
+      timeu = "hr"
+    )
+  )
+  o_data_no_u <- PKNCAdata(o_conc_no_u, intervals = d_int)
+  o_data_u <- PKNCAdata(o_conc_u, intervals = d_int)
+
+  run_no_u <- capture_warning_cnds_and_error(pk.nca(o_data_no_u))
+  run_u <- capture_warning_cnds_and_error(pk.nca(o_data_u))
+  expect_s3_class(run_no_u$error, "pknca_error_no_results")
+  expect_s3_class(run_u$error, "pknca_error_no_results")
+  expect_identical(conditionMessage(run_u$error), conditionMessage(run_no_u$error))
+  expect_identical(
+    vapply(run_u$warnings, conditionMessage, character(1)),
+    vapply(run_no_u$warnings, conditionMessage, character(1))
+  )
+  expect_s3_class(run_u$warnings[[1L]], "pknca_warning_no_results")
+
+  # pk_nca_run() returns structured 0-row PKNCAresults with and without units
+  expect_warning(
+    res_no_u <- pk_nca_run(o_data_no_u),
+    class = "pknca_warning_no_results"
+  )
+  expect_warning(
+    res_u <- pk_nca_run(o_data_u),
+    class = "pknca_warning_no_results"
+  )
+  expect_identical(nrow(res_no_u$result), 0L)
+  expect_identical(nrow(res_u$result), 0L)
+  expect_identical(
+    names(res_no_u$result),
+    c("trt", "ID", "start", "end", "PPTESTCD", "PPORRES", "PPANMETH", "exclude")
+  )
+  expect_identical(
+    names(res_u$result),
+    c("trt", "ID", "start", "end", "PPTESTCD", "PPORRES", "PPANMETH", "exclude", "PPORRESU")
+  )
+  expect_identical(res_u$result[, names(res_no_u$result), drop = FALSE], res_no_u$result)
+
+  # Preferred units (conversion_factor) add PPSTRESU and PPSTRES on 0 rows
+  u_conv <- pknca_units_table(
+    concu = "ng/mL",
+    timeu = "hr",
+    conversions = data.frame(
+      PPORRESU = "ng/mL",
+      PPSTRESU = "ug/L",
+      conversion_factor = 1
+    )
+  )
+  o_data_pref <- PKNCAdata(o_conc_no_u, intervals = d_int, units = u_conv)
+  expect_warning(
+    res_pref <- pk_nca_run(o_data_pref),
+    class = "pknca_warning_no_results"
+  )
+  expect_identical(nrow(res_pref$result), 0L)
+  expect_identical(
+    names(res_pref$result),
+    c(
+      "trt", "ID", "start", "end", "PPTESTCD", "PPORRES", "PPANMETH",
+      "exclude", "PPORRESU", "PPSTRESU", "PPSTRES"
+    )
+  )
+  expect_identical(res_pref$result$PPSTRES, numeric(0))
+
+  # No concentration data in interval window (with per-group units column)
+  d_conc_out <- data.frame(
+    analyte = c("A", "A", "B", "B"),
+    ID = c(1, 1, 1, 1),
+    time = c(10, 12, 10, 12),
+    conc = c(5, 2, 8, 4),
+    cu = c("ng/mL", "ng/mL", "ug/mL", "ug/mL")
+  )
+  d_int_out <- data.frame(start = 0, end = 5, cmax = TRUE)
+  o_out_no_u <- PKNCAdata(
+    PKNCAconc(d_conc_out, conc ~ time | ID / analyte),
+    intervals = d_int_out
+  )
+  o_out_u <- PKNCAdata(
+    PKNCAconc(d_conc_out, conc ~ time | ID / analyte, concu = "cu", timeu = "hr"),
+    intervals = d_int_out,
+    options = list(auto_convert_units = FALSE)
+  )
+  out_no_u <- capture_warning_cnds_and_error(pk.nca(o_out_no_u))
+  out_u <- capture_warning_cnds_and_error(pk.nca(o_out_u))
+  expect_s3_class(out_no_u$error, "pknca_error_no_results")
+  expect_s3_class(out_u$error, "pknca_error_no_results")
+  expect_identical(conditionMessage(out_u$error), conditionMessage(out_no_u$error))
+  expect_identical(
+    vapply(out_u$warnings, conditionMessage, character(1)),
+    vapply(out_no_u$warnings, conditionMessage, character(1))
+  )
+
+  # Zero-row intervals in pk_nca_run() with dose-only group column,
+  # keep_interval_cols, and frac_unbound
+  d_fu <- data.frame(ID = 1, time = c(0, 1), conc = c(0, 5), fu = 0.5)
+  d_dose_grp <- data.frame(ID = 1, trt = "A", time = 0, dose = 100)
+  d_int_keep <- data.frame(start = 0, end = 24, cmax = TRUE, tag = "k")
+  o_fu_data <- PKNCAdata(
+    PKNCAconc(d_fu, conc ~ time | ID, frac_unbound = "fu", concu = "ng/mL", timeu = "hr"),
+    PKNCAdose(d_dose_grp, dose ~ time | trt + ID, doseu = "mg"),
+    intervals = d_int_keep,
+    options = list(keep_interval_cols = "tag", auto_convert_units = FALSE)
+  )
+  o_fu_data$intervals <- o_fu_data$intervals[0L, , drop = FALSE]
+  expect_warning(
+    res_zero_int <- pk_nca_run(o_fu_data),
+    class = "pknca_warning_no_intervals"
+  )
+  expect_identical(nrow(res_zero_int$result), 0L)
+  expect_identical(
+    names(res_zero_int$result),
+    c(
+      "frac_unbound", "ID", "trt", "start", "end", "tag",
+      "PPTESTCD", "PPORRES", "PPANMETH", "exclude", "PPORRESU"
+    )
+  )
+})
+
+test_that("pk.nca() and pk_nca_run() match with and without units when no results are produced (sparse)", {
+  d_sp_excl <- data.frame(
+    trt = "A",
+    ID = c(1, 2, 3, 4),
+    time = c(0, 0, 1, 1),
+    conc = c(0, 0, 10, 12),
+    excl = "bad"
+  )
+  d_sp_int <- data.frame(start = 0, end = 24, auclast = TRUE, cmax = TRUE)
+  o_sp_no_u <- PKNCAdata(
+    suppressWarnings(
+      PKNCAconc(d_sp_excl, conc ~ time | trt + ID, sparse = TRUE, exclude = "excl")
+    ),
+    intervals = d_sp_int
+  )
+  o_sp_u <- PKNCAdata(
+    suppressWarnings(
+      PKNCAconc(
+        d_sp_excl,
+        conc ~ time | trt + ID,
+        sparse = TRUE,
+        exclude = "excl",
+        concu = "ng/mL",
+        timeu = "hr"
+      )
+    ),
+    intervals = d_sp_int
+  )
+
+  sp_no_u <- suppressMessages(capture_warning_cnds_and_error(pk.nca(o_sp_no_u)))
+  sp_u <- suppressMessages(capture_warning_cnds_and_error(pk.nca(o_sp_u)))
+  expect_s3_class(sp_no_u$error, "pknca_error_no_results")
+  expect_s3_class(sp_u$error, "pknca_error_no_results")
+  expect_identical(conditionMessage(sp_u$error), conditionMessage(sp_no_u$error))
+  expect_identical(
+    vapply(sp_u$warnings, conditionMessage, character(1)),
+    vapply(sp_no_u$warnings, conditionMessage, character(1))
+  )
+
+  res_sp_no_u <- suppressWarnings(suppressMessages(pk_nca_run(o_sp_no_u)))
+  res_sp_u <- suppressWarnings(suppressMessages(pk_nca_run(o_sp_u)))
+  expect_identical(nrow(res_sp_no_u$result), 0L)
+  expect_identical(nrow(res_sp_u$result), 0L)
+  expect_identical(
+    names(res_sp_no_u$result),
+    c("trt", "start", "end", "PPTESTCD", "PPORRES", "PPANMETH", "exclude")
+  )
+  expect_identical(
+    names(res_sp_u$result),
+    c("trt", "start", "end", "PPTESTCD", "PPORRES", "PPANMETH", "exclude", "PPORRESU")
+  )
+  expect_identical(res_sp_u$result[, names(res_sp_no_u$result), drop = FALSE], res_sp_no_u$result)
+
+  # Sparse data with subject only and doses carrying subject drop ID from result
+  d_sp_id <- data.frame(
+    ID = c(1, 2, 3, 4),
+    time = c(10, 10, 12, 12),
+    conc = c(5, 6, 2, 3)
+  )
+  d_sp_dose <- data.frame(ID = 1:4, time = 0, dose = 100)
+  o_sp_id_u <- PKNCAdata(
+    PKNCAconc(d_sp_id, conc ~ time | ID, sparse = TRUE, concu = "ng/mL", timeu = "hr"),
+    PKNCAdose(d_sp_dose, dose ~ time | ID, doseu = "mg"),
+    intervals = data.frame(start = 0, end = 5, auclast = TRUE),
+    options = list(auto_convert_units = FALSE)
+  )
+  res_sp_id <- suppressWarnings(suppressMessages(pk_nca_run(o_sp_id_u)))
+  expect_identical(nrow(res_sp_id$result), 0L)
+  expect_identical(
+    names(res_sp_id$result),
+    c("start", "end", "PPTESTCD", "PPORRES", "PPANMETH", "exclude", "PPORRESU")
+  )
+})
+
+test_that("get_halflife_points() and get_halflife_fit() match with and without units on empty intervals", {
+  d_hl <- data.frame(ID = c(1, 1), time = c(10, 12), conc = c(5, 2))
+  d_hl_int <- data.frame(start = 0, end = 5, half.life = TRUE)
+  o_hl_no_u <- PKNCAdata(PKNCAconc(d_hl, conc ~ time | ID), intervals = d_hl_int)
+  o_hl_u <- PKNCAdata(
+    PKNCAconc(d_hl, conc ~ time | ID, concu = "ng/mL", timeu = "hr"),
+    intervals = d_hl_int
+  )
+
+  expect_warning(
+    pts_no_u <- get_halflife_points(o_hl_no_u),
+    class = "pknca_warning_no_data_for_interval"
+  )
+  expect_warning(
+    pts_u <- get_halflife_points(o_hl_u),
+    class = "pknca_warning_no_data_for_interval"
+  )
+  expect_identical(pts_no_u, c(NA, NA))
+  expect_identical(pts_u, c(NA, NA))
+
+  expect_warning(
+    fit_no_u <- get_halflife_fit(o_hl_no_u),
+    class = "pknca_warning_no_data_for_interval"
+  )
+  expect_warning(
+    fit_u <- get_halflife_fit(o_hl_u),
+    class = "pknca_warning_no_data_for_interval"
+  )
+  expect_identical(fit_u, fit_no_u)
+  expect_identical(nrow(fit_u), 0L)
+  expect_identical(
+    names(fit_u),
+    c("ID", "start", "end", "intercept", "slope", "time_first", "time_last")
+  )
+})
+
+test_that("empty results match non-empty group column types across conc, dose, and intervals", {
+  d_int <- data.frame(start = 0, end = 5, cmax = TRUE)
+
+  # Factor in conc, character in dose -> character in both non-empty and empty
+  d_conc_ne <- data.frame(
+    trt = factor("A", levels = c("A", "B")),
+    ID = c(1L, 1L, 1L),
+    time = c(0, 1, 2),
+    conc = c(0, 5, 2)
+  )
+  d_conc_em <- data.frame(
+    trt = factor("A", levels = c("A", "B")),
+    ID = c(1L, 1L),
+    time = c(10, 12),
+    conc = c(5, 2)
+  )
+  d_dose_chr <- data.frame(
+    trt = "A",
+    ID = 1,
+    time = 0,
+    dose = 100,
+    stringsAsFactors = FALSE
+  )
+
+  r_ne <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_ne, conc ~ time | trt + ID, concu = "ng/mL", timeu = "h"),
+    PKNCAdose(d_dose_chr, dose ~ time | trt + ID, doseu = "mg"),
+    intervals = d_int
+  ))
+  r_em <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_conc_em, conc ~ time | trt + ID, concu = "ng/mL", timeu = "h"),
+    PKNCAdose(d_dose_chr, dose ~ time | trt + ID, doseu = "mg"),
+    intervals = d_int
+  )))
+  expect_identical(r_em$result, r_ne$result[0L, , drop = FALSE])
+  expect_identical(r_em$result$trt, character(0))
+  expect_identical(r_em$result$ID, numeric(0))
+
+  # Reverse: character in conc, factor in dose -> character in both
+  d_conc_chr_ne <- d_conc_ne
+  d_conc_chr_ne$trt <- as.character(d_conc_chr_ne$trt)
+  d_conc_chr_em <- d_conc_em
+  d_conc_chr_em$trt <- as.character(d_conc_chr_em$trt)
+  d_dose_fac <- d_dose_chr
+  d_dose_fac$trt <- factor("A", levels = c("A", "B"))
+  r_rev_ne <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_chr_ne, conc ~ time | trt + ID),
+    PKNCAdose(d_dose_fac, dose ~ time | trt + ID),
+    intervals = d_int
+  ))
+  r_rev_em <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_conc_chr_em, conc ~ time | trt + ID),
+    PKNCAdose(d_dose_fac, dose ~ time | trt + ID),
+    intervals = d_int
+  )))
+  expect_identical(r_rev_em$result, r_rev_ne$result[0L, , drop = FALSE])
+  expect_identical(r_rev_em$result$trt, character(0))
+
+  # Two factors with different levels unify identically
+  d_dose_fac2 <- d_dose_chr
+  d_dose_fac2$trt <- factor("A", levels = c("A", "C"))
+  r_fac_ne <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_ne, conc ~ time | trt + ID),
+    PKNCAdose(d_dose_fac2, dose ~ time | trt + ID),
+    intervals = d_int
+  ))
+  r_fac_em <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_conc_em, conc ~ time | trt + ID),
+    PKNCAdose(d_dose_fac2, dose ~ time | trt + ID),
+    intervals = d_int
+  )))
+  expect_identical(r_fac_em$result, r_fac_ne$result[0L, , drop = FALSE])
+  expect_identical(levels(r_fac_em$result$trt), c("A", "B", "C"))
+
+  # Factor in conc, no dose, character in intervals -> character in both
+  d_int_chr <- data.frame(
+    trt = "A", start = 0, end = 5, cmax = TRUE, stringsAsFactors = FALSE
+  )
+  r_int_ne <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_ne, conc ~ time | trt + ID),
+    intervals = d_int_chr
+  ))
+  r_int_em <- suppressWarnings(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_conc_em, conc ~ time | trt + ID),
+    intervals = d_int_chr
+  )))
+  expect_identical(r_int_em$result, r_int_ne$result[0L, , drop = FALSE])
+  expect_identical(r_int_em$result$trt, character(0))
+
+  # Sparse data: factor in conc, character in dose -> character in both
+  d_sp_ne <- data.frame(
+    trt = factor("A", levels = c("A", "B")),
+    ID = c(1, 2, 3, 4),
+    time = c(0, 0, 1, 1),
+    conc = c(0, 0, 5, 6)
+  )
+  d_sp_em <- d_sp_ne
+  d_sp_em$time <- d_sp_em$time + 10
+  d_sp_dose <- data.frame(
+    trt = "A", ID = 1:4, time = 0, dose = 100, stringsAsFactors = FALSE
+  )
+  r_sp_ne <- suppressMessages(pk.nca(PKNCAdata(
+    PKNCAconc(d_sp_ne, conc ~ time | trt + ID, sparse = TRUE),
+    PKNCAdose(d_sp_dose, dose ~ time | trt + ID),
+    intervals = d_int
+  )))
+  r_sp_em <- suppressWarnings(suppressMessages(pk_nca_run(PKNCAdata(
+    PKNCAconc(d_sp_em, conc ~ time | trt + ID, sparse = TRUE),
+    PKNCAdose(d_sp_dose, dose ~ time | trt + ID),
+    intervals = d_int
+  ))))
+  expect_identical(r_sp_em$result, r_sp_ne$result[0L, , drop = FALSE])
+  expect_identical(r_sp_em$result$trt, character(0))
+
+  # Degenerate: ungrouped conc with no dose, and ungrouped conc with grouped dose
+  d_nogrp <- data.frame(time = c(10, 12), conc = c(5, 2))
+  o_nogrp <- PKNCAdata(PKNCAconc(d_nogrp, conc ~ time), intervals = d_int)
+  r_nogrp <- suppressWarnings(pk_nca_run(o_nogrp))
+  expect_identical(nrow(r_nogrp$result), 0L)
+  expect_identical(
+    names(r_nogrp$result),
+    c("start", "end", "PPTESTCD", "PPORRES", "PPANMETH", "exclude")
+  )
+
+  d_dose_only_grp <- data.frame(trt = "A", time = 0, dose = 100)
+  o_dose_only <- PKNCAdata(
+    PKNCAconc(d_nogrp, conc ~ time),
+    PKNCAdose(d_dose_only_grp, dose ~ time | trt),
+    intervals = d_int
+  )
+  r_dose_only <- suppressWarnings(pk_nca_run(o_dose_only))
+  expect_identical(nrow(r_dose_only$result), 0L)
+  expect_identical(
+    names(r_dose_only$result),
+    c("trt", "start", "end", "PPTESTCD", "PPORRES", "PPANMETH", "exclude")
+  )
+})
+
 pknca_test_wrap_cav <- function(auc, start, end) {
   pk.calc.cav(auc, start, end)
 }

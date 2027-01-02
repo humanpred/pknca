@@ -6364,6 +6364,49 @@ test_that("pknca_unit_reconcile_factor_cached() keeps keys containing '|' distin
   expect_identical(pknca_unit_reconcile_factor_cached(cache, "a", "b|c"), 20)
 })
 
+test_that("pknca_unit_conversion() handles zero-row PKNCAresults and conversion_factor tables", {
+  d_conc <- data.frame(
+    analyte = c("A", "A", "B", "B"),
+    ID = c(1, 1, 1, 1),
+    time = c(10, 12, 10, 12),
+    conc = c(5, 2, 8, 4),
+    cu = c("ng/mL", "ng/mL", "ug/mL", "ug/mL")
+  )
+  d_int <- data.frame(start = 0, end = 5, cmax = TRUE)
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | ID / analyte, concu = "cu", timeu = "hr"),
+    intervals = d_int
+  )
+  res_empty <- suppressWarnings(pk_nca_run(o_data))
+  expect_identical(nrow(res_empty$result), 0L)
+  expect_true("PPORRESU" %in% names(res_empty$result))
+
+  u_conv <- pknca_units_table(
+    concu = "ng/mL",
+    timeu = "hr",
+    conversions = data.frame(
+      PPORRESU = "ng/mL",
+      PPSTRESU = "ug/L",
+      conversion_factor = 1
+    )
+  )
+  res_conv <- pknca_unit_conversion(res_empty, units = u_conv)
+  expect_identical(nrow(res_conv$result), 0L)
+  expect_true(all(c("PPORRESU", "PPSTRESU", "PPSTRES") %in% names(res_conv$result)))
+  expect_false("conversion_factor" %in% names(res_conv$result))
+  expect_identical(res_conv$result$PPSTRES, numeric(0))
+
+  # Direct data.frame method with conversion_factor on 0 rows
+  df_zero <- data.frame(PPORRES = numeric(0), PPTESTCD = character(0))
+  df_conv <- pknca_unit_conversion(df_zero, units = u_conv)
+  expect_identical(nrow(df_conv), 0L)
+  expect_identical(
+    names(df_conv),
+    c("PPORRES", "PPTESTCD", "PPORRESU", "PPSTRESU", "PPSTRES")
+  )
+  expect_identical(df_conv$PPSTRES, numeric(0))
+})
+
 test_that("abort_mr_units_unmatched() handles degenerate and partial-overlap inputs", {
   expect_null(PKNCA:::abort_mr_units_unmatched(data.frame(), data.frame()))
 

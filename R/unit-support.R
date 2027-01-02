@@ -2270,7 +2270,7 @@ pknca_unit_conversion_df <- function(object,
     if ("conversion_factor" %in% names(units)) {
       ret$PPSTRES <- ret$PPORRES * ret$conversion_factor
       # Drop the conversion factor column, since it shouldn't be in the output.
-      ret <- ret[, setdiff(names(ret), "conversion_factor")]
+      ret <- ret[, setdiff(names(ret), "conversion_factor"), drop = FALSE]
     }
   }
   ret

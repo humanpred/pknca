@@ -179,7 +179,12 @@ summary.PKNCAresults <- function(object, ...,
 
   # Prepare for unit management
   unit_col <- get_summary_PKNCAresults_result_unit_col(object = object)
-  unit_list <- get_summary_PKNCAresults_result_unit_list(data = raw_results, unit_col = unit_col)
+  unit_list <- get_summary_PKNCAresults_result_unit_list(
+    data = raw_results,
+    unit_col = unit_col,
+    units = object$data$units,
+    params = names(result_data_cols_list)
+  )
   if (is.null(pretty_names)) {
     pretty_names <- !is.null(unit_list)
   }
@@ -283,19 +288,40 @@ get_summary_PKNCAresults_result_unit_col <- function(object) {
   ret
 }
 
-# Get the list of units for each parameter to use for summarization
-get_summary_PKNCAresults_result_unit_list <- function(data, unit_col) {
+# Get the list of units for each parameter to use for summarization.  When
+# `data` has no rows, fall back to the units table for the requested parameters
+# so each parameter with a single unit keeps its unit in the column header.
+get_summary_PKNCAresults_result_unit_list <- function(
+  data,
+  unit_col,
+  units = NULL,
+  params = NULL
+) {
   unit_list <- NULL
   if (!is.null(unit_col)) {
-    all_params <- unique(data$PPTESTCD)
+    use_units_table <-
+      nrow(data) == 0L &&
+      is.data.frame(units) &&
+      all(c("PPTESTCD", unit_col) %in% names(units))
+    source_data <- if (use_units_table) units else data
+    all_params <- unique(as.character(source_data$PPTESTCD))
+    if (use_units_table) {
+      all_params <-
+        if (is.null(params)) {
+          setdiff(all_params, c("start", "end", NA_character_))
+        } else {
+          intersect(all_params, params)
+        }
+    }
     unit_list <-
       stats::setNames(
         as.list(rep(NA_character_, length(all_params))),
         nm = all_params
       )
+    source_units <- as.character(source_data[[unit_col]])
     for (nm in names(unit_list)) {
       # Get all of the units for a given parameter that will be summarized
-      unit_list[[nm]] <- unique(data[[unit_col]][data$PPTESTCD %in% nm])
+      unit_list[[nm]] <- unique(source_units[source_data$PPTESTCD %in% nm])
     }
   }
   unit_list
@@ -408,12 +434,16 @@ get_summary_PKNCAresults_caption <- function(param_names,
       )
   }
   ret <-
-    paste(
-      names(simplified_summary_descriptions),
-      simplified_summary_descriptions,
-      sep = ": ",
-      collapse = "; "
-    )
+    if (length(simplified_summary_descriptions) > 0L) {
+      paste(
+        names(simplified_summary_descriptions),
+        simplified_summary_descriptions,
+        sep = ": ",
+        collapse = "; "
+      )
+    } else {
+      character(0)
+    }
   if (footnote_N) {
     ret <- c(ret, "N: number of subjects")
   }
@@ -486,7 +516,13 @@ summarize_PKNCAresults_object <- function(data,
       descriptions[[nm]] <- unique(c(descriptions[[nm]], group_descriptions[[nm]]))
     }
   }
-  ret <- cbind(result_group, dplyr::bind_rows(ret_values_list))
+  ret_values <-
+    if (length(ret_values_list) == 0L) {
+      result_value_template[0L, , drop = FALSE]
+    } else {
+      dplyr::bind_rows(ret_values_list)
+    }
+  ret <- cbind(result_group, ret_values)
   attr(ret, "footnote_n") <- footnote_n
   attr(ret, "footnote_not_calculated") <- footnote_not_calculated
   attr(ret, "descriptions") <- descriptions
