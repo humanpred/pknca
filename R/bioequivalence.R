@@ -229,8 +229,7 @@ be_regulator <- function(name = c("ABE", "EMA", "HC", "GCC", "FDA", "NTID", "HVN
   # the documentation above).  These are intentionally internalized (not pulled
   # from PowerTOST) so PKNCA stands alone.  `widen_like` and `pe_only_like`
   # name the endpoints judged like Cmax ("cmax"), Cmin/Ctrough ("cmin"), or
-  # AUC ("auc"); see .be_cmax_like_params(), .be_cmin_like_params(), and
-  # .be_auc_like_params().
+  # AUC ("auc"); see .be_like_params().
   reg <-
     switch(
       name,
@@ -1857,10 +1856,6 @@ print.be_within_var <- function(x, ...) {
 
 .be_cmax_like_params <- function() {
   .be_like_params("cmax")
-}
-
-.be_cmin_like_params <- function() {
-  .be_like_params("cmin")
 }
 
 .be_auc_like_params <- function() {

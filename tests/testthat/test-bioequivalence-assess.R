@@ -1429,7 +1429,7 @@ test_that("derived Cmax-like and AUC-like lists match the expected parameter set
     "ae", "fe"
   )
   cmax_like <- .be_cmax_like_params()
-  cmin_like <- .be_cmin_like_params()
+  cmin_like <- .be_like_params("cmin")
   auc_like <- .be_auc_like_params()
   expect_setequal(cmax_like, expected_cmax)
   expect_length(cmax_like, 7L)

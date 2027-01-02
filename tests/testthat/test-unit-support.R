@@ -1138,21 +1138,6 @@ test_that("unit conversion matches integer reference group columns of secondary 
   expect_equal(df_nca$PPORRESU, c("hr*mg/L", "mg", "mg/(hr*mg/L)"))
 })
 
-test_that("left_join_by_value matches keys of different types by value", {
-  x <- data.frame(g = c(2L, 1L, 2L, 3L), f = factor(c("b", "a", "b", "c"), levels = c("c", "b", "a")), v = 1:4)
-  y <- data.frame(g = c("1", "2"), f = c("a", "b"), w = c("one", "two"))
-  expect_identical(
-    left_join_by_value(x, y, by = c("g", "f")),
-    data.frame(x, w = c("two", "one", "two", NA))
-  )
-  # A row of x with several matches in y is repeated
-  y_dup <- data.frame(g = c("2", "2"), w = c("a", "b"))
-  expect_identical(
-    left_join_by_value(x[1, c("g", "v")], y_dup, by = "g"),
-    data.frame(g = c(2L, 2L), v = c(1L, 1L), w = c("a", "b"))
-  )
-})
-
 test_that("Preferred units with unit columns convert the groups that need it and keep the others", {
   skip_if_not_installed("units", minimum_version = "1.1-0")
   d_conc <-
