@@ -5139,6 +5139,100 @@ test_that("pk.nca() reports equidistant reference ties and keeps distinct refere
   expect_identical(ratios$c_ref, c("3", "0"))
 })
 
+test_that("secondary group lookup and exclusion propagation match mixed integer and double IDs", {
+  # 1. Group-by-group automatic linking (secondary_group_entry) across conc and dose
+  pairs <- list(
+    list(conc = c(100000L, 200000L), other = c(100000, 200000)),
+    list(conc = c(100000, 200000), other = c(100000L, 200000L))
+  )
+  iv_clr <- data.frame(
+    matrix = c("plasma", "serum", "urine"),
+    start = 0,
+    end = 2,
+    auclast = c(TRUE, TRUE, FALSE),
+    clr.last = c(FALSE, FALSE, TRUE)
+  )
+  for (pair in pairs) {
+    d_conc_clr <- data.frame(
+      subject = rep(pair$conc, each = 6L),
+      matrix = c(
+        rep("plasma", 3L), rep("urine", 3L),
+        rep("serum", 3L), rep("urine", 3L)
+      ),
+      time = rep(c(0, 1, 2), 4L),
+      conc = c(0, 10, 5, 1, 2, 3, 0, 20, 10, 1, 2, 3),
+      volume = rep(c(NA, NA, NA, 100, 100, 100), 2L)
+    )
+    o_data_clr <- PKNCAdata(
+      PKNCAconc(d_conc_clr, conc ~ time | matrix + subject, volume = "volume"),
+      PKNCAdose(
+        data.frame(subject = pair$other, time = 0, dose = 100),
+        dose ~ time | subject
+      ),
+      intervals = iv_clr,
+      options = list(auc.method = "linear")
+    )
+    res_clr <- expect_no_warning(
+      suppressMessages(
+        pk.nca(o_data_clr),
+        classes = "pknca_message_secondary_ref_created"
+      )
+    )
+    df_clr <- as.data.frame(res_clr)
+    clr_rows <- df_clr[df_clr$PPTESTCD == "clr.last", , drop = FALSE]
+    clr_rows <- clr_rows[order(clr_rows$subject), , drop = FALSE]
+    expect_equal(clr_rows$subject, c(100000, 200000))
+    expect_equal(clr_rows$PPORRES, c(48, 24))
+    expect_identical(
+      clr_rows$PPANMETH,
+      c(
+        "Reference interval: matrix=plasma, 0-2",
+        "Reference interval: matrix=serum, 0-2"
+      )
+    )
+    expect_identical(clr_rows$exclude, c(NA_character_, NA_character_))
+
+    # 2. Exclusion propagation (propagate_secondary_exclusions) across conc and intervals
+    d_conc_rat <- data.frame(
+      subject = rep(pair$conc, each = 6L),
+      trt = rep(rep(c("R", "T"), each = 3L), 2L),
+      time = rep(c(0, 1, 2), 4L),
+      conc = rep(c(0, 10, 5, 0, 20, 10), 2L)
+    )
+    iv_rat <- data.frame(
+      subject = rep(pair$other, each = 2L),
+      trt = rep(c("R", "T"), 2L),
+      start = 0,
+      end = 2,
+      cmax = TRUE,
+      ratio.cmax = rep(c(FALSE, TRUE), 2L),
+      interval_id = c("r1", NA, "r2", NA),
+      ratio.cmax_ref = c(NA, "r1", NA, "r2")
+    )
+    res_rat <- suppressMessages(pk.nca(PKNCAdata(
+      PKNCAconc(d_conc_rat, conc ~ time | trt + subject),
+      intervals = iv_rat
+    )))
+    res_rat_ex <- exclude(
+      res_rat,
+      mask = res_rat$result$PPTESTCD == "cmax" & res_rat$result$trt == "R",
+      reason = "bad ref"
+    )
+    df_rat_ex <- as.data.frame(res_rat_ex)
+    rat_rows <- df_rat_ex[df_rat_ex$PPTESTCD == "ratio.cmax", , drop = FALSE]
+    rat_rows <- rat_rows[order(rat_rows$subject), , drop = FALSE]
+    expect_equal(rat_rows$subject, c(100000, 200000))
+    expect_equal(rat_rows$PPORRES, c(2, 2))
+    expect_identical(
+      rat_rows$exclude,
+      c(
+        "Reference cmax (trt=R, 0-2): bad ref",
+        "Reference cmax (trt=R, 0-2): bad ref"
+      )
+    )
+  }
+})
+
 test_that("secondary_instances() preserves class and row count without group columns", {
   df_res <- data.frame(PPTESTCD = c("cmax", "auclast", "cmax"), PPORRES = 1:3)
   tb_res <- tibble::as_tibble(df_res)
