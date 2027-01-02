@@ -1387,3 +1387,149 @@ test_that("filtered results and deprecated names in exclude_nca_by_param() behav
   expect_identical(w_norm$missing_parameters, "span.ratio")
   expect_identical(w_norm$unchecked_parameters, "aucinf.obs.wt")
 })
+
+exclude_user_logical_fun <- function(x, ...) {
+  rep(TRUE, nrow(x))
+}
+
+exclude_must_not_be_called <- function(x, ...) {
+  rlang::abort("FUN should not be called on zero-row data.")
+}
+
+test_that("exclude() returns zero-row objects unchanged and preserves input checks", {
+  d_conc <- data.frame(
+    subject = 1L,
+    time = c(0, 1, 2, 4, 8),
+    conc = c(0, 10, 8, 4, 1)
+  )
+  d_dose <- data.frame(subject = 1L, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+  res <- pk.nca(PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = Inf, cmax = TRUE, half.life = TRUE)
+  ))
+
+  res_empty <- dplyr::filter(res, PPTESTCD == "zzz")
+  conc_empty <- dplyr::filter(o_conc, subject == 999L)
+  dose_empty <- dplyr::filter(o_dose, subject == 999L)
+  conc_nogrp_empty <- dplyr::filter(PKNCAconc(d_conc, conc ~ time), time < 0)
+  dose_nogrp_empty <- dplyr::filter(PKNCAdose(d_dose, dose ~ time), time < 0)
+
+  # Every exported built-in rule from the package namespace works on empty results
+  exported_rules <- expect_registry_members(
+    sort(grep("^exclude_nca_", getNamespaceExports("PKNCA"), value = TRUE)),
+    required = c(
+      "exclude_nca_span.ratio",
+      "exclude_nca_by_param",
+      "exclude_nca_count_conc_measured"
+    )
+  )
+  rule_args_map <- exclude_rules_multi_group_arguments()
+  for (rule_name in exported_rules) {
+    rule_args <- if (is.null(rule_args_map[[rule_name]])) {
+      list()
+    } else {
+      rule_args_map[[rule_name]]
+    }
+    rule_fun <- do.call(getExportedValue("PKNCA", rule_name), rule_args)
+    expect_no_message(
+      expect_no_warning(
+        expect_identical(exclude(res_empty, FUN = rule_fun), res_empty)
+      )
+    )
+  }
+
+  empty_objects <- list(
+    results = res_empty,
+    conc = conc_empty,
+    dose = dose_empty,
+    conc_nogrp = conc_nogrp_empty,
+    dose_nogrp = dose_nogrp_empty
+  )
+
+  for (obj_name in names(empty_objects)) {
+    x <- empty_objects[[obj_name]]
+
+    # User function returning NA_character_ without reason
+    expect_no_message(
+      expect_no_warning(
+        expect_identical(exclude(x, FUN = exclude_user_noop_fun), x)
+      )
+    )
+
+    # FUN is not called on zero-row data (grouped or ungrouped)
+    expect_no_message(
+      expect_no_warning(
+        expect_identical(exclude(x, FUN = exclude_must_not_be_called), x)
+      )
+    )
+
+    # Logical-returning FUN with reason and empty mask with reason
+    expect_no_message(
+      expect_no_warning(
+        expect_identical(
+          exclude(x, reason = "a", FUN = exclude_user_logical_fun),
+          x
+        )
+      )
+    )
+    expect_no_message(
+      expect_no_warning(
+        expect_identical(exclude(x, reason = "a", mask = logical(0)), x)
+      )
+    )
+
+    # Input validation errors remain on empty data
+    expect_error(
+      exclude(x, reason = "a"),
+      class = "pknca_error_mask_or_fun"
+    )
+    expect_error(
+      exclude(
+        x,
+        reason = "a",
+        mask = logical(0),
+        FUN = exclude_user_noop_fun
+      ),
+      class = "pknca_error_mask_or_fun"
+    )
+    expect_error(
+      exclude(x, reason = 1, FUN = exclude_user_noop_fun),
+      class = "pknca_error_reason_type"
+    )
+    expect_error(
+      exclude(x, reason = c("a", "b"), FUN = exclude_user_noop_fun),
+      class = "pknca_error_reason_length"
+    )
+    expect_error(
+      exclude(x, reason = "a", mask = TRUE),
+      class = "pknca_error_mask_length"
+    )
+
+    x_no_col <- x
+    x_no_col$columns$exclude <- NULL
+    expect_error(
+      exclude(x_no_col, FUN = exclude_user_noop_fun),
+      class = "pknca_error_no_exclude_col"
+    )
+    expect_error(
+      exclude(x_no_col, reason = "a", mask = logical(0)),
+      class = "pknca_error_no_exclude_col"
+    )
+
+    x_bad_col <- x
+    x_bad_col$columns$exclude <- "nonexistent_exclude"
+    expect_error(
+      exclude(x_bad_col, FUN = exclude_user_noop_fun),
+      class = "pknca_error_exclude_col_missing"
+    )
+  }
+
+  # Non-empty data with a logical-returning FUN still requires reason
+  expect_error(
+    exclude(o_conc, FUN = exclude_user_logical_fun),
+    regexp = 'argument "reason" is missing'
+  )
+})

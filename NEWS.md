@@ -2690,6 +2690,9 @@ analysis that relied on the generated intervals:
   accurate when two consecutive concentrations are nearly equal
   (@jacobach5025-blip, #942).
 
+* `exclude(object, FUN = ...)` without `reason` no longer fails when the
+  object's data have zero rows; the object is returned unchanged.
+
 * `pk.calc.auxcint()` (`pk.calc.aucint*()` and `pk.calc.aumcint*()`) now
   always attaches an exclusion reason when returning `NA` (using `"AUC cannot
   be calculated with only one measured concentration"` when only one measured

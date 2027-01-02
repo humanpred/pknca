@@ -18,7 +18,9 @@
 #'   PKNCAconc object), `FUN(current_group, object)`, and it must return a
 #'   logical vector equivalent to `mask` or a character vector with the reason
 #'   text given when data should be excluded or `NA_character_` when the data
-#'   should be included (for the current exclusion test).
+#'   should be included (for the current exclusion test).  When the object's
+#'   data have zero rows, `FUN` is not called and the object is returned
+#'   unchanged (without requiring `reason`).
 #'
 #'   On a `PKNCAresults` object, exclusions on a reference interval's parameter
 #'   propagate to any secondary parameters (such as bioavailability, renal
@@ -75,6 +77,8 @@ exclude.default <- function(object, reason, mask, FUN) {
     if (is.character(mask)) {
       reason <- mask
       mask <- !is.na(reason)
+    } else if (missing(reason) && length(mask) == 0L) {
+      reason <- character(0)
     }
   } else if (!xor(missing(mask), missing(FUN))) {
     rlang::abort("Either mask or FUN must be given (but not both).", class = "pknca_error_mask_or_fun")
@@ -166,6 +170,9 @@ exclude_by_group <- function(
   group_rows
 ) {
   data <- object[[dataname]]
+  if (nrow(data) == 0L) {
+    return(logical(0))
+  }
   ret <- rep(NA, nrow(data))
   for (current_rows in group_rows) {
     current_value <- FUN(as.data.frame(data[current_rows, , drop = FALSE]), object)
