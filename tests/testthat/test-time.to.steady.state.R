@@ -4602,3 +4602,307 @@ test_that("pk.tss.stepwise.linear() groups dose times, handles missed doses, and
   )
   expect_identical(tss_test_check_estimates(res_mp3)$status, "estimated")
 })
+
+test_that("tss_stepwise_treatment_message() handles degenerate and subset inputs", {
+  expect_identical(
+    tss_stepwise_treatment_message(character(0), character(0)),
+    NA_character_
+  )
+  expect_identical(
+    tss_stepwise_treatment_message(character(0), c("A", "B")),
+    NA_character_
+  )
+  expect_identical(
+    tss_stepwise_treatment_message(c("A", "B"), c("A", "B")),
+    NA_character_
+  )
+  expect_identical(
+    tss_stepwise_treatment_message(c("B", "A"), c("A", "B")),
+    NA_character_
+  )
+  expect_identical(
+    tss_stepwise_treatment_message("B", c("A", "B")),
+    paste(
+      "Estimate is from treatment B only (not all treatments have troughs",
+      "from this start time)"
+    )
+  )
+  expect_identical(
+    tss_stepwise_treatment_message(c("B", "C"), c("A", "B", "C")),
+    paste(
+      "Estimate is from treatments B, C only (not all treatments have troughs",
+      "from this start time)"
+    )
+  )
+})
+
+test_that("pk.tss.stepwise.linear() handles unequal treatment arms with and without subject", {
+  no_ci_msg <-
+    paste(
+      "No confidence interval: the estimate is the earliest dose time of a",
+      "sequence of tests, which has no derived sampling distribution"
+    )
+  msg_b_only <-
+    paste(
+      "Estimate is from treatment B only (not all treatments have troughs",
+      "from this start time);",
+      no_ci_msg
+    )
+
+  # Two arms of unequal length (A: 0..10, B: 0..15), plateau at 11 (only B left)
+  withr::local_seed(15201)
+  d2 <- rbind(
+    tss_test_arm_plateau("A", 0:10, paste0("S", 1:6), plateau_time = 11, shift = 0),
+    tss_test_arm_plateau("B", 0:15, paste0("S", 7:12), plateau_time = 11, shift = 1)
+  )
+
+  expect_no_warning(
+    res2_subj <- pk.tss.stepwise.linear(
+      conc = d2$conc,
+      time = d2$time,
+      subject = d2$subject,
+      treatment = d2$treatment,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res2_subj, data.frame(tss.stepwise.linear = 11), ignore_attr = "estimates")
+  est2_subj <- tss_test_check_estimates(res2_subj)
+  expect_identical(est2_subj$status, "estimated")
+  expect_identical(est2_subj$treatment, NA_character_)
+  expect_identical(est2_subj$message, msg_b_only)
+
+  expect_no_warning(
+    res2_nosubj <- pk.tss.stepwise.linear(
+      conc = d2$conc,
+      time = d2$time,
+      treatment = d2$treatment,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res2_nosubj, data.frame(tss.stepwise.linear = 11), ignore_attr = "estimates")
+  est2_nosubj <- tss_test_check_estimates(res2_nosubj)
+  expect_identical(est2_nosubj$status, "estimated")
+  expect_identical(est2_nosubj$treatment, NA_character_)
+  expect_identical(est2_nosubj$message, msg_b_only)
+
+  # Unequal arms still rising everywhere: without subject, fits every start
+  # time without contrasts error and reports not_reached
+  withr::local_seed(15204)
+  d_rise <- rbind(
+    tss_test_arm_plateau("A", 0:6, paste0("S", 1:4), plateau_time = 30, shift = 0),
+    tss_test_arm_plateau("B", 0:12, paste0("S", 5:8), plateau_time = 30, shift = 1)
+  )
+  expect_no_warning(
+    res_rise <- pk.tss.stepwise.linear(
+      conc = d_rise$conc,
+      time = d_rise$time,
+      treatment = d_rise$treatment,
+      time.dosing = 0:12
+    )
+  )
+  expect_equal(res_rise, data.frame(tss.stepwise.linear = NA_real_), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res_rise)$status, "not_reached")
+
+  # Equal arms are unchanged (estimate and message have no subset-of-arms note)
+  tmpdata <- generate.data()
+  res_eq_subj <- pk.tss.stepwise.linear(
+    conc = tmpdata$conc,
+    time = tmpdata$time,
+    subject = tmpdata$subject,
+    treatment = tmpdata$treatment,
+    time.dosing = 0:14
+  )
+  expect_equal(res_eq_subj, data.frame(tss.stepwise.linear = 7), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res_eq_subj)$message, no_ci_msg)
+
+  res_eq_nosubj <- pk.tss.stepwise.linear(
+    conc = tmpdata$conc,
+    time = tmpdata$time,
+    treatment = tmpdata$treatment,
+    time.dosing = 0:14
+  )
+  expect_equal(res_eq_nosubj, data.frame(tss.stepwise.linear = 5), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res_eq_nosubj)$message, no_ci_msg)
+})
+
+test_that("pk.tss.stepwise.linear() handles three arms of three lengths and unused factor levels", {
+  no_ci_msg <-
+    paste(
+      "No confidence interval: the estimate is the earliest dose time of a",
+      "sequence of tests, which has no derived sampling distribution"
+    )
+  msg_bc_only <-
+    paste(
+      "Estimate is from treatments B, C only (not all treatments have troughs",
+      "from this start time);",
+      no_ci_msg
+    )
+  msg_c_only <-
+    paste(
+      "Estimate is from treatment C only (not all treatments have troughs",
+      "from this start time);",
+      no_ci_msg
+    )
+
+  # Three arms of three lengths (A: 0..6, B: 0..11, C: 0..15), steady state at
+  # time 8 when two arms (B and C) remain
+  withr::local_seed(15202)
+  d3_two <- rbind(
+    tss_test_arm_plateau("A", 0:6, paste0("S", 1:6), plateau_time = 8, shift = 0),
+    tss_test_arm_plateau("B", 0:11, paste0("S", 7:12), plateau_time = 8, shift = 1),
+    tss_test_arm_plateau("C", 0:15, paste0("S", 13:18), plateau_time = 8, shift = 2)
+  )
+  expect_no_warning(
+    res3_two_subj <- pk.tss.stepwise.linear(
+      conc = d3_two$conc,
+      time = d3_two$time,
+      subject = d3_two$subject,
+      treatment = d3_two$treatment,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res3_two_subj, data.frame(tss.stepwise.linear = 8), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res3_two_subj)$message, msg_bc_only)
+
+  expect_no_warning(
+    res3_two_nosubj <- pk.tss.stepwise.linear(
+      conc = d3_two$conc,
+      time = d3_two$time,
+      treatment = d3_two$treatment,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res3_two_nosubj, data.frame(tss.stepwise.linear = 8), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res3_two_nosubj)$message, msg_bc_only)
+
+  # Three arms of three lengths (A: 0..6, B: 0..10, C: 0..15), steady state at
+  # time 11 when only arm C remains
+  withr::local_seed(15203)
+  d3_one <- rbind(
+    tss_test_arm_plateau("A", 0:6, paste0("S", 1:6), plateau_time = 11, shift = 0),
+    tss_test_arm_plateau("B", 0:10, paste0("S", 7:12), plateau_time = 11, shift = 1),
+    tss_test_arm_plateau("C", 0:15, paste0("S", 13:18), plateau_time = 11, shift = 2)
+  )
+  expect_no_warning(
+    res3_one_subj <- pk.tss.stepwise.linear(
+      conc = d3_one$conc,
+      time = d3_one$time,
+      subject = d3_one$subject,
+      treatment = d3_one$treatment,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res3_one_subj, data.frame(tss.stepwise.linear = 11), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res3_one_subj)$message, msg_c_only)
+
+  expect_no_warning(
+    res3_one_nosubj <- pk.tss.stepwise.linear(
+      conc = d3_one$conc,
+      time = d3_one$time,
+      treatment = d3_one$treatment,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res3_one_nosubj, data.frame(tss.stepwise.linear = 11), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res3_one_nosubj)$message, msg_c_only)
+
+  # Unused factor level on equal arms: all present arms remain, so no subset
+  # note is added and results are identical to without the unused level
+  tmpdata <- generate.data()
+  trt_unused <- factor(tmpdata$treatment, levels = c("A", "B", "Unused"))
+  res_eq_unused_subj <- pk.tss.stepwise.linear(
+    conc = tmpdata$conc,
+    time = tmpdata$time,
+    subject = tmpdata$subject,
+    treatment = trt_unused,
+    time.dosing = 0:14
+  )
+  expect_equal(res_eq_unused_subj, data.frame(tss.stepwise.linear = 7), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res_eq_unused_subj)$message, no_ci_msg)
+
+  res_eq_unused_nosubj <- pk.tss.stepwise.linear(
+    conc = tmpdata$conc,
+    time = tmpdata$time,
+    treatment = trt_unused,
+    time.dosing = 0:14
+  )
+  expect_equal(res_eq_unused_nosubj, data.frame(tss.stepwise.linear = 5), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res_eq_unused_nosubj)$message, no_ci_msg)
+
+  # Unused factor level on three unequal arms (both 2 remaining and 1 remaining)
+  trt3_two_unused <- factor(d3_two$treatment, levels = c("A", "B", "C", "Unused"))
+  expect_no_warning(
+    res3_two_unused <- pk.tss.stepwise.linear(
+      conc = d3_two$conc,
+      time = d3_two$time,
+      subject = d3_two$subject,
+      treatment = trt3_two_unused,
+      time.dosing = 0:15
+    )
+  )
+  expect_identical(res3_two_unused, res3_two_subj)
+
+  trt3_one_unused <- factor(d3_one$treatment, levels = c("A", "B", "C", "Unused"))
+  expect_no_warning(
+    res3_one_unused <- pk.tss.stepwise.linear(
+      conc = d3_one$conc,
+      time = d3_one$time,
+      treatment = trt3_one_unused,
+      time.dosing = 0:15
+    )
+  )
+  expect_identical(res3_one_unused, res3_one_nosubj)
+
+  # Single active treatment with an unused factor level: treatment column is
+  # dropped in data prep and no subset note is emitted
+  d_single_arm <- tmpdata[tmpdata$treatment == "A", ]
+  res_single_unused <- pk.tss.stepwise.linear(
+    conc = d_single_arm$conc,
+    time = d_single_arm$time,
+    treatment = factor(d_single_arm$treatment, levels = c("A", "Unused")),
+    time.dosing = 0:14
+  )
+  est_single_unused <- tss_test_check_estimates(res_single_unused)
+  expect_identical(est_single_unused$status, "estimated")
+  expect_identical(est_single_unused$message, no_ci_msg)
+
+  # Numeric treatment labels order remaining arms by numeric value (2 before 10)
+  trt_num <- c(A = 1, B = 10, C = 2)[d3_two$treatment]
+  msg_num_only <-
+    paste(
+      "Estimate is from treatments 2, 10 only (not all treatments have troughs",
+      "from this start time);",
+      no_ci_msg
+    )
+  expect_no_warning(
+    res3_num <- pk.tss.stepwise.linear(
+      conc = d3_two$conc,
+      time = d3_two$time,
+      subject = d3_two$subject,
+      treatment = trt_num,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res3_num, data.frame(tss.stepwise.linear = 8), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res3_num)$message, msg_num_only)
+
+  # Factor treatment preserves custom level order in subset message
+  trt_rev <- factor(d3_two$treatment, levels = c("C", "B", "A", "Unused"))
+  msg_cb_only <-
+    paste(
+      "Estimate is from treatments C, B only (not all treatments have troughs",
+      "from this start time);",
+      no_ci_msg
+    )
+  expect_no_warning(
+    res3_rev <- pk.tss.stepwise.linear(
+      conc = d3_two$conc,
+      time = d3_two$time,
+      subject = d3_two$subject,
+      treatment = trt_rev,
+      time.dosing = 0:15
+    )
+  )
+  expect_equal(res3_rev, data.frame(tss.stepwise.linear = 8), ignore_attr = "estimates")
+  expect_identical(tss_test_check_estimates(res3_rev)$message, msg_cb_only)
+})

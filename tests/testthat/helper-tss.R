@@ -215,3 +215,28 @@ tss_test_local_candidate_warning <- function(target, env = parent.frame()) {
     .env = env
   )
 }
+
+# Build one treatment arm with a linear ramp through `plateau_time` and a flat
+# plateau afterward, with subject-level random intercepts and slopes
+tss_test_arm_plateau <- function(trt, times, subj_ids, plateau_time, shift = 0,
+                                 ramp = 4.0) {
+  rows <- list()
+  for (s in subj_ids) {
+    subj_int <- stats::rnorm(1, 0, 1.0)
+    subj_slp <- stats::rnorm(1, 0, 0.08)
+    mu <-
+      shift +
+      ifelse(times <= plateau_time, times * ramp, plateau_time * ramp) +
+      subj_int +
+      subj_slp * times
+    conc <- pmax(0.1, mu + stats::rnorm(length(times), 0, 0.2))
+    rows[[length(rows) + 1L]] <- data.frame(
+      subject = s,
+      treatment = trt,
+      time = times,
+      conc = conc,
+      stringsAsFactors = FALSE
+    )
+  }
+  do.call(rbind, rows)
+}

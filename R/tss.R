@@ -249,8 +249,9 @@ tss_time_since_first_dose <- function(time, first_dose) {
 #'   \item{output}{The monoexponential output (`"population"`, `"popind"`,
 #'     `"individual"`, or `"single"`), `NA` for stepwise linear}
 #'   \item{treatment, subject}{The treatment and subject of the estimate, or
-#'     `NA` when it is for all of them (the stepwise linear estimate is always
-#'     for all treatments)}
+#'     `NA` when it is for all of them (always `NA` for stepwise linear; when
+#'     treatment arms have unequal lengths and only a subset remains at the
+#'     estimated start time, `message` names the treatments used)}
 #'   \item{estimate}{The time to steady state since first dose, the value in
 #'     the result's column}
 #'   \item{lower, upper}{The confidence interval of the estimate (on the

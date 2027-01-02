@@ -2612,6 +2612,14 @@ analysis that relied on the generated intervals:
   chosen and at least one candidate failed to converge).  Direct calls to
   `adj.r.squared()` are unchanged.
 
+* `pk.tss.stepwise.linear()` (and `pk.tss()` with `type = "stepwise.linear"`)
+  no longer fails with a contrasts error when treatment arms have unequal
+  lengths and late start times contain troughs from only one treatment:  it
+  now fits without the `treatment` term when one treatment remains (and drops
+  unused treatment factor levels when two or more remain).  When an estimate
+  comes from a start time at which only a subset of treatments remains,
+  `message` in `attr(result, "estimates")` names those treatment(s).
+
 * `pk.calc.cav()` (and `cav.*` parameters in `pk.nca()`) over an infinite
   interval (such as `end = Inf`) with a finite `auc` still returns `0`, and now
   signals `pknca_warning_cav_infinite_interval` and attaches `"The interval has

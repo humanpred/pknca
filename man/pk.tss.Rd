@@ -55,8 +55,9 @@ one per subject for \code{popind} and \code{individual}; one per treatment for
 \item{output}{The monoexponential output (\code{"population"}, \code{"popind"},
 \code{"individual"}, or \code{"single"}), \code{NA} for stepwise linear}
 \item{treatment, subject}{The treatment and subject of the estimate, or
-\code{NA} when it is for all of them (the stepwise linear estimate is always
-for all treatments)}
+\code{NA} when it is for all of them (always \code{NA} for stepwise linear; when
+treatment arms have unequal lengths and only a subset remains at the
+estimated start time, \code{message} names the treatments used)}
 \item{estimate}{The time to steady state since first dose, the value in
 the result's column}
 \item{lower, upper}{The confidence interval of the estimate (on the
