@@ -2880,6 +2880,155 @@ test_that("canonical_time collapses floating-point-equivalent times and handles 
   )
 })
 
+test_that("snap_time snaps within time_same while keeping exact matches and distinct samples", {
+  # Degenerate inputs
+  expect_identical(snap_time(numeric(0), 0.3), numeric(0))
+  expect_identical(snap_time(c(0.1 + 0.2, 1), numeric(0)), c(0.1 + 0.2, 1))
+  expect_identical(snap_time(c(0.1 + 0.2, 1), c(NA_real_, Inf, -Inf)), c(0.1 + 0.2, 1))
+  expect_identical(snap_time(c(NA_real_, NA_real_), 0.3), c(NA_real_, NA_real_))
+  expect_identical(snap_time(0.1 + 0.2, 0.3), 0.3)
+
+  # Single boundary rounding match snaps cleanly, preserving NA entries
+  expect_identical(
+    snap_time(c(NA_real_, 0.1 + 0.2, 1.3), c(0.3, 1.3)),
+    c(NA_real_, 0.3, 1.3)
+  )
+  # Sparse replicates at the same timestamp move together
+  expect_identical(
+    snap_time(c(0.1 + 0.2, 0.1 + 0.2, 1.3), 0.3),
+    c(0.3, 0.3, 1.3)
+  )
+
+  # Exact match wins: another sample within tolerance is untouched
+  expect_identical(
+    snap_time(c(0, 1e-9, 1, 2), 0),
+    c(0, 1e-9, 1, 2)
+  )
+  expect_identical(
+    snap_time(c(-1e-9, 0, 1, 2), 0),
+    c(-1e-9, 0, 1, 2)
+  )
+
+  # Without an exact match, only the unique closest distinct time snaps;
+  # distinct samples keep their strict order and are never made equal
+  snapped_two <- snap_time(c(0.1 + 0.2, 0.3 + 1e-9, 1.3), 0.3)
+  expect_identical(snapped_two, c(0.3, 0.3 + 1e-9, 1.3))
+  expect_true(all(diff(snapped_two) > 0))
+
+  # Symmetric tie on opposite sides of target: neither snaps
+  expect_identical(
+    snap_time(c(-1e-9, 1e-9, 1), 0),
+    c(-1e-9, 1e-9, 1)
+  )
+
+  # Exact match locks that value so a nearby second target cannot move it
+  expect_identical(
+    snap_time(0.3, c(0.3, 0.3 + 1e-10)),
+    0.3
+  )
+
+  # all_x context prevents snapping a subset sample when the full profile has
+  # an exact match or a symmetric tie
+  expect_identical(
+    snap_time(c(1e-9, 1), 0, all_x = c(0, 1e-9, 1)),
+    c(1e-9, 1)
+  )
+  expect_identical(
+    snap_time(c(1e-9, 1), 0, all_x = c(-1e-9, 1e-9, 1)),
+    c(1e-9, 1)
+  )
+})
+
+test_that("snap_time snaps independently within each subject when `by` is given", {
+  # Degenerate inputs with `by`
+  expect_identical(snap_time(numeric(0), 0.3, by = integer(0)), numeric(0))
+  expect_identical(
+    snap_time(c(0.1 + 0.2, 1), numeric(0), by = c(1L, 2L)),
+    c(0.1 + 0.2, 1)
+  )
+  expect_identical(
+    snap_time(c(0.1 + 0.2, 1), c(NA_real_, Inf, -Inf), by = c(1L, 2L)),
+    c(0.1 + 0.2, 1)
+  )
+  expect_identical(
+    snap_time(c(NA_real_, NA_real_), 0.3, by = c(1L, 2L)),
+    c(NA_real_, NA_real_)
+  )
+  expect_identical(snap_time(0.1 + 0.2, 0.3, by = 1L), 0.3)
+  expect_identical(snap_time(c(0L, 1L, 2L), c(0, 2), by = c(1L, 2L, 3L)), c(0L, 1L, 2L))
+
+  # Different subjects: one subject's exact 0.3 does not block another's 0.1 + 0.2
+  expect_identical(
+    snap_time(c(0.3, 0.3, 0.1 + 0.2), 0.3, by = c(7L, 8L, 9L)),
+    c(0.3, 0.3, 0.3)
+  )
+
+  # Within one subject, exact match still wins and a second distinct sample
+  # keeps its own time, while a different subject's noisy replicate snaps
+  expect_identical(
+    snap_time(
+      c(0.3, 0.3 + 1e-9, 0.1 + 0.2),
+      0.3,
+      by = c(1L, 1L, 2L)
+    ),
+    c(0.3, 0.3 + 1e-9, 0.3)
+  )
+
+  # Missing, character "NA", and factor `by` levels stay separate
+  expect_identical(
+    snap_time(
+      c(0.3, 0.1 + 0.2, 0.1 + 0.2),
+      0.3,
+      by = c("NA", NA_character_, "a")
+    ),
+    c(0.3, 0.3, 0.3)
+  )
+  expect_identical(
+    snap_time(
+      c(0.3, 0.3 + 1e-9, 0.1 + 0.2),
+      0.3,
+      by = factor(c("a", "a", NA))
+    ),
+    c(0.3, 0.3 + 1e-9, 0.3)
+  )
+
+  # Per-subject all_x context: subject 1's exact match in all_x blocks only
+  # subject 1; subject 2 still snaps; subject 3 absent from all_by still snaps
+  expect_identical(
+    snap_time(
+      x = c(1e-9, 1, 1e-9, 1, 1e-9),
+      target = 0,
+      all_x = c(0, 1e-9, 1, 1e-9, 1),
+      by = c(1L, 1L, 2L, 2L, 3L),
+      all_by = c(1L, 1L, 1L, 2L, 2L)
+    ),
+    c(1e-9, 1, 0, 1, 0)
+  )
+
+  # Mismatched `by` or `all_by` lengths signal pknca_error_snap_time_by_length
+  expect_error(
+    snap_time(c(0.1 + 0.2, 1), 0.3, by = 1L),
+    class = "pknca_error_snap_time_by_length"
+  )
+  expect_error(
+    snap_time(numeric(0), 0.3, by = 1L),
+    class = "pknca_error_snap_time_by_length"
+  )
+  expect_error(
+    snap_time(c(0.1 + 0.2, 1), 0.3, all_x = c(0.3, 1), by = c(1L, 2L)),
+    class = "pknca_error_snap_time_by_length"
+  )
+  expect_error(
+    snap_time(
+      c(0.1 + 0.2, 1), 0.3,
+      all_x = c(0.3, 1),
+      by = c(1L, 2L),
+      all_by = 1L
+    ),
+    class = "pknca_error_snap_time_by_length"
+  )
+})
+
 test_that("governing_dose_indices and governing_route respect time_same rounding", {
   # Dose at start within floating-point noise (0.1 + 0.2 vs 0.3)
   expect_equal(governing_dose_indices(c(0, 0.1 + 0.2), start = 0.3, end = 1), 2L)

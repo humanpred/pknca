@@ -7016,6 +7016,325 @@ test_that("unchosen degenerate candidate spans do not warn in log-linear or Tobi
   )
 })
 
+test_that("half-life end-of-infusion boundary is invariant to interval start rounding", {
+  starts <- c(0, 0.1, 0.3, 24, 24.1, 168.7)
+  durs <- c(0.1, 0.2, 0.5, 1 / 3)
+  rel_post <- c(0, 1, 2, 4, 8)
+  conc <- 100 * exp(-0.2 * rel_post)
+
+  for (dur in durs) {
+    ref_df <- NULL
+    for (st in starts) {
+      rel_times <- dur + rel_post
+      d_conc <- data.frame(
+        ID = 1,
+        time = st + rel_times,
+        conc = conc,
+        include_hl = rep(TRUE, length(rel_times))
+      )
+      d_dose <- data.frame(
+        ID = 1,
+        time = st,
+        dose = 100,
+        duration = dur,
+        route = "intravascular"
+      )
+      iv <- data.frame(
+        start = st,
+        end = st + dur + 8,
+        half.life = TRUE,
+        ceoi = TRUE
+      )
+      o_dose <- PKNCAdose(
+        d_dose,
+        dose ~ time | ID,
+        route = "route",
+        duration = "duration"
+      )
+      o_data_auto <- PKNCAdata(
+        PKNCAconc(d_conc[, c("ID", "time", "conc")], conc ~ time | ID),
+        o_dose,
+        intervals = iv,
+        options = list(allow.tmax.in.half.life = TRUE, progress = FALSE)
+      )
+      res_auto <- pk.nca(o_data_auto)
+      df_auto <- as.data.frame(res_auto)
+      label <- sprintf("start=%g dur=%.5f", st, dur)
+
+      expect_equal(
+        df_auto$PPORRES[df_auto$PPTESTCD == "lambda.z.n.points"],
+        4,
+        info = label
+      )
+      expect_equal(
+        df_auto$PPORRES[df_auto$PPTESTCD == "lambda.z.time.first"],
+        dur + 1,
+        tolerance = 1e-12,
+        info = label
+      )
+      expect_equal(
+        df_auto$PPORRES[df_auto$PPTESTCD == "lambda.z.time.last"],
+        dur + 8,
+        tolerance = 1e-12,
+        info = label
+      )
+      expect_equal(
+        df_auto$PPORRES[df_auto$PPTESTCD == "half.life"],
+        log(2) / 0.2,
+        tolerance = 1e-12,
+        info = label
+      )
+      expect_equal(
+        df_auto$PPORRES[df_auto$PPTESTCD == "ceoi"],
+        100,
+        info = label
+      )
+      expect_identical(
+        get_halflife_points(res_auto),
+        c(FALSE, TRUE, TRUE, TRUE, TRUE)
+      )
+      if (st == 0) {
+        ref_df <- df_auto
+      } else {
+        expect_equal(
+          df_auto$PPORRES,
+          ref_df$PPORRES,
+          tolerance = 1e-12,
+          info = label
+        )
+      }
+
+      o_data_man <- PKNCAdata(
+        PKNCAconc(d_conc, conc ~ time | ID, include_half.life = "include_hl"),
+        o_dose,
+        intervals = iv,
+        options = list(allow.tmax.in.half.life = TRUE, progress = FALSE)
+      )
+      expect_error(
+        pk.nca(o_data_man),
+        class = "pknca_error_halflife_manual_before_end_of_dose",
+        info = label
+      )
+    }
+  }
+})
+
+test_that("half-life spanning infusion, Tobit EOI, and min.hl.start.time resist shift rounding", {
+  rel_post <- c(0, 1, 2, 4, 8)
+  conc <- 100 * exp(-0.2 * rel_post)
+
+  # Spanning infusion starting before interval start
+  for (st_dose in c(0, 0.1, 24, 168.7)) {
+    iv_start <- st_dose + 0.1
+    dur <- 0.3
+    d_conc <- data.frame(ID = 1, time = st_dose + dur + rel_post, conc = conc)
+    d_dose <- data.frame(
+      ID = 1, time = st_dose, dose = 100, duration = dur, route = "intravascular"
+    )
+    o_data <- PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | ID),
+      PKNCAdose(d_dose, dose ~ time | ID, route = "route", duration = "duration"),
+      intervals = data.frame(start = iv_start, end = Inf, half.life = TRUE),
+      options = list(allow.tmax.in.half.life = TRUE, progress = FALSE)
+    )
+    df <- as.data.frame(pk.nca(o_data))
+    expect_equal(df$PPORRES[df$PPTESTCD == "lambda.z.n.points"], 4)
+    expect_equal(
+      df$PPORRES[df$PPTESTCD == "lambda.z.time.first"],
+      1.2,
+      tolerance = 1e-12
+    )
+  }
+
+  # Tobit half-life at EOI with shifted start
+  conc_tobit <- c(100, 100 * exp(-0.2 * c(1, 2, 4)), 0)
+  for (st in c(0, 0.1, 24, 168.7)) {
+    d_conc <- data.frame(
+      ID = 1, time = st + 0.2 + rel_post, conc = conc_tobit, lloq = 25
+    )
+    d_dose <- data.frame(
+      ID = 1, time = st, dose = 100, duration = 0.2, route = "intravascular"
+    )
+    o_data <- PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | ID, lloq = "lloq"),
+      PKNCAdose(d_dose, dose ~ time | ID, route = "route", duration = "duration"),
+      intervals = data.frame(start = st, end = Inf, half.life = TRUE),
+      options = list(
+        hl_method = "tobit",
+        allow.tmax.in.half.life = TRUE,
+        progress = FALSE
+      )
+    )
+    df <- as.data.frame(pk.nca(o_data))
+    expect_equal(df$PPORRES[df$PPTESTCD == "lambda.z.n.points"], 4)
+    expect_equal(
+      df$PPORRES[df$PPTESTCD == "lambda.z.time.first"],
+      1.2,
+      tolerance = 1e-12
+    )
+  }
+
+  # min.hl.start.time = 0.2 with shifted start where (start + 0.2) - start < 0.2
+  rel_min <- c(0, 0.2, 1, 2, 4)
+  conc_min <- c(50, 100 * exp(-0.2 * c(0.2, 1, 2, 4)))
+  for (st in c(0, 24, 168.7)) {
+    d_conc <- data.frame(ID = 1, time = st + rel_min, conc = conc_min)
+    d_dose <- data.frame(
+      ID = 1, time = st, dose = 100, duration = 0, route = "extravascular"
+    )
+    o_data <- PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | ID),
+      PKNCAdose(d_dose, dose ~ time | ID, route = "route", duration = "duration"),
+      intervals = data.frame(start = st, end = st + 4, half.life = TRUE),
+      options = list(
+        min.hl.start.time = 0.2,
+        allow.tmax.in.half.life = TRUE,
+        progress = FALSE
+      )
+    )
+    df <- as.data.frame(pk.nca(o_data))
+    expect_equal(df$PPORRES[df$PPTESTCD == "lambda.z.n.points"], 4)
+    expect_equal(
+      df$PPORRES[df$PPTESTCD == "lambda.z.time.first"],
+      0.2,
+      tolerance = 1e-12
+    )
+  }
+
+  # Direct call with shifted time vs tmax and tlast (Tobit)
+  t_shift_hi <- c(0.1 + 0.2, 1.1, 2.1, 4.1) - 0.1
+  c_shift <- 100 * exp(-0.2 * c(0.2, 1, 2, 4))
+  res_no_tmax <- pk.calc.half.life(
+    conc = c_shift, time = t_shift_hi, tmax = 0.2,
+    allow.tmax.in.half.life = FALSE
+  )
+  expect_equal(res_no_tmax$lambda.z.n.points, 3)
+
+  t_shift_lo <- c(24 + 0.2, 25, 26, 28) - 24
+  res_with_tmax <- pk.calc.half.life(
+    conc = c_shift, time = t_shift_lo, tmax = 0.2,
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_equal(res_with_tmax$lambda.z.n.points, 4)
+
+  res_tobit_tlast <- pk.calc.half.life(
+    conc = c(100, 50, 25, 0),
+    time = c(0.1 + 0.2, 1.1, 2.1, 4.1) - 0.1,
+    tlast = 2.0,
+    lloq = 10,
+    hl_method = "tobit",
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_equal(res_tobit_tlast$lambda.z.n.points, 4)
+  expect_false(is.na(res_tobit_tlast$adj.tobit.residual))
+})
+
+test_that("filter_hl_after_dose and filter_hl_candidates handle degenerate inputs", {
+  empty_df <- data.frame(conc = numeric(0), time = numeric(0))
+  expect_equal(
+    nrow(PKNCA:::filter_hl_after_dose(empty_df, time.dose = 0, duration.dose = 0.2)),
+    0L
+  )
+  single_eoi <- data.frame(conc = 100, time = (0.1 + 0.2) - 0.1)
+  expect_equal(
+    nrow(PKNCA:::filter_hl_after_dose(single_eoi, time.dose = 0, duration.dose = 0.2)),
+    0L
+  )
+  expect_error(
+    PKNCA:::filter_hl_after_dose(
+      single_eoi,
+      time.dose = 0,
+      duration.dose = 0.2,
+      manually.selected.points = TRUE
+    ),
+    class = "pknca_error_halflife_manual_before_end_of_dose"
+  )
+  expect_equal(
+    nrow(PKNCA:::filter_hl_after_dose(single_eoi, time.dose = NA_real_, duration.dose = 0.2)),
+    1L
+  )
+  expect_equal(
+    nrow(PKNCA:::filter_hl_candidates(empty_df, tmax = 0, allow.tmax.in.half.life = TRUE, min.hl.start.time = 0)),
+    0L
+  )
+  expect_equal(
+    nrow(PKNCA:::filter_hl_candidates(single_eoi, tmax = NA_real_, allow.tmax.in.half.life = TRUE, min.hl.start.time = 0)),
+    0L
+  )
+
+  # Exact match wins: a distinct sample 1e-9 after the dose end or tmax is kept
+  two_near <- data.frame(
+    conc = c(100, 90, 50, 25, 12.5),
+    time = c(0, 1e-9, 1, 2, 4)
+  )
+  kept_after_dose <- PKNCA:::filter_hl_after_dose(
+    two_near,
+    time.dose = 0,
+    duration.dose = 0
+  )
+  expect_equal(kept_after_dose$time, c(1e-9, 1, 2, 4))
+  kept_after_tmax <- PKNCA:::filter_hl_candidates(
+    two_near,
+    tmax = 0,
+    allow.tmax.in.half.life = FALSE,
+    min.hl.start.time = 0
+  )
+  expect_equal(kept_after_tmax$time, c(1e-9, 1, 2, 4))
+  # A zero concentration at exact t = 0 does not let 1e-9 snap to time.dose = 0
+  res_blq_exact <- pk.calc.half.life(
+    conc = c(0, 100, 50, 25, 12.5),
+    time = c(0, 1e-9, 1, 2, 4),
+    time.dose = 0,
+    duration.dose = 0,
+    allow.tmax.in.half.life = TRUE
+  )
+  expect_equal(res_blq_exact$lambda.z.n.points, 4)
+  expect_equal(res_blq_exact$lambda.z.time.first, 1e-9)
+})
+
+test_that("get_halflife_points snaps sparse replicates per subject at interval end and infusion end", {
+  d_sp_exact <- data.frame(
+    id = 1:15,
+    time = c(
+      rep(0.1, 3),
+      rep(0.1 + 0.2, 3),
+      rep(1, 3),
+      rep(2, 3),
+      rep(4, 3)
+    ),
+    conc = c(
+      1, 2, 3,
+      90, 100, 110,
+      54, 60, 66,
+      32, 36, 40,
+      11, 13, 15
+    )
+  )
+  d_sp_noisy <- d_sp_exact
+  d_sp_noisy$time[4:5] <- 0.3
+  d_sp_noisy$time[15] <- 4 + 1e-12
+  ds_sp <- data.frame(
+    id = 1:15, time = 0.1, dose = 100, duration = 0.2, route = "intravascular"
+  )
+  iv_sp <- data.frame(start = 0.1, end = 4, half.life = TRUE)
+  res_exact <- pk.nca(PKNCAdata(
+    PKNCAconc(d_sp_exact, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_sp, dose ~ time | id, route = "route", duration = "duration"),
+    intervals = iv_sp,
+    options = list(progress = FALSE)
+  ))
+  res_noisy <- pk.nca(PKNCAdata(
+    PKNCAconc(d_sp_noisy, conc ~ time | id, sparse = TRUE),
+    PKNCAdose(ds_sp, dose ~ time | id, route = "route", duration = "duration"),
+    intervals = iv_sp,
+    options = list(progress = FALSE)
+  ))
+  pts_exact <- get_halflife_points(res_exact)
+  pts_noisy <- get_halflife_points(res_noisy)
+  expect_identical(pts_noisy, pts_exact)
+  expect_identical(pts_noisy, c(rep(FALSE, 6), rep(TRUE, 9)))
+})
+
 test_that("pknca_warning_tobit_no_convergence fires only for chosen fit or once when no fit is chosen", {
   conc_tobit <- c(10, 8, 6.5, 5, 4, 3.3, 0)
   time_tobit <- 0:6

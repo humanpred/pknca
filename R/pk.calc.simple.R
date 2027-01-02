@@ -1163,8 +1163,9 @@ pk.calc.ceoi <- function(conc, time, duration.dose=NA, time.dose=0, check=TRUE) 
     if (!is.finite(time_eoi)) {
       structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion")
     } else {
-      # time_same() matches sums like 0.1 + 0.2 to a sample at 0.3
-      idx <- which(!is.na(time) & !is.na(conc) & time_same(time, time_eoi))
+      # Snap to time_eoi for sums like 0.1 + 0.2 against 0.3; exact match wins
+      time_cmp <- snap_time(time, time_eoi)
+      idx <- which(!is.na(time_cmp) & !is.na(conc) & time_cmp == time_eoi)
       if (length(idx) == 0) {
         structure(NA_real_, exclude = "No non-missing concentration at the end of the infusion")
       } else {

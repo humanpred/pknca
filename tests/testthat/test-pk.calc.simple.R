@@ -3098,3 +3098,27 @@ test_that("pk.calc.mrt.iv() returns NA when duration.dose is empty", {
     structure(NA_real_, exclude = "No dose in the interval")
   )
 })
+
+test_that("pk.calc.ceoi() lets an exact match win over a nearby sample", {
+  expect_equal(
+    pk.calc.ceoi(
+      conc = c(10, 9, 5),
+      time = c(0.2 - 1e-9, 0.2, 1),
+      time.dose = 0,
+      duration.dose = 0.2
+    ),
+    9
+  )
+  expect_equal(
+    pk.calc.ceoi(
+      conc = c(10, NA, 5),
+      time = c(0.2 - 1e-9, 0.2, 1),
+      time.dose = 0,
+      duration.dose = 0.2
+    ),
+    structure(
+      NA_real_,
+      exclude = "No non-missing concentration at the end of the infusion"
+    )
+  )
+})

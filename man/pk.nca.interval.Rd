@@ -32,7 +32,8 @@ pk.nca.interval(
   subject = NULL,
   interval,
   options = list(),
-  timeu = NULL
+  timeu = NULL,
+  subject.group = NULL
 )
 }
 \arguments{
@@ -116,6 +117,10 @@ half-life method.}
 known, which is taken to be hours, or \code{NA} when it cannot be used.  A
 \eqn{\tau} detected from the dose times is matched to the nominal dosing
 intervals for that unit (see \code{\link[=find.dose.regimen]{find.dose.regimen()}}).}
+
+\item{subject.group}{Subject identifiers for the pooled sparse samples for
+all data for the group (matching \code{conc.sparse.group} and
+\code{time.sparse.group}).  \code{NULL} for dense PK.}
 }
 \value{
 A data frame with one row per result, with columns \code{PPTESTCD},
