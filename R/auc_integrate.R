@@ -4,11 +4,28 @@ aucintegrate_linear <- function(conc.1, conc.2, time.1, time.2) {
   (time.2-time.1) * (conc.2+conc.1)/2
 }
 
+# Are two positive concentrations so close that a log step has to use the linear
+# trapezoid?  Rounding in the log formula for the AUMC grows as the
+# concentrations get closer, while the linear and log trapezoids become the
+# same.  For non-negative times, both errors of the AUMC were below 1e-7 in
+# numerical testing near this limit.
+conc_nearly_equal <- function(conc.1, conc.2) {
+  abs(conc.2 - conc.1) <= 1e-7 * pmax(conc.1, conc.2)
+}
+
+# log(conc.2 / conc.1), also accurate for nearly equal concentrations (where the
+# ratio is rounded to near 1) and for steep declines
+log_conc_ratio <- function(conc.1, conc.2) {
+  delta <- conc.2 - conc.1
+  sign(delta) * log1p(abs(delta) / pmin(conc.1, conc.2))
+}
+
 aucintegrate_log <- function(conc.1, conc.2, time.1, time.2) {
-  # conc.1 > 0, conc.2 > 0, and conc.1 != conc.2 are guaranteed by
-  # choose_interval_method(), which assigns "log" only when both endpoints are
-  # strictly positive and distinct.
-  (time.2-time.1) * (conc.2-conc.1)/log(conc.2/conc.1)
+  ret <- (time.2-time.1) * (conc.2-conc.1)/log_conc_ratio(conc.1, conc.2)
+  mask_linear <- conc_nearly_equal(conc.1, conc.2)
+  ret[mask_linear] <-
+    aucintegrate_linear(conc.1, conc.2, time.1, time.2)[mask_linear]
+  ret
 }
 
 aucintegrate_inf <- function(clast, tlast, lambda.z) {
@@ -44,13 +61,18 @@ aucaboveintegrate_log <- function(conc.1, conc.2, time.1, time.2, conc_above) {
   conc_low <- pmin(conc.1, conc.2)
   # Guard direct calls as well as steps where both endpoints are at or below
   # conc_above (which have zero area above conc_above).
-  mask_log <- conc_low > 0 & conc_high > conc_low & conc_high > conc_above
+  mask_log <-
+    conc_low > 0 &
+    !conc_nearly_equal(conc_low, conc_high) &
+    conc_high > conc_above
   conc_high <- conc_high[mask_log]
   conc_low <- conc_low[mask_log]
   conc_floor <- pmax(conc_low, conc_above)
-  time_per_log <- (time.2 - time.1)[mask_log]/log(conc_high/conc_low)
+  time_per_log <-
+    (time.2 - time.1)[mask_log]/log_conc_ratio(conc_low, conc_high)
   ret[mask_log] <-
-    time_per_log * (conc_high - conc_floor - conc_above*log(conc_high/conc_floor))
+    time_per_log *
+    (conc_high - conc_floor - conc_above*log_conc_ratio(conc_floor, conc_high))
   ret
 }
 
@@ -59,11 +81,14 @@ aumcintegrate_linear <- function(conc.1, conc.2, time.1, time.2) {
 }
 
 aumcintegrate_log <- function(conc.1, conc.2, time.1, time.2) {
-  # conc.1 > 0, conc.2 > 0, and conc.1 != conc.2 are guaranteed by
-  # choose_interval_method(), which assigns "log" only when both endpoints are
-  # strictly positive and distinct.
-  ((time.2-time.1) * (conc.2*time.2-conc.1*time.1) / log(conc.2/conc.1)-
-     (time.2-time.1)^2 * (conc.2-conc.1) / (log(conc.2/conc.1)^2))
+  log_ratio <- log_conc_ratio(conc.1, conc.2)
+  ret <-
+    (time.2-time.1) * (conc.2*time.2-conc.1*time.1) / log_ratio-
+    (time.2-time.1)^2 * (conc.2-conc.1) / log_ratio^2
+  mask_linear <- conc_nearly_equal(conc.1, conc.2)
+  ret[mask_linear] <-
+    aumcintegrate_linear(conc.1, conc.2, time.1, time.2)[mask_linear]
+  ret
 }
 
 aumcintegrate_inf <- function(conc.last, time.last, lambda.z) {
