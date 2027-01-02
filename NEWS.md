@@ -4369,15 +4369,10 @@ analysis that relied on the generated intervals:
   later dose.  Without a half-life to estimate the concentration at that dose,
   the result is `NA`.
 
-* Summary display names (`pretty_name`) for multiple-dose Vss
-  (`vss.md.inf.obs`, `vss.md.inf.pred`, and their historical names
-  `vss.md.obs`, `vss.md.pred`) now say "based on AUCinf,obs" /
-  "based on AUCinf,pred" instead of "based on Clast,obs" /
-  "based on Clast,pred", and those for effective half-life to infinity
-  (`thalf.eff.inf.obs`, `thalf.eff.inf.pred`, `thalf.eff.iv.inf.obs`,
-  `thalf.eff.iv.inf.pred`, and their historical names) now say
-  "based on MRTinf,obs" / "based on MRTinf,pred" instead of
-  "based on MRT,obs" / "based on MRT,pred".
+* Summary display names (`pretty_name`) for multiple-dose Vss (`vss.md.obs`
+  and `.pred`) now say "AUCinf" (they said "Clast"), and those for effective
+  half-life (`thalf.eff.obs`, `thalf.eff.iv.obs`, and their `.pred` forms)
+  now say "MRTinf" (they said "MRT").
 
 ## Other changes
 

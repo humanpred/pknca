@@ -40,8 +40,7 @@ simple_contexts <- tibble::tribble(
   "ivint", "pk.calc.mrt.iv", "IV, ", "for IV dosing, ",
     "Dose_{\\text{iv}}", " - \\text{MIT}",
   "md", "pk.calc.mrt.md", "multi-dose, ", "for multiple dosing, ", "Dose", "",
-  "ivmd", "pk.calc.mrt.md.iv", "IV, multi-dose, ",
-    "for multiple dosing of an IV infusion, ",
+  "ivmd", "pk.calc.mrt.md.iv", "IV, multi-dose, ", "for multiple IV dosing, ",
     "Dose_{\\text{iv}}", " - \\text{MIT}",
   "sparse", "pk.calc.mrt", "sparse, ", "for sparse data, ", "Dose", ""
 )

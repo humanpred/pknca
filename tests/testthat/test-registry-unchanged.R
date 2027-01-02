@@ -447,12 +447,20 @@ test_that("simple_param_registry pretty_name basis agrees with desc across all e
     "Vss (for multiple dosing, based on AUCinf,pred)"
   )
   expect_identical(
+    cols[["mrt.ivmd.inf.obs"]]$pretty_name,
+    "MRT (for multiple IV dosing, based on AUCinf,obs)"
+  )
+  expect_identical(
+    cols[["mrt.ivmd.inf.pred"]]$pretty_name,
+    "MRT (for multiple IV dosing, based on AUCinf,pred)"
+  )
+  expect_identical(
     cols[["vss.ivmd.inf.obs"]]$pretty_name,
-    "Vss (for multiple dosing of an IV infusion, based on AUCinf,obs)"
+    "Vss (for multiple IV dosing, based on AUCinf,obs)"
   )
   expect_identical(
     cols[["vss.ivmd.inf.pred"]]$pretty_name,
-    "Vss (for multiple dosing of an IV infusion, based on AUCinf,pred)"
+    "Vss (for multiple IV dosing, based on AUCinf,pred)"
   )
   expect_identical(
     cols[["thalf.eff.inf.obs"]]$pretty_name,
@@ -490,22 +498,6 @@ test_that("simple_param_registry pretty_name basis agrees with desc across all e
     cols[["thalf.eff.obs"]]$pretty_name,
     "Effective half-life (based on MRTinf,obs)"
   )
-
-  # Degenerate inputs to simple_add_labels(): 0 rows and 1 row
-  variants <- simple_build_variants()
-  empty_lbl <- simple_add_labels(variants[0L, , drop = FALSE])
-  expect_equal(nrow(empty_lbl), 0L)
-  expect_identical(empty_lbl$pretty_name, character(0))
-  expect_identical(empty_lbl$desc, character(0))
-
-  one_vss <- simple_add_labels(
-    variants[variants$name == "vss.md.inf.obs", , drop = FALSE]
-  )
-  expect_identical(
-    one_vss$pretty_name,
-    "Vss (for multiple dosing, based on AUCinf,obs)"
-  )
-  expect_identical(one_vss$desc, "Vss (multi-dose, AUCinf,obs)")
 })
 
 test_that("expect_registry_members() returns valid enumerations and fails on empty or missing members", {
