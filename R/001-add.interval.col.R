@@ -1163,19 +1163,28 @@ interval_cols_cache_set <- function(cache_name, value, all_intervals,
 }
 
 # Find a dependency cycle reachable from the parameter `current` by a
-# depth-first search.  `path` holds the parameters from the start of the search
-# to `current`.  Returns the cycle in dependency order, closed by repeating its
-# first parameter (e.g. c("p1", "p2", "p1")), or character(0) without a cycle.
-find_dependency_cycle <- function(specs, current, path = character(0)) {
+# three-color depth-first search:  a parameter is not yet visited, on the
+# current `path`, or `done` (searched without finding a cycle).  `done` is an
+# environment so that all levels of the recursion share it.  Returns the cycle
+# in dependency order, closed by repeating its first parameter
+# (e.g. c("p1", "p2", "p1")), or character(0) without a cycle.
+find_dependency_cycle <- function(specs, current, path = character(0),
+                                  done = new.env(parent = emptyenv())) {
   if (current %in% path) {
     return(c(path[seq.int(match(current, path), length(path))], current))
   }
+  if (!is.null(done[[current]])) {
+    return(character(0))
+  }
   for (dep in intersect(spec_all_depends(specs[[current]]), names(specs))) {
-    cycle <- find_dependency_cycle(specs, dep, path = c(path, current))
+    cycle <- find_dependency_cycle(
+      specs, dep, path = c(path, current), done = done
+    )
     if (length(cycle) > 0L) {
       return(cycle)
     }
   }
+  done[[current]] <- TRUE
   character(0)
 }
 

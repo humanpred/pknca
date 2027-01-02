@@ -1536,6 +1536,53 @@ test_that("find_dependency_cycle() and sort_interval_cols() handle degenerate gr
   expect_identical(get.interval.cols(), list())
 })
 
+# Counter and spy helper for spec_all_depends() call counts
+spec_all_depends_calls <- new.env(parent = emptyenv())
+spec_all_depends_orig <- spec_all_depends
+spec_all_depends_counting <- function(spec) {
+  spec_all_depends_calls$n <- spec_all_depends_calls$n + 1L
+  spec_all_depends_orig(spec)
+}
+
+test_that("find_dependency_cycle() searches each parameter once", {
+  # Chain of 15 diamonds: n0; a_i and b_i depend on n_(i-1); n_i depends on
+  # a_i and b_i (46 parameters total)
+  diamond_chain <- list(n0 = list(depends = NULL))
+  for (i in seq_len(15L)) {
+    prev <- paste0("n", i - 1L)
+    a_i <- paste0("a_", i)
+    b_i <- paste0("b_", i)
+    n_i <- paste0("n", i)
+    diamond_chain[[a_i]] <- list(depends = prev)
+    diamond_chain[[b_i]] <- list(depends = prev)
+    diamond_chain[[n_i]] <- list(depends = c(a_i, b_i))
+  }
+  expect_length(diamond_chain, 46L)
+
+  spec_all_depends_calls$n <- 0L
+  testthat::local_mocked_bindings(
+    spec_all_depends = spec_all_depends_counting
+  )
+  expect_identical(
+    PKNCA:::find_dependency_cycle(diamond_chain, "n15"),
+    character(0)
+  )
+  expect_identical(spec_all_depends_calls$n, 46L)
+
+  # A cycle reached behind an already-searched parameter is found
+  cycle_behind_done <- list(
+    u = list(depends = c("d", "v")),
+    v = list(depends = c("d", "u")),
+    d = list(depends = NULL)
+  )
+  spec_all_depends_calls$n <- 0L
+  expect_identical(
+    PKNCA:::find_dependency_cycle(cycle_behind_done, "u"),
+    c("u", "v", "u")
+  )
+  expect_identical(spec_all_depends_calls$n, 3L)
+})
+
 test_that("get.interval.cols() skips re-sorting without a mutation and preserves order on version bump", {
   local_interval_cols()
   fixture <- readRDS(testthat::test_path("fixtures", "registry-expected.rds"))
