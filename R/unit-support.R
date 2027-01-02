@@ -2142,8 +2142,14 @@ pknca_unit_conversion.data.frame <- function(object, units, ..., allow_partial_m
     # secondary parameter was calculated within one interval) can only be
     # described by the rows that name no reference either.  Matching it against
     # the reference-keyed rows as well would give it one row per reference group.
-    for (col in setdiff(grep("_ref$", names(units), value = TRUE), names(ret))) {
-      units <- units[is.na(units[[col]]), setdiff(names(units), col), drop = FALSE]
+    # Every `_ref` column of `units` absent from `ret` is dropped along with
+    # its reference-keyed rows, even when `units` lacks its base column: a
+    # real grouping column ending in `_ref` (such as `arm_ref`) is present in
+    # `ret` and so is never touched here.
+    ref_cols <- grep(pattern = "_ref$", x = names(units), value = TRUE)
+    for (col in setdiff(ref_cols, names(ret))) {
+      units <-
+        units[is.na(units[[col]]), setdiff(names(units), col), drop = FALSE]
     }
     # Key explicitly by PPTESTCD and any group/_ref columns of `units`, never
     # by unit-value columns.  The units table that PKNCAdata() builds holds
@@ -2218,9 +2224,13 @@ pknca_units_table_join_pairs <- function(units, result) {
   if (length(group_cols) == 0) {
     return(pknca_units_table_compose_single(units, result))
   }
+  has_ref_cols <-
+    length(
+      secondary_ref_group_col_names(units[, group_cols, drop = FALSE])
+    ) > 0L
   needs_pairs <-
     length(group_cols) > 0 &&
-    !any(endsWith(group_cols, "_ref")) &&
+    !has_ref_cols &&
     all(paste0(group_cols, "_ref") %in% names(result))
   if (!needs_pairs) {
     return(units)
@@ -2267,7 +2277,7 @@ pknca_units_table_join_pairs <- function(units, result) {
 # result naming no reference (a renal clearance within one interval) keeps the
 # row the table gives it.
 pknca_units_table_compose_single <- function(units, result) {
-  ref_cols <- grep("_ref$", names(result), value = TRUE)
+  ref_cols <- secondary_ref_group_col_names(result)
   with_ref <- rowSums(!is.na(result[, ref_cols, drop = FALSE])) > 0
   if (length(ref_cols) == 0 || !any(with_ref)) {
     return(units)
@@ -2306,7 +2316,8 @@ pknca_units_table_compose_single <- function(units, result) {
 # that `allow_partial_missing_units` lets units be missing, as for any other
 # result (pknca_unit_conversion() then warns).
 abort_mr_units_unmatched <- function(result, units, allow_partial_missing_units = FALSE) {
-  ref_cols <- grep("_ref$", names(units), value = TRUE)
+  ref_cols <- secondary_ref_group_col_names(result)
+  ref_cols <- ref_cols[ref_cols %in% names(units)]
   if (length(ref_cols) == 0) {
     return(invisible(NULL))
   }

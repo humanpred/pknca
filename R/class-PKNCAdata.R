@@ -231,10 +231,13 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
   } else {
     ret$dose <- PKNCAdose(data.dose, formula.dose)
   }
-  # The concentration and dose groups are checked together, since each object
-  # checked only its own
+  # The concentration and dose groups are checked together for cross-object
+  # clashes; each object already warned for any `_ref` suffix on its own.
   if (inherits(ret$dose, "PKNCAdose")) {
-    assert_group_cols_not_ref(union(group_vars.PKNCAconc(ret$conc), group_vars.PKNCAdose(ret$dose)))
+    assert_group_cols_not_ref(
+      union(group_vars.PKNCAconc(ret$conc), group_vars.PKNCAdose(ret$dose)),
+      warn = FALSE
+    )
     assert_dose_join_keys(o_conc = ret$conc, o_dose = ret$dose)
   }
   # Check the options

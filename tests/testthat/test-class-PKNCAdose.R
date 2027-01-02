@@ -808,18 +808,43 @@ test_that("setDuration() with a rate takes the dose column by default, or the do
   expect_error(setDuration(o_dose, rate = 5, dose = NA), class = "pknca_error_rate_without_dose")
 })
 
-test_that("PKNCAdose() refuses grouping columns named for linkage columns", {
+test_that("PKNCAdose() refuses grouping columns named for linkage columns and warns on _ref suffixes", {
   d <- data.frame(subject = 1, subject_ref = 1, time = 0, dose = 1)
-  expect_error(
-    PKNCAdose(d, dose ~ time | subject + subject_ref),
-    regexp = "Rename: subject_ref$",
-    class = "pknca_error_group_col_ref_reserved"
+  expect_no_warning(
+    expect_error(
+      PKNCAdose(d, dose ~ time | subject + subject_ref),
+      regexp = "Rename: subject_ref$",
+      class = "pknca_error_group_col_ref_reserved"
+    )
   )
   d$cl.obs_ref <- 1
-  expect_error(
-    PKNCAdose(d, dose ~ time | cl.obs_ref + subject),
-    regexp = "Rename: cl.obs_ref$",
-    class = "pknca_error_group_col_ref_reserved"
+  expect_no_warning(
+    expect_error(
+      PKNCAdose(d, dose ~ time | cl.obs_ref + subject),
+      regexp = "Rename: cl.obs_ref$",
+      class = "pknca_error_group_col_ref_reserved"
+    )
+  )
+  d$arm_ref <- "A"
+  d$arm_ref_vary <- "B"
+  expect_no_warning(
+    expect_warning(
+      o_dose_ref <- PKNCAdose(d, dose ~ time | arm_ref + subject),
+      regexp = "arm_ref",
+      class = "pknca_warning_group_col_ref_suffix"
+    )
+  )
+  expect_equal(o_dose_ref$columns$groups$group_vars, c("arm_ref", "subject"))
+  expect_no_warning(
+    expect_warning(
+      o_dose_both <- PKNCAdose(d, dose ~ time | arm_ref + arm_ref_vary + subject),
+      regexp = "arm_ref, arm_ref_vary",
+      class = "pknca_warning_group_col_ref_suffix"
+    )
+  )
+  expect_equal(
+    o_dose_both$columns$groups$group_vars,
+    c("arm_ref", "arm_ref_vary", "subject")
   )
 })
 

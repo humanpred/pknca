@@ -732,17 +732,49 @@ test_that("PKNCAdata() reads impute = NA and impute = NULL as the default", {
   }
 })
 
-test_that("PKNCAdata() refuses a dose grouping column named for a concentration grouping column's link", {
+test_that("PKNCAdata() refuses cross-object _ref clashes without re-warning on non-clashing _ref groups", {
   d_conc <- data.frame(subject = 1, time = 0:2, conc = c(1, 2, 1))
   d_dose <- data.frame(subject = 1, subject_ref = 1, time = 0, dose = 1)
-  expect_error(
-    PKNCAdata(
-      PKNCAconc(d_conc, conc ~ time | subject),
-      PKNCAdose(d_dose, dose ~ time | subject_ref)
-    ),
-    regexp = "Rename: subject_ref$",
-    class = "pknca_error_group_col_ref_reserved"
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  expect_warning(
+    o_dose <- PKNCAdose(d_dose, dose ~ time | subject_ref),
+    regexp = "subject_ref",
+    class = "pknca_warning_group_col_ref_suffix"
   )
+  expect_no_warning(
+    expect_error(
+      PKNCAdata(o_conc, o_dose),
+      regexp = "Rename: subject_ref$",
+      class = "pknca_error_group_col_ref_reserved"
+    )
+  )
+
+  # Non-clashing `_ref` grouping columns warn once on PKNCAconc/PKNCAdose and
+  # not again in PKNCAdata() or pk.nca()
+  d_conc_ok <- data.frame(arm_ref = "A", subject = 1, time = 0:2, conc = c(0, 2, 1))
+  d_dose_ok <- data.frame(arm_ref = "A", subject = 1, time = 0, dose = 10)
+  expect_no_warning(
+    expect_warning(
+      o_conc_ok <- PKNCAconc(d_conc_ok, conc ~ time | arm_ref + subject),
+      regexp = "arm_ref",
+      class = "pknca_warning_group_col_ref_suffix"
+    )
+  )
+  expect_no_warning(
+    expect_warning(
+      o_dose_ok <- PKNCAdose(d_dose_ok, dose ~ time | arm_ref + subject),
+      regexp = "arm_ref",
+      class = "pknca_warning_group_col_ref_suffix"
+    )
+  )
+  expect_no_warning(
+    o_data_ok <- PKNCAdata(
+      o_conc_ok, o_dose_ok,
+      intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+    )
+  )
+  expect_no_warning(res_ok <- pk.nca(o_data_ok))
+  expect_equal(as.data.frame(res_ok)$PPORRES, 2)
 })
 
 test_that("PKNCAdata() validates options without colliding with PKNCA.options() formals", {

@@ -2020,9 +2020,13 @@ test_that("get_halflife_fit and get_halflife_curve exclude secondary _ref and _r
     time = c(0, 1, 2, 3, 4),
     conc = c(0, 8, 4, 2, 1)
   )
+  expect_warning(
+    o_conc_uref <- PKNCAconc(d_user_ref, conc ~ time | study_ref + subject),
+    class = "pknca_warning_group_col_ref_suffix"
+  )
   o_data_uref <-
     PKNCAdata(
-      PKNCAconc(d_user_ref, conc ~ time | study_ref + subject),
+      o_conc_uref,
       intervals = data.frame(start = 0, end = Inf, half.life = TRUE)
     )
   fit_uref <- get_halflife_fit(suppressMessages(pk.nca(o_data_uref)))

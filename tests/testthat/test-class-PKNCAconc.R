@@ -1043,24 +1043,56 @@ test_that("frac_unbound accepts a column or a constant and validates its values"
   )
 })
 
-test_that("PKNCAconc() refuses grouping columns named for linkage columns", {
+test_that("PKNCAconc() refuses grouping columns named for linkage columns and warns on _ref suffixes", {
   d <- data.frame(subject = 1, subject_ref = 1, time = 0:2, conc = c(1, 2, 1))
-  expect_error(
-    PKNCAconc(d, conc ~ time | subject + subject_ref),
-    regexp = "Rename: subject_ref$",
-    class = "pknca_error_group_col_ref_reserved"
+  expect_no_warning(
+    expect_error(
+      PKNCAconc(d, conc ~ time | subject + subject_ref),
+      regexp = "Rename: subject_ref$",
+      class = "pknca_error_group_col_ref_reserved"
+    )
   )
   d$aucinf.obs_ref_vary <- "a"
-  expect_error(
-    PKNCAconc(d, conc ~ time | aucinf.obs_ref_vary / subject),
-    regexp = "Rename: aucinf.obs_ref_vary$",
-    class = "pknca_error_group_col_ref_reserved"
+  expect_no_warning(
+    expect_error(
+      PKNCAconc(d, conc ~ time | aucinf.obs_ref_vary / subject),
+      regexp = "Rename: aucinf.obs_ref_vary$",
+      class = "pknca_error_group_col_ref_reserved"
+    )
   )
-  # Without a matching group column or parameter, the name is an ordinary group
+  # Without a matching group column or parameter, the name warns once and is
+  # kept as an ordinary group
   d$site_ref <- "x"
-  expect_equal(
-    PKNCAconc(d, conc ~ time | site_ref + subject)$columns$groups$group_vars,
-    c("site_ref", "subject")
+  expect_no_warning(
+    expect_warning(
+      o_site <- PKNCAconc(d, conc ~ time | site_ref + subject),
+      regexp = "site_ref",
+      class = "pknca_warning_group_col_ref_suffix"
+    )
+  )
+  expect_equal(o_site$columns$groups$group_vars, c("site_ref", "subject"))
+
+  # `_ref_vary` suffix without a clash also warns once; multiple suffixed
+  # columns produce one combined warning
+  d$cohort_ref_vary <- "y"
+  expect_no_warning(
+    expect_warning(
+      o_both <- PKNCAconc(d, conc ~ time | site_ref + cohort_ref_vary / subject),
+      regexp = "site_ref, cohort_ref_vary",
+      class = "pknca_warning_group_col_ref_suffix"
+    )
+  )
+  expect_equal(o_both$columns$groups$group_vars, c("site_ref", "cohort_ref_vary"))
+  expect_equal(o_both$columns$groups$group_analyte, "subject")
+
+  # A second-level clash (`site_ref` and `site_ref_ref`) still errors
+  d$site_ref_ref <- "z"
+  expect_no_warning(
+    expect_error(
+      PKNCAconc(d, conc ~ time | site_ref + site_ref_ref + subject),
+      regexp = "Rename: site_ref_ref$",
+      class = "pknca_error_group_col_ref_reserved"
+    )
   )
 })
 

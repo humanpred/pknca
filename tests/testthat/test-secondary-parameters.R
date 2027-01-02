@@ -4325,3 +4325,57 @@ test_that("interval_add_secondary() uses explicit ref_vary when deriving referen
   expect_equal(int_linked$clr.last_ref, c(NA_character_, int_linked$interval_id[1]))
   expect_equal(int_linked$clr.last_ref_vary, c(NA_character_, "period"))
 })
+
+test_that("assert_group_cols_not_ref() and secondary_ref_group_col_names() handle edge and degenerate inputs", {
+  expect_no_warning(
+    expect_identical(assert_group_cols_not_ref(character(0)), character(0))
+  )
+  expect_no_warning(
+    expect_identical(assert_group_cols_not_ref(NA_character_), NA_character_)
+  )
+  expect_no_warning(
+    expect_identical(assert_group_cols_not_ref("subject"), "subject")
+  )
+  expect_no_warning(
+    expect_identical(
+      assert_group_cols_not_ref("arm_ref", warn = FALSE),
+      "arm_ref"
+    )
+  )
+  expect_no_warning(
+    expect_warning(
+      assert_group_cols_not_ref("arm_ref"),
+      regexp = "arm_ref",
+      class = "pknca_warning_group_col_ref_suffix"
+    )
+  )
+  expect_no_warning(
+    expect_warning(
+      assert_group_cols_not_ref("arm_ref_vary"),
+      regexp = "arm_ref_vary",
+      class = "pknca_warning_group_col_ref_suffix"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      assert_group_cols_not_ref(c("arm", "arm_ref")),
+      class = "pknca_error_group_col_ref_reserved"
+    )
+  )
+
+  expect_identical(secondary_ref_group_col_names(data.frame()), character(0))
+  expect_identical(
+    secondary_ref_group_col_names(data.frame(arm_ref = "A")),
+    character(0)
+  )
+  expect_identical(
+    secondary_ref_group_col_names(data.frame(arm_ref = "A", arm_ref_ref = "B")),
+    "arm_ref_ref"
+  )
+  expect_identical(
+    secondary_ref_group_col_names(
+      data.frame(arm_ref = "A", PCSPEC = "U", arm_ref_ref = "A", PCSPEC_ref = "P")
+    ),
+    c("arm_ref_ref", "PCSPEC_ref")
+  )
+})

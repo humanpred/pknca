@@ -305,7 +305,11 @@ the dosing including dose amount and route.
   grouping column or an NCA parameter followed by `_ref` or `_ref_vary` (for
   example, `subject_ref` with `subject`), because those names hold the
   secondary-parameter links (`pknca_error_group_col_ref_reserved`)
-  (@billdenney, #812).
+  (@billdenney, #812).  Any other grouping column ending in `_ref` or
+  `_ref_vary` (for example, `arm_ref`) now emits one warning per object
+  (`pknca_warning_group_col_ref_suffix`) and works in `pk.nca()` and
+  `pknca_unit_conversion()`, including with secondary parameters and
+  hand-made units tables.
 
 * `pk.nca()`, and so `as_PKNCAresults()` on a `PKNCAdata` object, stops with an
   error (`pknca_error_no_results`) when it calculates no results:  when there
