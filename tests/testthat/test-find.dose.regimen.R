@@ -580,78 +580,175 @@ test_that("find.dose.regimen rarely reads jittered daily dosing as a cycle", {
   }
 })
 
-test_that("find.dose.regimen says when the units package is needed to compare", {
-  local_mocked_bindings(is_installed = function(...) FALSE, .package = "rlang")
-  # A unit other than hours cannot be converted, so the interval is the one in
-  # the data, with one message naming the unit
-  messages <- testthat::capture_messages(ret <- find.dose.regimen(c(0, 24, 50), timeu = "min"))
-  expect_length(messages, 1)
-  expect_match(messages, "times in 'min' cannot be compared with the nominal dosing intervals")
-  expect_match(messages, "Installing the units package")
-  expect_equal(ret$interval, 25)
-  expect_equal(ret$source, "auto")
-  expect_message(
-    tau <- find.tau(c(0, 24, 50), timeu = "day"),
-    class = "pknca_message_tau_units_fallback"
+mock_regimen_no_units <- function(pkg) {
+  !identical(pkg, "units") && requireNamespace(pkg, quietly = TRUE)
+}
+
+mock_regimen_units_conv_error <- function(...) {
+  stop("the units conversion was reached")
+}
+
+test_that("find.dose.regimen uses base-R spellings without the units package and falls back for others", {
+  doses_min <- c(0, 1470, 2940)
+  doses_day <- c(0, 1.02, 2.04, 3, 4.02)
+  with_units_min <- find.dose.regimen(doses_min, timeu = "min")
+  with_units_day <- find.dose.regimen(doses_day, timeu = "day")
+
+  local_mocked_bindings(
+    pknca_has_package = mock_regimen_no_units,
+    pknca_units_conversion_factor = mock_regimen_units_conv_error
   )
-  expect_equal(tau, 25)
-  # Hours, stated or taken, need no conversion
+  # Base-R spellings work without the units package and match the units path
+  expect_no_message(
+    no_units_min <- find.dose.regimen(doses_min, timeu = "min")
+  )
+  expect_identical(no_units_min, with_units_min)
+  expect_identical(no_units_min$interval, 1440)
+  expect_identical(no_units_min$source, "nominal")
+
+  expect_no_message(
+    no_units_day <- find.dose.regimen(doses_day, timeu = "day")
+  )
+  expect_identical(no_units_day, with_units_day)
+  expect_identical(no_units_day$interval, 1)
+  expect_identical(no_units_day$source, "nominal")
+
   expect_no_message(tau_hr <- find.tau(c(0, 24, 50), timeu = "hr"))
   expect_equal(tau_hr, 24)
   expect_no_message(tau_none <- find.tau(c(0, 24, 50)))
   expect_equal(tau_none, 24)
+
+  # A unit outside pknca_difftime_unit_map cannot be converted without units,
+  # so the interval is the one in the data, with one message naming the unit
+  messages <- testthat::capture_messages(
+    ret <- find.dose.regimen(c(0, 24, 50), timeu = "ms")
+  )
+  expect_length(messages, 1)
+  expect_match(
+    messages,
+    "times in 'ms' cannot be compared with the nominal dosing intervals"
+  )
+  expect_match(messages, "Installing the units package")
+  expect_equal(ret$interval, 25)
+  expect_equal(ret$source, "auto")
+  expect_message(
+    tau <- find.tau(c(0, 24, 50), timeu = "fortnight"),
+    class = "pknca_message_tau_units_fallback"
+  )
+  expect_equal(tau, 25)
 })
 
 test_that("PKNCAdata says once per group when the units package is needed", {
-  local_mocked_bindings(is_installed = function(...) FALSE, .package = "rlang")
+  local_mocked_bindings(pknca_has_package = mock_regimen_no_units)
   doses <- c(0, 24.5, 49, 73, 97.5)
   times <- sort(unique(c(doses, 97.5 + c(0.5, 1, 2, 4, 8, 12, 24, 36, 48))))
-  d_conc <- data.frame(subject = rep(1:2, each = length(times)), time = rep(times, 2))
+  d_conc <- data.frame(
+    subject = rep(1:2, each = length(times)),
+    time = rep(times, 2)
+  )
   d_conc$conc <- exp(-0.1 * d_conc$time) + 1
-  d_dose <- data.frame(subject = rep(1:2, each = length(doses)), time = rep(doses, 2), dose = 1)
+  d_dose <- data.frame(
+    subject = rep(1:2, each = length(doses)),
+    time = rep(doses, 2),
+    dose = 1
+  )
   messages <-
     testthat::capture_messages(
       ret <-
         PKNCAdata(
-          PKNCAconc(d_conc, conc~time|subject, timeu = "min"),
-          PKNCAdose(d_dose, dose~time|subject)
+          PKNCAconc(d_conc, conc ~ time | subject, timeu = "ms"),
+          PKNCAdose(d_dose, dose ~ time | subject)
         )
     )
-  fallback <- grep("cannot be compared with the nominal dosing intervals", messages, value = TRUE)
+  fallback <- grep(
+    "cannot be compared with the nominal dosing intervals",
+    messages,
+    value = TRUE
+  )
   expect_length(fallback, 2)
   expect_equal(substr(fallback, 1, 11), paste0("subject=", 1:2, ": "))
   # The interval is the median spacing found in the data
   expect_equal(unique(ret$intervals$end), c(122, Inf))
 })
 
-test_that("without the units package, the interval found in the data is used, not converted", {
-  local_mocked_bindings(is_installed = function(...) FALSE, .package = "rlang")
-  # The conversion to hours must not be reached
-  local_mocked_bindings(pknca_hours_factor = function(...) stop("the conversion was reached"))
-  # Doses 1470 minutes apart:  in hours that would snap to once daily (1440
-  # minutes); without units it is the 1470 found in the data
-  doses <- c(0, 1470, 2940)
-  expect_message(tau <- find.tau(doses, timeu = "min"), class = "pknca_message_tau_units_fallback")
-  expect_equal(tau, 1470)
+test_that("without the units package, unknown spellings fall back to the data while min/day snap", {
+  doses_min <- c(0, 1470, 2940)
+  times_min <- sort(unique(c(
+    doses_min,
+    2940 + c(30, 60, 120, 240, 480, 1440, 1470)
+  )))
+  d_conc_min <- data.frame(
+    subject = 1,
+    time = times_min,
+    conc = exp(-0.001 * times_min) + 1
+  )
+  d_dose_min <- data.frame(subject = 1, time = doses_min, dose = 1)
+  with_units_data_min <- PKNCAdata(
+    PKNCAconc(d_conc_min, conc ~ time | subject, timeu = "min"),
+    PKNCAdose(d_dose_min, dose ~ time | subject)
+  )
+
+  doses_day <- c(0, 1.02, 2.04, 3, 4.02)
+  times_day <- sort(unique(c(
+    doses_day,
+    4.02 + c(0.05, 0.1, 0.25, 0.5, 1, 1.5, 2)
+  )))
+  d_conc_day <- data.frame(
+    subject = 1,
+    time = times_day,
+    conc = exp(-2 * times_day) + 1
+  )
+  d_dose_day <- data.frame(subject = 1, time = doses_day, dose = 1)
+  with_units_data_day <- PKNCAdata(
+    PKNCAconc(d_conc_day, conc ~ time | subject, timeu = "day"),
+    PKNCAdose(d_dose_day, dose ~ time | subject)
+  )
+
+  local_mocked_bindings(
+    pknca_has_package = mock_regimen_no_units,
+    pknca_units_conversion_factor = mock_regimen_units_conv_error
+  )
+  expect_no_message(
+    no_units_data_min <- PKNCAdata(
+      PKNCAconc(d_conc_min, conc ~ time | subject, timeu = "min"),
+      PKNCAdose(d_dose_min, dose ~ time | subject)
+    )
+  )
+  expect_identical(no_units_data_min$intervals, with_units_data_min$intervals)
+
+  expect_no_message(
+    no_units_data_day <- PKNCAdata(
+      PKNCAconc(d_conc_day, conc ~ time | subject, timeu = "day"),
+      PKNCAdose(d_dose_day, dose ~ time | subject)
+    )
+  )
+  expect_identical(no_units_data_day$intervals, with_units_data_day$intervals)
+
+  # A spelling outside pknca_difftime_unit_map still falls back to the data
   expect_message(
-    ret <- find.dose.regimen(doses, timeu = "zzz"),
+    ret <- find.dose.regimen(doses_min, timeu = "zzz"),
     class = "pknca_message_tau_units_fallback"
   )
   expect_equal(ret$interval, 1470)
   expect_equal(ret$source, "auto")
-  # Through PKNCAdata(), the interval for the last dose ends one data interval
-  # after it
-  times <- sort(unique(c(doses, 2940 + c(30, 60, 120, 240, 480, 1470))))
-  d_conc <- data.frame(subject = 1, time = times, conc = exp(-0.001 * times) + 1)
-  d_dose <- data.frame(subject = 1, time = doses, dose = 1)
+
+  times_zzz <- sort(unique(c(
+    doses_min,
+    2940 + c(30, 60, 120, 240, 480, 1470)
+  )))
+  d_conc_zzz <- data.frame(
+    subject = 1,
+    time = times_zzz,
+    conc = exp(-0.001 * times_zzz) + 1
+  )
   expect_message(
-    o_data <-
+    o_data_zzz <-
       PKNCAdata(
-        PKNCAconc(d_conc, conc~time|subject, timeu = "min"),
-        PKNCAdose(d_dose, dose~time|subject)
+        PKNCAconc(d_conc_zzz, conc ~ time | subject, timeu = "zzz"),
+        PKNCAdose(d_dose_min, dose ~ time | subject)
       ),
     class = "pknca_message_tau_units_fallback"
   )
-  expect_equal(o_data$intervals$start, 2940)
-  expect_equal(o_data$intervals$end, 4410)
+  expect_equal(o_data_zzz$intervals$start, 2940)
+  expect_equal(o_data_zzz$intervals$end, 4410)
 })

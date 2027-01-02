@@ -589,6 +589,74 @@ test_that("The legacy single-dose intervals warn for a time unit other than hour
   )
 })
 
+mock_pkncadata_no_units <- function(pkg) {
+  !identical(pkg, "units") && requireNamespace(pkg, quietly = TRUE)
+}
+
+test_that("legacy single-dose intervals warn for min and day without the units package", {
+  d_conc <- data.frame(
+    subject = 1,
+    time = c(0, 30, 60, 120),
+    conc = c(0, 2, 1, 0.5),
+    timeu_day = "day"
+  )
+  d_dose <- data.frame(subject = 1, time = 0, dose = 1)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+  o_conc_min <- PKNCAconc(d_conc, conc ~ time | subject, timeu = "min")
+  o_conc_day <- PKNCAconc(d_conc, conc ~ time | subject, timeu = "day")
+  o_conc_day_col <- PKNCAconc(
+    d_conc, conc ~ time | subject, timeu = "timeu_day"
+  )
+  legacy <- list(auto.interval.method = "legacy")
+
+  with_units_min <- suppressWarnings(
+    PKNCAdata(o_conc_min, o_dose, options = legacy)
+  )
+  with_units_day <- suppressWarnings(
+    PKNCAdata(o_conc_day, o_dose, options = legacy)
+  )
+
+  local_mocked_bindings(pknca_has_package = mock_pkncadata_no_units)
+  expect_warning(
+    no_units_min <- PKNCAdata(o_conc_min, o_dose, options = legacy),
+    regexp = "the time unit is 'min', so they end at 24 min",
+    class = "pknca_warning_single_dose_aucs_unit"
+  )
+  expect_identical(no_units_min$intervals, with_units_min$intervals)
+
+  expect_warning(
+    no_units_day <- PKNCAdata(o_conc_day, o_dose, options = legacy),
+    regexp = "the time unit is 'day', so they end at 24 day",
+    class = "pknca_warning_single_dose_aucs_unit"
+  )
+  expect_identical(no_units_day$intervals, with_units_day$intervals)
+
+  expect_warning(
+    PKNCAdata(o_conc_day_col, o_dose, options = legacy),
+    regexp = "'day'",
+    class = "pknca_warning_single_dose_aucs_unit"
+  )
+
+  # No warning for hours spellings, units outside pknca_difftime_unit_map,
+  # unknown units, or missing timeu
+  for (u in c("hr", "hours", "ms", "not_a_unit")) {
+    expect_no_warning(
+      PKNCAdata(
+        PKNCAconc(d_conc, conc ~ time | subject, timeu = u),
+        o_dose,
+        options = legacy
+      )
+    )
+  }
+  expect_no_warning(
+    PKNCAdata(
+      PKNCAconc(d_conc, conc ~ time | subject),
+      o_dose,
+      options = legacy
+    )
+  )
+})
+
 test_that("pknca_hours_factor converts time units with the units package", {
   # "hr" needs no conversion (and no units package)
   expect_equal(pknca_hours_factor("hr"), 1)

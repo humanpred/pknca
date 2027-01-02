@@ -1495,8 +1495,71 @@ test_that("pknca_group_timeu finds the time unit of a group", {
   expect_null(pknca_group_timeu(PKNCAconc(d_conc, conc~time|subject)))
   expect_equal(
     pknca_group_timeu(PKNCAconc(d_conc, conc~time|subject, timeu = "not_a_unit")),
-    if (rlang::is_installed("units")) NA_character_ else "not_a_unit"
+    if (pknca_has_package("units")) NA_character_ else "not_a_unit"
   )
+})
+
+mock_choose_intervals_no_units <- function(pkg) {
+  !identical(pkg, "units") && requireNamespace(pkg, quietly = TRUE)
+}
+
+test_that("pknca_group_timeu and choose.auc.intervals handle min and day without the units package", {
+  d_conc <- data.frame(
+    subject = rep(1:2, each = 3),
+    time = rep(0:2, 2),
+    conc = 1,
+    tu_min = "min",
+    tu_day = "day"
+  )
+  o_min <- PKNCAconc(d_conc, conc ~ time | subject, timeu = "min")
+  o_day <- PKNCAconc(d_conc, conc ~ time | subject, timeu = "day")
+  o_min_col <- PKNCAconc(d_conc, conc ~ time | subject, timeu = "tu_min")
+  o_day_col <- PKNCAconc(d_conc, conc ~ time | subject, timeu = "tu_day")
+  o_ms <- PKNCAconc(d_conc, conc ~ time | subject, timeu = "ms")
+  o_bad <- PKNCAconc(d_conc, conc ~ time | subject, timeu = "not_a_unit")
+
+  with_units_min <- pknca_group_timeu(o_min)
+  with_units_day <- pknca_group_timeu(o_day)
+  with_units_min_col <- pknca_group_timeu(o_min_col, data_conc = d_conc[1:3, ])
+  with_units_day_col <- pknca_group_timeu(o_day_col, data_conc = d_conc[1:3, ])
+
+  doses_min <- c(0, 1470, 2940)
+  conc_min <- sort(unique(c(
+    doses_min,
+    2940 + c(30, 60, 120, 240, 480, 1440, 2160)
+  )))
+  doses_day <- c(0, 1.02, 2.04, 3, 4.02)
+  conc_day <- sort(unique(c(
+    doses_day,
+    4.02 + c(0.05, 0.1, 0.25, 0.5, 1, 1.5, 2)
+  )))
+  with_units_ivl_min <- choose.auc.intervals(conc_min, doses_min, timeu = "min")
+  with_units_ivl_day <- choose.auc.intervals(conc_day, doses_day, timeu = "day")
+
+  local_mocked_bindings(pknca_has_package = mock_choose_intervals_no_units)
+  expect_identical(pknca_group_timeu(o_min), with_units_min)
+  expect_identical(pknca_group_timeu(o_day), with_units_day)
+  expect_identical(
+    pknca_group_timeu(o_min_col, data_conc = d_conc[1:3, ]),
+    with_units_min_col
+  )
+  expect_identical(
+    pknca_group_timeu(o_day_col, data_conc = d_conc[1:3, ]),
+    with_units_day_col
+  )
+  # Spellings outside pknca_difftime_unit_map are handed on for
+  # find.dose.regimen() to emit pknca_message_tau_units_fallback
+  expect_identical(pknca_group_timeu(o_ms), "ms")
+  expect_identical(pknca_group_timeu(o_bad), "not_a_unit")
+
+  expect_no_message(
+    no_units_ivl_min <- choose.auc.intervals(conc_min, doses_min, timeu = "min")
+  )
+  expect_identical(no_units_ivl_min, with_units_ivl_min)
+  expect_no_message(
+    no_units_ivl_day <- choose.auc.intervals(conc_day, doses_day, timeu = "day")
+  )
+  expect_identical(no_units_ivl_day, with_units_ivl_day)
 })
 
 test_that("PKNCAdata matches tau to the nominal intervals for the concentration time unit", {

@@ -466,8 +466,8 @@ pknca_cdisc_get_timeu_orig <- function(x) {
 # the ISO 8601-2 form SDTM uses ("-PT0.5H").
 #
 # @param value Numeric duration value
-# @param timeu The time unit (e.g. "hr", "h", "min", "day", "d", "s", "sec")
-# @returns An ISO 8601 duration string (e.g. "PT0H", "PT24H", "P1D")
+# @param timeu The time unit (e.g. "hr", "h", "min", "day", "d", "wk", "s")
+# @returns An ISO 8601 duration string (e.g. "PT0H", "PT24H", "P1D", "P1W")
 # @keywords Internal
 # @noRd
 format_iso8601_duration <- function(value, timeu) {
@@ -484,18 +484,25 @@ format_iso8601_duration <- function(value, timeu) {
     timeu_lower <- "hr"
   }
   # Map time unit to ISO 8601 designator
-  if (timeu_lower %in% c("hr", "h", "hour", "hours")) {
-    paste0(sign, "PT", value, "H")
-  } else if (timeu_lower %in% c("min", "minute", "minutes")) {
-    paste0(sign, "PT", value, "M")
-  } else if (timeu_lower %in% c("s", "sec", "second", "seconds")) {
-    paste0(sign, "PT", value, "S")
-  } else if (timeu_lower %in% c("day", "days", "d")) {
-    paste0(sign, "P", value, "D")
-  } else {
-    # Unknown unit: default to hours
-    paste0(sign, "PT", value, "H")
+  canon <- pknca_difftime_unit(timeu_lower)
+  if (is.na(canon)) {
+    if (timeu_lower %in% c("second", "seconds")) {
+      canon <- "secs"
+    } else if (identical(timeu_lower, "d")) {
+      canon <- "days"
+    } else {
+      # Unknown unit: default to hours
+      canon <- "hours"
+    }
   }
+  switch(
+    canon,
+    hours = paste0(sign, "PT", value, "H"),
+    mins = paste0(sign, "PT", value, "M"),
+    secs = paste0(sign, "PT", value, "S"),
+    days = paste0(sign, "P", value, "D"),
+    weeks = paste0(sign, "P", value, "W")
+  )
 }
 
 # Resolve a CDISC value that may be a simple string, a route-dependent list, or

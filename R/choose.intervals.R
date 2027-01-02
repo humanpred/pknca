@@ -173,8 +173,8 @@ regimen_tau <- function(regimen) {
 # find.dose.regimen() takes to be hours (as date-times are converted to hours).
 # NA when a unit is given but cannot be used:  the group's rows give more than
 # one unit, or the unit cannot be converted to hours (a unit may be any label).
-# Without the units package a unit other than "hr" cannot be checked, and is
-# handed on for find.dose.regimen() to say so.
+# Without the units package a unit outside `pknca_difftime_unit_map` cannot be
+# checked, and is handed on for find.dose.regimen() to say so.
 pknca_group_timeu <- function(o_conc, data_conc = NULL, data_sparse_conc = NULL,
                               group = NULL) {
   timeu <- o_conc$units$timeu
@@ -194,10 +194,10 @@ pknca_group_timeu <- function(o_conc, data_conc = NULL, data_sparse_conc = NULL,
   if (length(timeu) != 1) {
     return(NA_character_)
   }
-  if (!identical(timeu, "hr") && !rlang::is_installed("units")) {
-    return(timeu)
-  }
   if (is.na(pknca_hours_factor(timeu))) {
+    if (!pknca_has_package("units")) {
+      return(timeu)
+    }
     return(NA_character_)
   }
   timeu

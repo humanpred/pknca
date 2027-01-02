@@ -851,6 +851,32 @@ test_that("format_iso8601_duration handles edge cases", {
   expect_equal(PKNCA:::format_iso8601_duration(100000, "s"), "PT100000S")
   expect_equal(PKNCA:::format_iso8601_duration(120 * (1 / 60), "hr"), "PT2H")
   expect_equal(PKNCA:::format_iso8601_duration(0.1 + 0.2, "hr"), "PT0.3H")
+  expect_true(is.na(PKNCA:::format_iso8601_duration(-Inf, "wk")))
+
+  # Every base-R difftime unit spelling (plus second/seconds/d) formats cleanly
+  iso_cases <- c(
+    secs = "PT30S", sec = "PT30S", s = "PT30S",
+    second = "PT30S", seconds = "PT30S",
+    mins = "PT30M", min = "PT30M", minute = "PT30M", minutes = "PT30M",
+    hours = "PT30H", hour = "PT30H", hr = "PT30H", h = "PT30H",
+    days = "P30D", day = "P30D", d = "P30D",
+    weeks = "P30W", week = "P30W", wk = "P30W"
+  )
+  for (u in names(iso_cases)) {
+    expect_identical(
+      PKNCA:::format_iso8601_duration(30, u),
+      iso_cases[[u]],
+      info = u
+    )
+    expect_identical(
+      PKNCA:::format_iso8601_duration(30, toupper(u)),
+      iso_cases[[u]],
+      info = toupper(u)
+    )
+  }
+  expect_identical(PKNCA:::format_iso8601_duration(-2, "wk"), "-P2W")
+  expect_identical(PKNCA:::format_iso8601_duration(1.5, "weeks"), "P1.5W")
+  expect_identical(PKNCA:::format_iso8601_duration(0, "week"), "P0W")
 })
 
 test_that("as.data.frame.PKNCAresults default format does not include PPSTINT/PPENINT", {
