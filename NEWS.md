@@ -2501,6 +2501,16 @@ analysis that relied on the generated intervals:
   character, while columns of other non-character types (such as numeric) keep
   the existing fallback to a unit value.
 
+* `be_dataset()` now filters `data` to the requested `endpoints` before
+  building factor levels, treatment levels (`test_levels`), covariate columns,
+  and `design_rows` (matching the sparse-bootstrap method), so unrequested
+  `PPTESTCD` rows and treatment arms that appear only in unrequested endpoints
+  are not carried in `ds$data` or `ds$test_levels`.  `be_fit_model_single()`
+  now stops with `pknca_error_be_fit_multiple_endpoints` when given data with
+  more than one `PPTESTCD` value and with
+  `pknca_error_be_fit_duplicate_period` when a subject has more than one row in
+  a period.
+
 * `be_assess()`, `be_fit_models()`, `be_table()`, and `be_compare()` now
   signal a warning of class `pknca_warning_be_isc_period_unbalanced` (naming
   the affected endpoint, comparison, non-canceling periods, and whether the

@@ -40,7 +40,10 @@ named list of two-arm \code{be_fit} objects keyed by test formulation.  The
 endpoint's measurement units and \code{comparison} choice are attached as
 attributes (\code{units} is \code{NA_character_} when not provided); an endpoint
 whose rows have more than one unit, or a unit on some rows only, stops
-with \code{pknca_error_be_units_mixed}.  An endpoint with fewer than two
+with \code{pknca_error_be_units_mixed}.  Passing data with more than one
+endpoint (\code{PPTESTCD}) stops with \code{pknca_error_be_fit_multiple_endpoints},
+and passing data with more than one row per subject and period stops with
+\code{pknca_error_be_fit_duplicate_period}.  An endpoint with fewer than two
 subjects, or without values for both the reference and a test
 formulation, stops with an error of class \code{pknca_error_be_not_estimable}
 before any model is fit, as does a model fit that fails

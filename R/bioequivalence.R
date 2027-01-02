@@ -2526,11 +2526,11 @@ print.be_within_var <- function(x, ...) {
 #'
 #' `be_dataset()` prepares a noncompartmental result for bioequivalence
 #' calculation: it accepts a `PKNCAresults` object or a tidy long data.frame,
-#' resolves the value column, drops excluded/invalid rows, detects the
-#' subject/sequence/period columns, validates the reference, and sets the
-#' reference formulation as the first factor level.  It standardizes the
-#' modeling columns (`.subject`, `.sequence`, `.period`, `.trt`, `.logval`) used
-#' by the downstream fitters.
+#' resolves the value column, filters to the requested `endpoints`, drops
+#' excluded/invalid rows, detects the subject/sequence/period columns,
+#' validates the reference, and sets the reference formulation as the first
+#' factor level.  It standardizes the modeling columns (`.subject`,
+#' `.sequence`, `.period`, `.trt`, `.logval`) used by the downstream fitters.
 #'
 #' The endpoint value is taken from the `PPSTRES` column when present, otherwise
 #' `PPORRES`.  The measurement units are read from the matching units column --
@@ -2572,12 +2572,13 @@ print.be_within_var <- function(x, ...) {
 #'
 #' @inheritParams be_assess
 #' @returns An object of class `be_dataset`: a list with `data` (the
-#'   standardized long frame, including a `.units` column and one `.cov_<name>`
-#'   column per covariate), `columns` (the resolved column names, including
-#'   `units` and `covariates`), `reference_value`, `test_levels`, `endpoints`
-#'   (those present), and `design_rows` (the distinct subject, sequence, period,
-#'   and treatment combinations of the requested endpoints, including those
-#'   whose value is missing, from which [be_design()] classifies the study).
+#'   standardized long frame for the requested endpoints, including a `.units`
+#'   column and one `.cov_<name>` column per covariate), `columns` (the
+#'   resolved column names, including `units` and `covariates`),
+#'   `reference_value`, `test_levels`, `endpoints` (those present), and
+#'   `design_rows` (the distinct subject, sequence, period, and treatment
+#'   combinations of the requested endpoints, including those whose value is
+#'   missing, from which [be_design()] classifies the study).
 #'   For the results of a sparse bootstrap (see
 #'   [sparse_bootstrap()]), `data` has one row per bootstrap replicate, group,
 #'   and endpoint instead of one per subject and period.
@@ -2619,7 +2620,9 @@ be_dataset.default <- function(object, reference_col, reference_value,
   subject <- .be_find_col(subject, data, c("USUBJID", "subject", "Subject", "ID", "id"), "subject")
   # Without a period column, data with one row per subject and endpoint (a
   # parallel design) are a single period.
-  single_period <- .be_one_row_per_subject(data[data$PPTESTCD %in% endpoints, , drop = FALSE], subject)
+  single_period <- .be_one_row_per_subject(
+    .be_filter_endpoints(data, endpoints), subject
+  )
   period <-
     .be_find_col(period, data, c("period", "Period", "PERIOD", "PER", "per"), "period", required = !single_period)
   if (is.na(period)) {
@@ -2643,32 +2646,39 @@ be_dataset.default <- function(object, reference_col, reference_value,
     )
   }
 
+  data <- .be_filter_endpoints(data, endpoints)
   has_value <- .be_positive_mask(data, value_col, endpoints)
   design_rows <- .be_design_rows(
-    data[data$PPTESTCD %in% endpoints, , drop = FALSE],
-    has_value = has_value[data$PPTESTCD %in% endpoints],
+    data,
+    has_value = has_value,
     cols = c(subject, if (!is.na(sequence)) sequence, period, reference_col)
   )
   data <- data[has_value, , drop = FALSE]
-  analyzed <- data[data$PPTESTCD %in% endpoints, , drop = FALSE]
+  rownames(data) <- NULL
   .be_check_design_cols(
-    analyzed,
-    subject = subject, sequence = sequence, period = period, treatment = reference_col
+    data,
+    subject = subject, sequence = sequence, period = period,
+    treatment = reference_col
   )
   .be_check_one_row_per_period(
-    sprintf("%s for %s", analyzed[[subject]], analyzed$PPTESTCD), analyzed[[period]],
+    sprintf("%s for %s", data[[subject]], data$PPTESTCD), data[[period]],
     "pknca_error_be_dataset_duplicate_period",
     paste(
-      "Subject(s) %s have more than one value in a period; the results may hold several intervals for an endpoint.",
-      "Filter them to one interval per endpoint before the bioequivalence assessment."
+      "Subject(s) %s have more than one value in a period; the results may",
+      "hold several intervals for an endpoint. Filter them to one interval",
+      "per endpoint before the bioequivalence assessment."
     )
   )
   .be_check_one_row_per_period(
-    design_rows[[subject]], design_rows[[period]], "pknca_error_be_dataset_design_conflict",
-    "Subject(s) %s have a period whose treatment or sequence differs between endpoints."
+    design_rows[[subject]], design_rows[[period]],
+    "pknca_error_be_dataset_design_conflict",
+    paste(
+      "Subject(s) %s have a period whose treatment or sequence differs",
+      "between endpoints."
+    )
   )
   cov_issue <- vapply(
-    analyzed[covariates], .be_covariate_issue, character(1)
+    data[covariates], .be_covariate_issue, character(1)
   )
   bad_cov <- covariates[cov_issue != "ok"]
   if (length(bad_cov) > 0L) {
@@ -2701,12 +2711,18 @@ be_dataset.default <- function(object, reference_col, reference_value,
       class = "pknca_error_be_covariate_missing"
     )
   }
-  .be_check_usable_treatments(analyzed, reference_col, reference_value)
+  .be_check_usable_treatments(data, reference_col, reference_value)
   # Only covariates requested here become standardized `.cov_` columns.
   data <- data[, !startsWith(names(data), ".cov_"), drop = FALSE]
   for (cv in covariates) {
     data[[paste0(".cov_", cv)]] <-
-      if (is.character(data[[cv]])) factor(data[[cv]]) else data[[cv]]
+      if (is.character(data[[cv]])) {
+        factor(data[[cv]])
+      } else if (is.factor(data[[cv]])) {
+        droplevels(data[[cv]])
+      } else {
+        data[[cv]]
+      }
   }
   data$.subject <- factor(as.character(data[[subject]]))
   data$.sequence <-
@@ -2735,6 +2751,14 @@ be_dataset.default <- function(object, reference_col, reference_value,
     ),
     class = "be_dataset"
   )
+}
+
+# Keep only rows whose `PPTESTCD` matches one of the requested `endpoints`
+# (PKNCA names, CDISC codes, or custom labels, matched as strings).
+.be_filter_endpoints <- function(data, endpoints) {
+  out <- data[as.character(data$PPTESTCD) %in% endpoints, , drop = FALSE]
+  rownames(out) <- NULL
+  out
 }
 
 # TRUE when each subject has at most one row per endpoint (`PPTESTCD`) in
@@ -2842,7 +2866,8 @@ be_dataset.default <- function(object, reference_col, reference_value,
     .be_check_endpoints(data[0, , drop = FALSE], endpoints)
   }
   val <- data[[value_col]]
-  nonpositive <- data$PPTESTCD %in% endpoints & !is.na(val) & val <= 0
+  nonpositive <-
+    as.character(data$PPTESTCD) %in% endpoints & !is.na(val) & val <= 0
   n_dropped <- sum(nonpositive)
   if (n_dropped > 0L) {
     rlang::warn(
@@ -3214,7 +3239,10 @@ print.be_dataset <- function(x, ...) {
 #'   endpoint's measurement units and `comparison` choice are attached as
 #'   attributes (`units` is `NA_character_` when not provided); an endpoint
 #'   whose rows have more than one unit, or a unit on some rows only, stops
-#'   with `pknca_error_be_units_mixed`.  An endpoint with fewer than two
+#'   with `pknca_error_be_units_mixed`.  Passing data with more than one
+#'   endpoint (`PPTESTCD`) stops with `pknca_error_be_fit_multiple_endpoints`,
+#'   and passing data with more than one row per subject and period stops with
+#'   `pknca_error_be_fit_duplicate_period`.  An endpoint with fewer than two
 #'   subjects, or without values for both the reference and a test
 #'   formulation, stops with an error of class `pknca_error_be_not_estimable`
 #'   before any model is fit, as does a model fit that fails
@@ -3238,11 +3266,37 @@ be_fit_model_single <- function(ds_ep,
     class = "pknca_error_be_scaling_invalid"
   )
   comparison <- .be_check_comparison(comparison)
+  .be_check_single_endpoint(ds_ep)
   .be_fit_comparison(
     ds_ep,
     model_type = model_type,
     scaling = scaling,
     comparison = comparison
+  )
+}
+
+# Stop when `ds_ep` given to `be_fit_model_single()` holds more than one
+# endpoint (`PPTESTCD`) or more than one row per subject and period.
+.be_check_single_endpoint <- function(ds_ep) {
+  eps <- unique(as.character(ds_ep$PPTESTCD))
+  if (length(eps) > 1L) {
+    rlang::abort(
+      sprintf(
+        paste(
+          "`be_fit_model_single()` fits one endpoint at a time, but `ds_ep`",
+          "contains %d endpoints (%s); filter `ds$data` to one `PPTESTCD`",
+          "first."
+        ),
+        length(eps), paste(eps, collapse = ", ")
+      ),
+      class = "pknca_error_be_fit_multiple_endpoints"
+    )
+  }
+  .be_check_one_row_per_period(
+    as.character(ds_ep$.subject),
+    ds_ep$.period,
+    "pknca_error_be_fit_duplicate_period",
+    .be_one_endpoint_msg
   )
 }
 

@@ -3778,7 +3778,13 @@ test_that("ANOVA omits period from the repeated-measures model when only one per
   diffs <- work$.logval[work$.trt == "T"] - work$.logval[work$.trt == "R"]
   tt <- stats::t.test(diffs, conf.level = 0.90)
 
-  fit <- be_fit_model_single(work, model_type = "anova", scaling = FALSE)
+  # `be_fit_model_single()` rejects duplicate subject-period rows; the internal
+  # ANOVA helpers omit `.period` defensively when given single-period repeats.
+  expect_error(
+    be_fit_model_single(work, model_type = "anova", scaling = FALSE),
+    class = "pknca_error_be_fit_duplicate_period"
+  )
+  fit <- be_fit_model_anova(work, scaling = FALSE)
   expect_identical(attr(stats::terms(fit$model), "term.labels"), ".trt")
 
   anova_lm <- .be_anova_fit(work, reference_value = "R")
@@ -3797,28 +3803,6 @@ test_that("ANOVA omits period from the repeated-measures model when only one per
   expect_equal(ctr$gmr_percent, exp(mean(diffs)) * 100, tolerance = 1e-12)
   expect_equal(
     c(ctr$ci_lower, ctr$ci_upper),
-    exp(as.numeric(tt$conf.int)) * 100,
-    tolerance = 1e-10
-  )
-
-  skip_if_no_be_mixed()
-  est <- be_extract_param(fit, work, alpha = 0.10)
-  expect_identical(est$test, "T")
-  expect_identical(est$n, 6L)
-  expect_identical(est$model_df, 5L)
-  expect_equal(
-    est$gm_reference,
-    exp(mean(work$.logval[work$.trt == "R"])),
-    tolerance = 1e-10
-  )
-  expect_equal(
-    est$gm_test,
-    exp(mean(work$.logval[work$.trt == "T"])),
-    tolerance = 1e-10
-  )
-  expect_equal(est$model_gmr_percent, exp(mean(diffs)) * 100, tolerance = 1e-12)
-  expect_equal(
-    c(est$model_ci_lower, est$model_ci_upper),
     exp(as.numeric(tt$conf.int)) * 100,
     tolerance = 1e-10
   )
@@ -4648,5 +4632,191 @@ test_that(".be_isc_period_weights and .be_signal_isc_period_unbalanced handle ex
       "intra-subject contrast estimate (non-zero net weight for period 3),",
       "so the scaled criterion may carry a period effect."
     )
+  )
+})
+
+test_that("be_dataset() keeps only requested endpoints before building factors and design rows", {
+  d_auc <- make_be_df(nsub = 24, seed = 123, endpoint = "auclast")
+  d_inf <- make_be_df(nsub = 24, seed = 124, endpoint = "aucinf.obs")
+  d_cmax <- make_be_df(nsub = 24, seed = 125, endpoint = "cmax")
+
+  ds_only <- be_dataset(d_auc, "form", "R", endpoints = "auclast")
+  ds_both <- be_dataset(rbind(d_auc, d_inf), "form", "R", endpoints = "auclast")
+  ds_rev <- be_dataset(rbind(d_inf, d_auc), "form", "R", endpoints = "auclast")
+  expect_identical(nrow(ds_both$data), 48L)
+  expect_identical(unique(ds_both$data$PPTESTCD), "auclast")
+  expect_identical(ds_both$endpoints, "auclast")
+  expect_identical(ds_both$test_levels, "T")
+  expect_identical(ds_both$data, ds_only$data)
+  expect_identical(ds_rev$data, ds_only$data)
+
+  # Two requested endpoints are both kept while a third unrequested one is dropped.
+  ds_two <- be_dataset(
+    rbind(d_auc, d_inf, d_cmax), "form", "R", endpoints = c("auclast", "cmax")
+  )
+  expect_identical(nrow(ds_two$data), 96L)
+  expect_identical(ds_two$endpoints, c("auclast", "cmax"))
+  expect_identical(sort(unique(ds_two$data$PPTESTCD)), c("auclast", "cmax"))
+
+  # An extra arm, subject, sequence, period, or covariate level in an
+  # unrequested endpoint does not enter test_levels, factor levels, or design_rows.
+  d_auc_cov <- d_auc
+  d_auc_cov$SITE <- rep(c("A", "B"), length.out = nrow(d_auc_cov))
+  d_auc_cov$SITE_F <- factor(d_auc_cov$SITE, levels = c("A", "B", "C"))
+  d_extra <- d_inf
+  d_extra$form[d_extra$form == "T"] <- "T2"
+  d_extra$SITE <- "C"
+  d_extra$SITE_F <- factor("C", levels = c("A", "B", "C"))
+  d_extra_subj <- data.frame(
+    subject = 25L, sequence = "AB", period = 3L, form = "T3",
+    PPTESTCD = "aucinf.obs", PPORRES = 110, PPORRESU = "h*ng/mL",
+    SITE = "C", SITE_F = factor("C", levels = c("A", "B", "C"))
+  )
+  ds_extra <- be_dataset(
+    rbind(d_auc_cov, d_extra, d_extra_subj), "form", "R",
+    endpoints = "auclast", covariates = c("SITE", "SITE_F")
+  )
+  expect_identical(nrow(ds_extra$data), 48L)
+  expect_identical(ds_extra$test_levels, "T")
+  expect_identical(levels(ds_extra$data$.trt), c("R", "T"))
+  expect_identical(levels(ds_extra$data$.cov_SITE), c("A", "B"))
+  expect_identical(levels(ds_extra$data$.cov_SITE_F), c("A", "B"))
+  expect_false("25" %in% levels(ds_extra$data$.subject))
+  expect_false("AB" %in% levels(ds_extra$data$.sequence))
+  expect_false("3" %in% levels(ds_extra$data$.period))
+  expect_identical(nrow(ds_extra$design_rows), 48L)
+
+  # Endpoints named by CDISC code or dense/sparse twins keep matching.
+  d_cdisc <- rbind(
+    make_be_df(nsub = 6, seed = 1, endpoint = "AUCLST"),
+    make_be_df(nsub = 6, seed = 2, endpoint = "CMAX")
+  )
+  ds_cdisc <- be_dataset(d_cdisc, "form", "R", endpoints = "AUCLST")
+  expect_identical(nrow(ds_cdisc$data), 12L)
+  expect_identical(ds_cdisc$endpoints, "AUCLST")
+  expect_identical(unique(ds_cdisc$data$PPTESTCD), "AUCLST")
+
+  d_twin <- rbind(
+    make_be_df(nsub = 6, seed = 1, endpoint = "auclast"),
+    make_be_df(nsub = 6, seed = 2, endpoint = "sparse_auclast")
+  )
+  ds_sparse <- be_dataset(d_twin, "form", "R", endpoints = "sparse_auclast")
+  expect_identical(nrow(ds_sparse$data), 12L)
+  expect_identical(ds_sparse$endpoints, "sparse_auclast")
+  expect_identical(unique(ds_sparse$data$PPTESTCD), "sparse_auclast")
+  ds_dense <- be_dataset(d_twin, "form", "R", endpoints = "auclast")
+  expect_identical(nrow(ds_dense$data), 12L)
+  expect_identical(ds_dense$endpoints, "auclast")
+  expect_identical(unique(ds_dense$data$PPTESTCD), "auclast")
+
+  # Degenerate inputs to .be_filter_endpoints(): empty, NA, single row, factor.
+  expect_identical(nrow(.be_filter_endpoints(d_auc[0L, ], "auclast")), 0L)
+  d_na_ep <- d_auc[1:2, ]
+  d_na_ep$PPTESTCD[2L] <- NA_character_
+  expect_identical(nrow(.be_filter_endpoints(d_na_ep, "auclast")), 1L)
+  expect_identical(nrow(.be_filter_endpoints(d_auc[1L, ], "cmax")), 0L)
+  d_fac <- d_twin
+  d_fac$PPTESTCD <- factor(d_fac$PPTESTCD)
+  expect_identical(nrow(.be_filter_endpoints(d_fac, "sparse_auclast")), 12L)
+})
+
+test_that("be_fit_model_single() matches single-endpoint input and rejects multiple endpoints or duplicate periods", {
+  d_auc <- make_be_df(nsub = 24, seed = 123, endpoint = "auclast")
+  d_inf <- make_be_df(nsub = 24, seed = 124, endpoint = "aucinf.obs")
+  ds_only <- be_dataset(d_auc, "form", "R", endpoints = "auclast")
+  ds_both <- be_dataset(rbind(d_auc, d_inf), "form", "R", endpoints = "auclast")
+
+  fit_both <- be_fit_model_single(ds_both$data, "anova", scaling = FALSE)
+  fit_only <- be_fit_model_single(ds_only$data, "anova", scaling = FALSE)
+  expect_equal(
+    stats::coef(fit_both$model), stats::coef(fit_only$model), tolerance = 1e-12
+  )
+  expect_identical(stats::df.residual(fit_both$model), 44L)
+  expect_identical(
+    stats::df.residual(fit_both$model), stats::df.residual(fit_only$model)
+  )
+  expect_equal(
+    stats::fitted(fit_both$model), stats::fitted(fit_only$model),
+    tolerance = 1e-12
+  )
+
+  # Passing two endpoints from be_dataset() is a classed error.
+  ds_two <- be_dataset(
+    rbind(d_auc, d_inf), "form", "R", endpoints = c("auclast", "aucinf.obs")
+  )
+  err_multi <- expect_error(
+    be_fit_model_single(ds_two$data, "anova", scaling = FALSE),
+    regexp = "2 endpoints \\(auclast, aucinf\\.obs\\)",
+    class = "pknca_error_be_fit_multiple_endpoints"
+  )
+  expect_false(inherits(err_multi, "pknca_error_be_not_estimable"))
+  expect_error(
+    be_fit_model_single(
+      ds_two$data, "anova", scaling = FALSE, comparison = "all_arms"
+    ),
+    class = "pknca_error_be_fit_multiple_endpoints"
+  )
+
+  # Disjoint subjects across two endpoints still trigger the multi-endpoint error.
+  d_disj <- rbind(
+    d_auc[d_auc$subject <= 12L, ], d_inf[d_inf$subject > 12L, ]
+  )
+  ds_disj <- be_dataset(
+    d_disj, "form", "R", endpoints = c("auclast", "aucinf.obs")
+  )
+  expect_error(
+    be_fit_model_single(ds_disj$data, "anova", scaling = FALSE),
+    class = "pknca_error_be_fit_multiple_endpoints"
+  )
+
+  # An NA PPTESTCD mixed with a named endpoint triggers the multi-endpoint error.
+  d_na_ep <- ds_only$data
+  d_na_ep$PPTESTCD[1L] <- NA_character_
+  expect_error(
+    be_fit_model_single(d_na_ep, "anova", scaling = FALSE),
+    class = "pknca_error_be_fit_multiple_endpoints"
+  )
+
+  # More than one row per subject and period for a single endpoint is a classed error.
+  d_dup_per <- rbind(ds_only$data, ds_only$data[1L, ])
+  err_dup <- expect_error(
+    be_fit_model_single(d_dup_per, "anova", scaling = FALSE),
+    regexp = "Subject\\(s\\) 1 have more than one row in a period",
+    class = "pknca_error_be_fit_duplicate_period"
+  )
+  expect_false(inherits(err_dup, "pknca_error_be_not_estimable"))
+
+  ds_par <- be_dataset(generate_be_parallel(), "treatment", "R", "auclast")
+  expect_error(
+    be_fit_model_single(
+      rbind(ds_par$data, ds_par$data[1L, ]), "anova", scaling = FALSE
+    ),
+    class = "pknca_error_be_fit_duplicate_period"
+  )
+
+  d_na_per <- ds_only$data
+  d_na_per$.period[d_na_per$.subject == "1"] <- NA
+  expect_error(
+    be_fit_model_single(d_na_per, "anova", scaling = FALSE),
+    class = "pknca_error_be_fit_duplicate_period"
+  )
+
+  # Degenerate inputs (0 rows, 1 row) still stop with pknca_error_be_too_few_subjects.
+  expect_error(
+    be_fit_model_single(ds_only$data[0L, , drop = FALSE], "anova", scaling = FALSE),
+    class = "pknca_error_be_too_few_subjects"
+  )
+  expect_error(
+    be_fit_model_single(ds_only$data[1L, , drop = FALSE], "anova", scaling = FALSE),
+    class = "pknca_error_be_too_few_subjects"
+  )
+
+  skip_if_no_be_mixed()
+  fit_lmer_both <- be_fit_model_single(ds_both$data, "lmer", scaling = FALSE)
+  fit_lmer_only <- be_fit_model_single(ds_only$data, "lmer", scaling = FALSE)
+  expect_equal(
+    be_extract_param(fit_lmer_both, ds_both$data),
+    be_extract_param(fit_lmer_only, ds_only$data),
+    tolerance = 1e-12
   )
 })
