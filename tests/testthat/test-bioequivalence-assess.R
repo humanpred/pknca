@@ -4192,12 +4192,25 @@ test_that("3-arm full replicate handles scaling, FDA mixed model, nlme, and be_c
 
   # Without a sequence column, derived sequences under pairwise also match the
   # 2-arm subset bit-for-bit (both derive the 2-arm pattern and full_replicate).
+  # Collapsing the two R-first 6-period sequences into one derived sequence
+  # leaves non-zero net weights on periods 1, 3, 4, 6 in .be_isc().
   d_noseq <- d_rep_inc
   d_noseq$sequence <- NULL
-  res_noseq_pw <- be_assess(d_noseq, "treatment", "R", "cmax", regulator = "FDA")
-  res_noseq_t1 <- be_assess(
-    d_noseq[d_noseq$treatment %in% c("R", "T1"), , drop = FALSE],
-    "treatment", "R", "cmax", regulator = "FDA"
+  expect_warning(
+    expect_warning(
+      res_noseq_pw <- be_assess(
+        d_noseq, "treatment", "R", "cmax", regulator = "FDA"
+      ),
+      class = "pknca_warning_be_isc_period_unbalanced"
+    ),
+    class = "pknca_warning_be_isc_period_unbalanced"
+  )
+  expect_warning(
+    res_noseq_t1 <- be_assess(
+      d_noseq[d_noseq$treatment %in% c("R", "T1"), , drop = FALSE],
+      "treatment", "R", "cmax", regulator = "FDA"
+    ),
+    class = "pknca_warning_be_isc_period_unbalanced"
   )
   be_expect_cols_match(
     as.data.frame(res_noseq_pw)[res_noseq_pw$test == "T1", , drop = FALSE],
@@ -5174,12 +5187,27 @@ test_that("be_within_var follows comparison = 'pairwise' and 'all_arms' on multi
         unname(wv3$swT), ext[[swt_col]],
         tolerance = 1e-12, label = paste(cs$label, "ext swT")
       )
-      res_assess <- be_assess(
-        cs$data, "treatment", "R", endpoints = "cmax",
-        regulator = cs$reg, model_type = cs$mt,
-        subject = "subject", sequence = cs$seq, period = "period",
-        comparison = "pairwise"
-      )
+      if (identical(cs$label, "isc_noseq")) {
+        expect_warning(
+          expect_warning(
+            res_assess <- be_assess(
+              cs$data, "treatment", "R", endpoints = "cmax",
+              regulator = cs$reg, model_type = cs$mt,
+              subject = "subject", sequence = cs$seq, period = "period",
+              comparison = "pairwise"
+            ),
+            class = "pknca_warning_be_isc_period_unbalanced"
+          ),
+          class = "pknca_warning_be_isc_period_unbalanced"
+        )
+      } else {
+        res_assess <- be_assess(
+          cs$data, "treatment", "R", endpoints = "cmax",
+          regulator = cs$reg, model_type = cs$mt,
+          subject = "subject", sequence = cs$seq, period = "period",
+          comparison = "pairwise"
+        )
+      }
       expect_equal(
         unname(wv3$swR), res_assess$swr,
         tolerance = 1e-12, label = paste(cs$label, "assess swr")

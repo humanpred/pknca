@@ -4005,3 +4005,648 @@ test_that(".be_bootstrap_caption_desc falls back to n_boot when surviving counts
     fixed = TRUE
   )
 })
+
+# Build a deterministic long bioequivalence data frame from explicit sequence
+# vectors (named list of character vectors) and subject counts per sequence.
+make_be_seq_long <- function(seqs, n_per, seed = 20261230, cv_wr = 0.45,
+                             cv_wt = 0.40, gmr = 1.05, bsv = 0.35,
+                             endpoint = "auclast",
+                             units = if (endpoint == "cmax") "ng/mL" else "h*ng/mL") {
+  set.seed(seed)
+  swR <- sqrt(log(cv_wr^2 + 1))
+  swT <- sqrt(log(cv_wt^2 + 1))
+  d <- make_be_sequences(seqs, n_per)
+  nsub <- max(d$subject)
+  b <- stats::rnorm(nsub, sd = bsv)
+  sd_row <- ifelse(d$treatment == "R", swR, swT)
+  eff_row <- ifelse(d$treatment == "R", 0, log(gmr))
+  trt_levels <- c("R", sort(setdiff(unique(d$treatment), "R")))
+  data.frame(
+    subject = factor(d$subject),
+    sequence = factor(d$sequence),
+    period = factor(d$period),
+    treatment = factor(d$treatment, levels = trt_levels),
+    PPTESTCD = endpoint,
+    PPORRES = exp(log(100) + eff_row + b[d$subject] + stats::rnorm(nrow(d), sd = sd_row)),
+    PPORRESU = units
+  )
+}
+
+test_that("be_assess warns once when FDA ISC period weights do not cancel", {
+  skip_if_no_be_mixed()
+
+  # Case 1: two-sequence TRR/RTR partial replicate; period weights are
+  # (+1/4, +1/4, -1/2), so a +0.8 log shift in period 3 multiplies the RSABE
+  # ratio by exp(-0.4).
+  dp <- generate_be_replicate(24, 20240501, "partial", cv_wr = 0.45, cv_wt = 0.40)
+  d_2seq <- dp[dp$sequence %in% c("TRR", "RTR"), ]
+  d_2seq$sequence <- droplevels(d_2seq$sequence)
+  d_2seq_long <- be_replicate_long(d_2seq)
+
+  out_2seq <- collect_be_warnings(
+    be_assess(d_2seq_long, "treatment", "R", "auclast", regulator = "FDA")
+  )
+  unbal_idx <- which(vapply(
+    out_2seq$warnings, inherits, logical(1),
+    what = "pknca_warning_be_isc_period_unbalanced"
+  ))
+  expect_identical(length(unbal_idx), 1L)
+  msg_2seq <- conditionMessage(out_2seq$warnings[[unbal_idx]])
+  expect_match(msg_2seq, "Endpoint 'auclast' ('T' vs 'R')", fixed = TRUE)
+  expect_match(msg_2seq, "periods 1, 2, 3", fixed = TRUE)
+  expect_match(msg_2seq, "period effect", fixed = TRUE)
+
+  res_2seq <- out_2seq$value
+  expect_identical(res_2seq$rule, "RSABE")
+  expect_identical(res_2seq$n, 16L)
+  expect_equal(res_2seq$gmr_percent, 104.30751774, tolerance = 1e-6)
+  expect_equal(res_2seq$ci_lower, 81.98919687, tolerance = 1e-6)
+  expect_equal(res_2seq$ci_upper, 132.70112007, tolerance = 1e-6)
+  expect_equal(res_2seq$criterion, -0.07138021, tolerance = 1e-6)
+
+  # Period-3 log shift of +0.8 warns once and shifts the ratio by exp(-0.4).
+  d_2seq_shift <- d_2seq
+  d_2seq_shift$PK[d_2seq_shift$period == "3"] <-
+    d_2seq_shift$PK[d_2seq_shift$period == "3"] * exp(0.8)
+  out_shift <- collect_be_warnings(
+    be_assess(
+      be_replicate_long(d_2seq_shift), "treatment", "R", "auclast",
+      regulator = "FDA"
+    )
+  )
+  expect_identical(
+    sum(vapply(
+      out_shift$warnings, inherits, logical(1),
+      what = "pknca_warning_be_isc_period_unbalanced"
+    )),
+    1L
+  )
+  expect_equal(out_shift$value$gmr_percent, 69.91942010, tolerance = 1e-6)
+  expect_equal(out_shift$value$ci_lower, 54.95900222, tolerance = 1e-6)
+  expect_equal(out_shift$value$ci_upper, 88.95222091, tolerance = 1e-6)
+  expect_equal(out_shift$value$criterion, 0.19340907, tolerance = 1e-6)
+
+  # Derived sequences (no sequence column) also warn once with identical values.
+  d_2seq_noseq <- d_2seq_long[, setdiff(names(d_2seq_long), "sequence")]
+  out_noseq <- collect_be_warnings(
+    be_assess(d_2seq_noseq, "treatment", "R", "auclast", regulator = "FDA")
+  )
+  expect_identical(
+    sum(vapply(
+      out_noseq$warnings, inherits, logical(1),
+      what = "pknca_warning_be_isc_period_unbalanced"
+    )),
+    1L
+  )
+  expect_equal(out_noseq$value$gmr_percent, 104.30751774, tolerance = 1e-6)
+
+  # Case 2: TRR/RTR/RRT when no RRT subject is complete (all RRT miss period 3).
+  d_no_rrt <- dp[!(dp$sequence == "RRT" & dp$period == "3"), ]
+  out_no_rrt <- collect_be_warnings(
+    be_assess(
+      be_replicate_long(d_no_rrt), "treatment", "R", "auclast",
+      regulator = "FDA"
+    )
+  )
+  unbal_rrt <- which(vapply(
+    out_no_rrt$warnings, inherits, logical(1),
+    what = "pknca_warning_be_isc_period_unbalanced"
+  ))
+  expect_identical(length(unbal_rrt), 1L)
+  expect_match(
+    conditionMessage(out_no_rrt$warnings[[unbal_rrt]]),
+    "periods 1, 2, 3",
+    fixed = TRUE
+  )
+  expect_equal(out_no_rrt$value$gmr_percent, 104.30751774, tolerance = 1e-6)
+  expect_identical(out_no_rrt$value$n, 16L)
+
+  # Also when half of RRT subjects miss period 1 and half miss period 3 (so no
+  # RRT subject has both max reference and max test administrations).
+  rrt_subjs <- unique(as.character(dp$subject[dp$sequence == "RRT"]))
+  rrt_first <- rrt_subjs[seq_len(length(rrt_subjs) / 2L)]
+  rrt_second <- setdiff(rrt_subjs, rrt_first)
+  d_split_rrt <- dp[!(
+    (as.character(dp$subject) %in% rrt_first & dp$period == "1") |
+      (as.character(dp$subject) %in% rrt_second & dp$period == "3")
+  ), ]
+  out_split_rrt <- collect_be_warnings(
+    be_assess(
+      be_replicate_long(d_split_rrt), "treatment", "R", "auclast",
+      regulator = "FDA"
+    )
+  )
+  expect_identical(
+    sum(vapply(
+      out_split_rrt$warnings, inherits, logical(1),
+      what = "pknca_warning_be_isc_period_unbalanced"
+    )),
+    1L
+  )
+  expect_equal(out_split_rrt$value$gmr_percent, 104.30751774, tolerance = 1e-6)
+
+  # Unscaled fallback on TRR/RTR (swR < 0.294) uses a model with a period term,
+  # so it does not warn and is invariant to the period-3 shift.
+  dp_lo <- generate_be_replicate(24, 20240501, "partial", cv_wr = 0.15, cv_wt = 0.15)
+  d_2seq_lo <- dp_lo[dp_lo$sequence %in% c("TRR", "RTR"), ]
+  d_2seq_lo$sequence <- droplevels(d_2seq_lo$sequence)
+  d_2seq_lo_shift <- d_2seq_lo
+  d_2seq_lo_shift$PK[d_2seq_lo_shift$period == "3"] <-
+    d_2seq_lo_shift$PK[d_2seq_lo_shift$period == "3"] * exp(0.8)
+  expect_no_warning(
+    res_lo <- be_assess(
+      be_replicate_long(d_2seq_lo), "treatment", "R", "auclast",
+      regulator = "FDA"
+    )
+  )
+  expect_no_warning(
+    res_lo_shift <- be_assess(
+      be_replicate_long(d_2seq_lo_shift), "treatment", "R", "auclast",
+      regulator = "FDA"
+    )
+  )
+  expect_identical(res_lo$rule, "ABE")
+  expect_equal(res_lo$gmr_percent, res_lo_shift$gmr_percent, tolerance = 1e-8)
+
+  # Frameworks using a model with a period term never warn on TRR/RTR.
+  for (rg in c("ABE", "EMA", "HC", "GCC", "descriptive")) {
+    expect_no_warning(
+      be_assess(d_2seq_long, "treatment", "R", "auclast", regulator = rg)
+    )
+  }
+})
+
+test_that("balanced-period designs and partial dropout do not trigger ISC period warning", {
+  skip_if_no_be_mixed()
+
+  # TRTR/RTRT (unbalanced subject counts): RSABE and NTID do not warn.
+  d_full <- make_be_seq_long(
+    list(TRTR = c("T", "R", "T", "R"), RTRT = c("R", "T", "R", "T")),
+    c(10L, 14L),
+    seed = 20261231
+  )
+  expect_no_warning(
+    res_full_fda <- be_assess(d_full, "treatment", "R", "auclast", regulator = "FDA")
+  )
+  expect_identical(res_full_fda$rule, "RSABE")
+  expect_no_warning(
+    res_full_ntid <- be_assess(d_full, "treatment", "R", "auclast", regulator = "NTID")
+  )
+  expect_identical(res_full_ntid$rule, "NTID")
+
+  # TRT/RTR (3-period full replicate, unbalanced subject counts, >= 12 ref reps).
+  d_trt_rtr <- make_be_seq_long(
+    list(TRT = c("T", "R", "T"), RTR = c("R", "T", "R")),
+    c(10L, 14L),
+    seed = 20261232
+  )
+  expect_no_warning(
+    res_trtr <- be_assess(d_trt_rtr, "treatment", "R", "auclast", regulator = "FDA")
+  )
+  expect_identical(res_trtr$rule, "RSABE")
+  expect_no_warning(
+    res_trtr_ntid <- be_assess(
+      d_trt_rtr, "treatment", "R", "auclast", regulator = "NTID"
+    )
+  )
+  expect_identical(res_trtr_ntid$rule, "NTID")
+
+  # TRR/RTR/RRT complete and unbalanced.
+  d_part_unbal <- make_be_seq_long(
+    list(
+      TRR = c("T", "R", "R"),
+      RTR = c("R", "T", "R"),
+      RRT = c("R", "R", "T")
+    ),
+    c(10L, 8L, 6L),
+    seed = 20261233
+  )
+  expect_no_warning(
+    res_part <- be_assess(
+      d_part_unbal, "treatment", "R", "auclast", regulator = "FDA"
+    )
+  )
+  expect_identical(res_part$rule, "RSABE")
+
+  # Subject dropout that leaves every sequence represented must not warn
+  # (with explicit sequence and with derived sequence).
+  d_drop <- d_part_unbal[!(
+    (as.character(d_part_unbal$subject) == "1" & d_part_unbal$period == "3") |
+      (as.character(d_part_unbal$subject) == "11" & d_part_unbal$period == "2") |
+      (as.character(d_part_unbal$subject) == "19" & d_part_unbal$period == "3")
+  ), ]
+  expect_no_warning(
+    res_drop <- be_assess(d_drop, "treatment", "R", "auclast", regulator = "FDA")
+  )
+  expect_identical(res_drop$rule, "RSABE")
+  expect_identical(res_drop$n, 21L)
+
+  d_drop_noseq <- d_drop[, setdiff(names(d_drop), "sequence")]
+  expect_no_warning(
+    res_drop_noseq <- be_assess(
+      d_drop_noseq, "treatment", "R", "auclast", regulator = "FDA"
+    )
+  )
+  expect_equal(res_drop_noseq$gmr_percent, res_drop$gmr_percent, tolerance = 1e-10)
+
+  # TR/RT (2x2 crossover): zero period weights in .be_isc() and no warning.
+  d_2x2 <- generate_be_replicate(24, 20240501, "2x2", cv_wr = 0.25, cv_wt = 0.25)
+  isc_2x2 <- .be_isc(be_isc_work(d_2x2), "R", "T")
+  expect_equal(isc_2x2$period_weights, c("1" = 0, "2" = 0), tolerance = 1e-12)
+  expect_no_warning(
+    be_assess(be_replicate_long(d_2x2), "treatment", "R", "auclast", regulator = "ABE")
+  )
+})
+
+test_that("ISC period warning applies to NTID, collapses in be_compare, and scopes by endpoint and arm", {
+  skip_if_no_be_mixed()
+
+  # TTRR/TRTR full replicate: net weights are (+0.5, 0, 0, -0.5), so only
+  # periods 1 and 4 do not cancel.
+  d_ttrr <- make_be_seq_long(
+    list(TTRR = c("T", "T", "R", "R"), TRTR = c("T", "R", "T", "R")),
+    c(12L, 12L),
+    seed = 20261230, cv_wr = 0.45, cv_wt = 0.40
+  )
+
+  # RSABE warns once naming periods 1, 4 (not 2 or 3) and the ratio.
+  expected_fda_msg <- paste(
+    "Endpoint 'auclast' ('T' vs 'R'): period effects do not cancel in the",
+    "intra-subject contrast estimate (non-zero net weight for periods 1, 4),",
+    "so the ratio may carry a period effect."
+  )
+  out_fda <- collect_be_warnings(
+    be_assess(d_ttrr, "treatment", "R", "auclast", regulator = "FDA")
+  )
+  idx_fda <- which(vapply(
+    out_fda$warnings, inherits, logical(1),
+    what = "pknca_warning_be_isc_period_unbalanced"
+  ))
+  expect_identical(length(idx_fda), 1L)
+  msg_fda <- conditionMessage(out_fda$warnings[[idx_fda]])
+  expect_identical(msg_fda, expected_fda_msg)
+
+  # NTID reports the model ratio (no period effect) and decides with the ISC
+  # scaled criterion, so it warns once naming periods 1, 4 and the scaled
+  # criterion.
+  expected_ntid_msg <- paste(
+    "Endpoint 'auclast' ('T' vs 'R'): period effects do not cancel in the",
+    "intra-subject contrast estimate (non-zero net weight for periods 1, 4),",
+    "so the scaled criterion may carry a period effect."
+  )
+  out_ntid <- collect_be_warnings(
+    be_assess(d_ttrr, "treatment", "R", "auclast", regulator = "NTID")
+  )
+  idx_ntid <- which(vapply(
+    out_ntid$warnings, inherits, logical(1),
+    what = "pknca_warning_be_isc_period_unbalanced"
+  ))
+  expect_identical(length(idx_ntid), 1L)
+  msg_ntid <- conditionMessage(out_ntid$warnings[[idx_ntid]])
+  expect_identical(msg_ntid, expected_ntid_msg)
+
+  # HVNTID is unscaled (uses only the FDA mixed model with a period term and
+  # within-subject variances with sequence:period), so it does not warn and is
+  # invariant to a period-4 shift.  For NTID, the period-4 shift leaves the
+  # reported ratio invariant while changing the scaled criterion.
+  d_ttrr_shift <- d_ttrr
+  d_ttrr_shift$PPORRES[d_ttrr_shift$period == "4"] <-
+    d_ttrr_shift$PPORRES[d_ttrr_shift$period == "4"] * exp(0.8)
+  out_ntid_shift <- collect_be_warnings(
+    be_assess(d_ttrr_shift, "treatment", "R", "auclast", regulator = "NTID")
+  )
+  expect_equal(
+    out_ntid$value$gmr_percent, out_ntid_shift$value$gmr_percent,
+    tolerance = 1e-8
+  )
+  expect_false(
+    isTRUE(all.equal(out_ntid$value$criterion, out_ntid_shift$value$criterion))
+  )
+  expect_no_warning(
+    res_hv <- be_assess(d_ttrr, "treatment", "R", "auclast", regulator = "HVNTID")
+  )
+  expect_no_warning(
+    res_hv_shift <- be_assess(
+      d_ttrr_shift, "treatment", "R", "auclast", regulator = "HVNTID"
+    )
+  )
+  expect_equal(res_hv$gmr_percent, res_hv_shift$gmr_percent, tolerance = 1e-8)
+
+  # be_compare() signals each distinct ISC period warning once (ratio for FDA,
+  # scaled criterion for NTID) and collapses identical warnings across
+  # repeated frameworks.
+  out_cmp <- collect_be_warnings(
+    be_compare(
+      d_ttrr, "treatment", "R", "auclast",
+      regulators = c("ABE", "EMA", "FDA", "NTID", "HVNTID")
+    )
+  )
+  idx_cmp <- which(vapply(
+    out_cmp$warnings, inherits, logical(1),
+    what = "pknca_warning_be_isc_period_unbalanced"
+  ))
+  expect_identical(length(idx_cmp), 2L)
+  expect_identical(
+    vapply(out_cmp$warnings[idx_cmp], conditionMessage, character(1)),
+    c(expected_fda_msg, expected_ntid_msg)
+  )
+  out_cmp_dup <- collect_be_warnings(
+    be_compare(
+      d_ttrr, "treatment", "R", "auclast",
+      regulators = c("FDA", "FDA", "NTID", "NTID")
+    )
+  )
+  idx_cmp_dup <- which(vapply(
+    out_cmp_dup$warnings, inherits, logical(1),
+    what = "pknca_warning_be_isc_period_unbalanced"
+  ))
+  expect_identical(
+    vapply(out_cmp_dup$warnings[idx_cmp_dup], conditionMessage, character(1)),
+    c(expected_fda_msg, expected_ntid_msg)
+  )
+
+  # Multiple endpoints on TRR/RTR: cmax (high CVwR -> RSABE) warns once while
+  # auclast (low CVwR -> unscaled ABE fallback) does not warn.
+  dp_hi <- generate_be_replicate(24, 20240501, "partial", cv_wr = 0.45, cv_wt = 0.40)
+  dp_lo <- generate_be_replicate(24, 20240501, "partial", cv_wr = 0.15, cv_wt = 0.15)
+  d_2ep <- rbind(
+    be_replicate_long(
+      droplevels(dp_hi[dp_hi$sequence %in% c("TRR", "RTR"), ]),
+      endpoint = "cmax"
+    ),
+    be_replicate_long(
+      droplevels(dp_lo[dp_lo$sequence %in% c("TRR", "RTR"), ]),
+      endpoint = "auclast"
+    )
+  )
+  out_2ep <- collect_be_warnings(
+    be_assess(d_2ep, "treatment", "R", c("cmax", "auclast"), regulator = "FDA")
+  )
+  idx_2ep <- which(vapply(
+    out_2ep$warnings, inherits, logical(1),
+    what = "pknca_warning_be_isc_period_unbalanced"
+  ))
+  expect_identical(length(idx_2ep), 1L)
+  expect_match(
+    conditionMessage(out_2ep$warnings[[idx_2ep]]),
+    "Endpoint 'cmax' ('T' vs 'R')",
+    fixed = TRUE
+  )
+
+  # Both endpoints high CVwR -> warns once per endpoint (twice total).
+  d_2ep_hi <- rbind(
+    be_replicate_long(
+      droplevels(dp_hi[dp_hi$sequence %in% c("TRR", "RTR"), ]),
+      endpoint = "cmax"
+    ),
+    be_replicate_long(
+      droplevels(dp_hi[dp_hi$sequence %in% c("TRR", "RTR"), ]),
+      endpoint = "auclast"
+    )
+  )
+  out_2ep_hi <- collect_be_warnings(
+    be_assess(d_2ep_hi, "treatment", "R", c("cmax", "auclast"), regulator = "FDA")
+  )
+  idx_2ep_hi <- which(vapply(
+    out_2ep_hi$warnings, inherits, logical(1),
+    what = "pknca_warning_be_isc_period_unbalanced"
+  ))
+  expect_identical(length(idx_2ep_hi), 2L)
+
+  # Multi-arm pairwise: T1 vs R uses TRR/RTR (warns), T2 vs R uses TRR/RTR/RRT
+  # (balanced, does not warn).
+  d_t1 <- make_be_seq_long(
+    list(T1RR = c("T1", "R", "R"), RT1R = c("R", "T1", "R")),
+    c(8L, 8L),
+    seed = 20261234
+  )
+  d_t1$treatment <- as.character(d_t1$treatment)
+  d_t1$subject <- paste0("A", d_t1$subject)
+  d_t2 <- make_be_seq_long(
+    list(
+      T2RR = c("T2", "R", "R"),
+      RT2R = c("R", "T2", "R"),
+      RRT2 = c("R", "R", "T2")
+    ),
+    c(6L, 6L, 6L),
+    seed = 20261235
+  )
+  d_t2$treatment <- as.character(d_t2$treatment)
+  d_t2$subject <- paste0("B", d_t2$subject)
+  d_multi <- rbind(d_t1, d_t2)
+  out_multi <- collect_be_warnings(
+    be_assess(
+      d_multi, "treatment", "R", "auclast",
+      regulator = "FDA", comparison = "pairwise"
+    )
+  )
+  idx_multi <- which(vapply(
+    out_multi$warnings, inherits, logical(1),
+    what = "pknca_warning_be_isc_period_unbalanced"
+  ))
+  expect_identical(length(idx_multi), 1L)
+  msg_multi <- conditionMessage(out_multi$warnings[[idx_multi]])
+  expect_match(msg_multi, "Endpoint 'auclast' ('T1' vs 'R')", fixed = TRUE)
+  expect_false(grepl("T2", msg_multi, fixed = TRUE))
+
+  # Direct 3-stage pipeline warns only at be_table() for RSABE/NTID, not at
+  # fit or extract, and uses fallback prefix when endpoint is NA.
+  d_2seq_long <- be_replicate_long(
+    droplevels(dp_hi[dp_hi$sequence %in% c("TRR", "RTR"), ])
+  )
+  ds_2seq <- be_dataset(d_2seq_long, "treatment", "R", "auclast")$data
+  expect_no_warning(fit_2seq <- be_fit_model_single(ds_2seq, "isc"))
+  expect_no_warning(p_2seq <- be_extract_param(fit_2seq, ds_2seq))
+  p_2seq$endpoint <- "auclast"
+  expect_no_warning(be_table(p_2seq, "EMA"))
+  w_tbl_fda <- collect_be_warnings(be_table(p_2seq, "FDA"))
+  expect_identical(length(w_tbl_fda$warnings), 1L)
+  expect_s3_class(
+    w_tbl_fda$warnings[[1L]], "pknca_warning_be_isc_period_unbalanced"
+  )
+  expect_identical(
+    conditionMessage(w_tbl_fda$warnings[[1L]]),
+    paste(
+      "Endpoint 'auclast' ('T' vs 'R'): period effects do not cancel in the",
+      "intra-subject contrast estimate (non-zero net weight for periods 1, 2, 3),",
+      "so the ratio may carry a period effect."
+    )
+  )
+  p_na_ep <- p_2seq
+  p_na_ep$endpoint <- NA_character_
+  w_tbl_na <- collect_be_warnings(be_table(p_na_ep, "FDA"))
+  expect_identical(length(w_tbl_na$warnings), 1L)
+  expect_s3_class(
+    w_tbl_na$warnings[[1L]], "pknca_warning_be_isc_period_unbalanced"
+  )
+  expect_identical(
+    conditionMessage(w_tbl_na$warnings[[1L]]),
+    paste(
+      "Treatment comparison ('T' vs 'R'): period effects do not cancel in the",
+      "intra-subject contrast estimate (non-zero net weight for periods 1, 2, 3),",
+      "so the ratio may carry a period effect."
+    )
+  )
+  ds_ttrr <- be_dataset(d_ttrr, "treatment", "R", "auclast")$data
+  expect_no_warning(fit_ttrr <- be_fit_model_single(ds_ttrr, "isc"))
+  expect_no_warning(p_ttrr <- be_extract_param(fit_ttrr, ds_ttrr))
+  p_ttrr$endpoint <- "auclast"
+  w_tbl_ntid <- collect_be_warnings(be_table(p_ttrr, "NTID"))
+  expect_identical(length(w_tbl_ntid$warnings), 1L)
+  expect_s3_class(
+    w_tbl_ntid$warnings[[1L]], "pknca_warning_be_isc_period_unbalanced"
+  )
+  expect_identical(conditionMessage(w_tbl_ntid$warnings[[1L]]), expected_ntid_msg)
+  p_ttrr_na <- p_ttrr
+  p_ttrr_na$endpoint <- NA_character_
+  w_tbl_ntid_na <- collect_be_warnings(be_table(p_ttrr_na, "NTID"))
+  expect_identical(length(w_tbl_ntid_na$warnings), 1L)
+  expect_s3_class(
+    w_tbl_ntid_na$warnings[[1L]], "pknca_warning_be_isc_period_unbalanced"
+  )
+  expect_identical(
+    conditionMessage(w_tbl_ntid_na$warnings[[1L]]),
+    paste(
+      "Treatment comparison ('T' vs 'R'): period effects do not cancel in the",
+      "intra-subject contrast estimate (non-zero net weight for periods 1, 4),",
+      "so the scaled criterion may carry a period effect."
+    )
+  )
+})
+
+test_that(".be_isc_period_weights and .be_signal_isc_period_unbalanced handle exact and degenerate inputs", {
+  dp <- generate_be_replicate(24, 20240501, "partial", cv_wr = 0.45, cv_wt = 0.40)
+  w_part <- be_isc_work(dp)
+  expect_equal(
+    .be_isc(w_part, "R", "T")$period_weights,
+    c("1" = 0, "2" = 0, "3" = 0),
+    tolerance = 1e-12
+  )
+
+  d_2seq <- droplevels(dp[dp$sequence %in% c("TRR", "RTR"), ])
+  expect_equal(
+    .be_isc(be_isc_work(d_2seq), "R", "T")$period_weights,
+    c("1" = 0.25, "2" = 0.25, "3" = -0.5),
+    tolerance = 1e-12
+  )
+
+  d_ttrr <- make_be_seq_long(
+    list(TTRR = c("T", "T", "R", "R"), TRTR = c("T", "R", "T", "R")),
+    c(4L, 6L),
+    seed = 20261236
+  )
+  w_ttrr <- data.frame(
+    .subject = d_ttrr$subject,
+    .sequence = d_ttrr$sequence,
+    .period = d_ttrr$period,
+    .trt = as.character(d_ttrr$treatment),
+    .logval = log(d_ttrr$PPORRES)
+  )
+  expect_equal(
+    .be_isc(w_ttrr, "R", "T")$period_weights,
+    c("1" = 0.5, "2" = 0, "3" = 0, "4" = -0.5),
+    tolerance = 1e-12
+  )
+
+  # Degenerate inputs to .be_isc_period_weights().
+  empty_w <- stats::setNames(numeric(0), character(0))
+  expect_identical(
+    .be_isc_period_weights(w_part[0L, ], factor(), character(), logical(), "R", "T"),
+    empty_w
+  )
+  subj_part <- droplevels(factor(w_part$.subject))
+  seq_part <- rep("TRR", nlevels(subj_part))
+  expect_identical(
+    .be_isc_period_weights(w_part, subj_part, seq_part, rep(FALSE, nlevels(subj_part)), "R", "T"),
+    empty_w
+  )
+  seq_na <- seq_part
+  seq_na[1L] <- NA_character_
+  expect_identical(
+    .be_isc_period_weights(w_part, subj_part, seq_na, rep(TRUE, nlevels(subj_part)), "R", "T"),
+    empty_w
+  )
+  w_naper <- w_part
+  w_naper$.period <- factor(rep(NA_character_, nrow(w_naper)))
+  expect_identical(
+    .be_isc_period_weights(w_naper, subj_part, seq_part, rep(TRUE, nlevels(subj_part)), "R", "T"),
+    empty_w
+  )
+  expect_identical(
+    .be_isc_period_weights(w_part, subj_part, seq_part, rep(TRUE, nlevels(subj_part)), "X", "Y"),
+    empty_w
+  )
+  # Single period: subject with both T and R in period 1 cancels to 0.
+  w_1p <- data.frame(
+    .subject = factor(c(1, 1, 2, 2)),
+    .sequence = factor(c("S", "S", "S", "S")),
+    .period = factor(c(1, 1, 1, 1)),
+    .trt = c("T", "R", "T", "R"),
+    .logval = c(4.6, 4.5, 4.7, 4.6)
+  )
+  expect_equal(
+    .be_isc_period_weights(w_1p, w_1p$.subject, c("S", "S"), c(TRUE, TRUE), "R", "T"),
+    c("1" = 0),
+    tolerance = 1e-12
+  )
+
+  # Degenerate and boundary inputs to .be_isc_unbalanced_periods().
+  expect_identical(.be_isc_unbalanced_periods(empty_w), character(0))
+  expect_identical(
+    .be_isc_unbalanced_periods(c("1" = 1e-15, "2" = -1e-15)),
+    character(0)
+  )
+  expect_identical(
+    .be_isc_unbalanced_periods(c("1" = 1e-6, "2" = NA_real_, "3" = -1e-6)),
+    c("1", "3")
+  )
+
+  # Degenerate inputs to .be_signal_isc_period_unbalanced().
+  tbl_stub <- data.frame(endpoint = "auclast", test = "T", stringsAsFactors = FALSE)
+  rec_stub <- list(list(arm = "T", ref_level = "R", periods = c("1", "2"), endpoint = "auclast"))
+  expect_no_warning(.be_signal_isc_period_unbalanced(tbl_stub, NULL, TRUE))
+  expect_no_warning(.be_signal_isc_period_unbalanced(tbl_stub, list(), TRUE))
+  expect_no_warning(.be_signal_isc_period_unbalanced(tbl_stub[0L, ], rec_stub, logical(0)))
+  expect_no_warning(.be_signal_isc_period_unbalanced(tbl_stub, rec_stub, FALSE))
+  rec_empty_p <- list(list(arm = "T", ref_level = "R", periods = character(0), endpoint = "auclast"))
+  expect_no_warning(.be_signal_isc_period_unbalanced(tbl_stub, rec_empty_p, TRUE))
+  # Unmatched endpoint/arm when entry$endpoint is NULL
+  rec_no_ep <- list(list(arm = "T2", ref_level = "R", periods = c("1", "2")))
+  expect_no_warning(.be_signal_isc_period_unbalanced(tbl_stub, rec_no_ep, TRUE))
+
+  # Exact messages for single-period unbalanced warning with default and NTID
+  # quantities.
+  rec_1p <- list(list(arm = "T", ref_level = "R", periods = "3", endpoint = "auclast"))
+  w_1p_ratio <- collect_be_warnings(
+    .be_signal_isc_period_unbalanced(tbl_stub, rec_1p, TRUE)
+  )
+  expect_identical(length(w_1p_ratio$warnings), 1L)
+  expect_s3_class(
+    w_1p_ratio$warnings[[1L]], "pknca_warning_be_isc_period_unbalanced"
+  )
+  expect_identical(
+    conditionMessage(w_1p_ratio$warnings[[1L]]),
+    paste(
+      "Endpoint 'auclast' ('T' vs 'R'): period effects do not cancel in the",
+      "intra-subject contrast estimate (non-zero net weight for period 3),",
+      "so the ratio may carry a period effect."
+    )
+  )
+  w_1p_crit <- collect_be_warnings(
+    .be_signal_isc_period_unbalanced(
+      tbl_stub, rec_1p, TRUE, quantity = "the scaled criterion"
+    )
+  )
+  expect_identical(length(w_1p_crit$warnings), 1L)
+  expect_s3_class(
+    w_1p_crit$warnings[[1L]], "pknca_warning_be_isc_period_unbalanced"
+  )
+  expect_identical(
+    conditionMessage(w_1p_crit$warnings[[1L]]),
+    paste(
+      "Endpoint 'auclast' ('T' vs 'R'): period effects do not cancel in the",
+      "intra-subject contrast estimate (non-zero net weight for period 3),",
+      "so the scaled criterion may carry a period effect."
+    )
+  )
+})

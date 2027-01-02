@@ -2501,6 +2501,20 @@ analysis that relied on the generated intervals:
   character, while columns of other non-character types (such as numeric) keep
   the existing fallback to a unit value.
 
+* `be_assess()`, `be_fit_models()`, `be_table()`, and `be_compare()` now
+  signal a warning of class `pknca_warning_be_isc_period_unbalanced` (naming
+  the affected endpoint, comparison, non-canceling periods, and whether the
+  ratio for `"RSABE"` or the scaled criterion for `"NTID"` may carry a period
+  effect) when the FDA intra-subject contrast (ISC) estimate leaves non-zero
+  net weight on any period across the sequences entering the estimate -- for
+  example in a two-sequence `TRR`/`RTR` study or a `TRR`/`RTR`/`RRT` study
+  where no `RRT` subject has complete data -- while keeping the estimate
+  unchanged.  The warning is signaled once per endpoint and comparison
+  wherever the ISC estimate is reported or decides (`"RSABE"` and `"NTID"`),
+  never for decisions using a model with a period term (such as the unscaled
+  `"ABE"` fallback or `"HVNTID"`), with identical warnings collapsed in
+  `be_compare()`.
+
 * `pknca_units_table()` now coerces factor `PPTESTCD`, `PPORRESU`, and
   `PPSTRESU` columns in `conversions` to character instead of warning with
   `"invalid factor level, NA generated"`.

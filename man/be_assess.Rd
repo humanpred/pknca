@@ -310,6 +310,21 @@ decisions needing the unscaled criterion stop with
 \code{pknca_error_be_fda_model_unavailable} and other decision frameworks, such
 as \code{"ABE"}, stop with \code{pknca_error_be_estimate_not_finite}).
 
+The unweighted mean of sequence means used by the FDA intra-subject
+contrasts cancels additive period effects only when every period has zero
+net weight across the sequences entering the estimate (which holds for
+standard balanced-sequence designs such as \code{TR}/\code{RT}, \code{TRTR}/\code{RTRT},
+\code{TRT}/\code{RTR}, and complete \code{TRR}/\code{RTR}/\code{RRT}, even with unequal subject
+counts per sequence).  When any period has a non-zero net weight -- for
+example a two-sequence \code{TRR}/\code{RTR} study, or a \code{TRR}/\code{RTR}/\code{RRT} study in
+which no \code{RRT} subject has complete data -- \code{be_assess()} keeps the
+intra-subject contrast estimate unchanged and signals a warning of class
+\code{pknca_warning_be_isc_period_unbalanced} naming the affected endpoint,
+comparison, non-canceling periods, and affected quantity (the ratio for
+\code{"RSABE"}, the scaled criterion for \code{"NTID"}) wherever that estimate is
+reported or decides (never for decisions that use a model with a period
+term, such as the unscaled \code{"ABE"} fallback or \code{"HVNTID"}).
+
 When a comparison has no usable contrast degrees of freedom -- Satterthwaite
 contrast degrees of freedom below 1 (with a \code{1e-3} tolerance for iterative
 REML precision) or not finite for the default \code{"lmer"} mixed model, or

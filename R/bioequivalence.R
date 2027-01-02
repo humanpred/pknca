@@ -1234,8 +1234,64 @@ print.be_within_var <- function(x, ...) {
 .be_isc_na <- function(cnd = NULL) {
   list(
     pe_log = NA_real_, se = NA_real_, df = NA_real_, n = 0L,
-    gmr_percent = NA_real_, ci_lower = NA_real_, ci_upper = NA_real_
+    gmr_percent = NA_real_, ci_lower = NA_real_, ci_upper = NA_real_,
+    period_weights = stats::setNames(numeric(0), character(0))
   )
+}
+
+# Tolerance for checking whether a net period weight in .be_isc() cancels to 0.
+.be_isc_period_weight_tol <- sqrt(.Machine$double.eps)
+
+# Net weight of each period in the .be_isc() point estimate, computed from the
+# subjects and sequences that enter the estimate (`use`).  Each used subject i
+# in sequence s (of size n_s among m sequences) contributes
+# +1 / (m * n_s * n_{T,i}) per test observation and
+# -1 / (m * n_s * n_{R,i}) per reference observation, so summing by period
+# gives the exact coefficient of each additive period effect in pe_log.
+.be_isc_period_weights <- function(work, subj, seq_id, use,
+                                   reference_value, test_level) {
+  empty <- stats::setNames(numeric(0), character(0))
+  if (nrow(work) == 0L || length(use) == 0L || !any(use)) {
+    return(empty)
+  }
+  if (anyNA(seq_id[use])) {
+    return(empty)
+  }
+  used_idx <- which(use)
+  keep_row <- use[as.integer(subj)] &
+    (work$.trt %in% c(reference_value, test_level))
+  if (!any(keep_row)) {
+    return(empty)
+  }
+  per <- droplevels(as.factor(work$.period[keep_row]))
+  if (nlevels(per) == 0L) {
+    return(empty)
+  }
+  row_u <- match(as.integer(subj)[keep_row], used_idx)
+  is_test <- work$.trt[keep_row] == test_level
+  n_used <- length(used_idx)
+  n_test_u <- tabulate(row_u[is_test], nbins = n_used)
+  n_ref_u <- tabulate(row_u[!is_test], nbins = n_used)
+  sq <- factor(seq_id[use])
+  m <- nlevels(sq)
+  sq_int <- as.integer(sq)
+  n_seq <- tabulate(sq_int, nbins = m)
+  n_arm <- ifelse(is_test, n_test_u[row_u], n_ref_u[row_u])
+  w_row <- ifelse(is_test, 1, -1) / (m * n_seq[sq_int[row_u]] * n_arm)
+  weights <- tapply(w_row, per, sum)
+  weights[is.na(weights)] <- 0
+  stats::setNames(as.numeric(weights), names(weights))
+}
+
+# Period labels whose net weight in .be_isc() does not cancel to zero within
+# `.be_isc_period_weight_tol`.
+.be_isc_unbalanced_periods <- function(period_weights) {
+  if (length(period_weights) == 0L) {
+    return(character(0))
+  }
+  names(period_weights)[
+    !is.na(period_weights) & abs(period_weights) > .be_isc_period_weight_tol
+  ]
 }
 
 # .be_isc(), or all-missing values when it cannot be estimated (see
@@ -1345,9 +1401,13 @@ print.be_within_var <- function(x, ...) {
   pe_log <- mean(seq_mean)
   se <- sqrt(mse * sum(1 / as.vector(table(sq)))) / m
   ci <- exp(pe_log + c(-1, 1) * stats::qt(1 - alpha / 2, df) * se) * 100
+  period_weights <- .be_isc_period_weights(
+    work, subj, seq_id, use, reference_value, test_level
+  )
   list(
     pe_log = pe_log, se = se, df = df, n = n,
-    gmr_percent = exp(pe_log) * 100, ci_lower = ci[1], ci_upper = ci[2]
+    gmr_percent = exp(pe_log) * 100, ci_lower = ci[1], ci_upper = ci[2],
+    period_weights = period_weights
   )
 }
 
@@ -1436,7 +1496,7 @@ print.be_within_var <- function(x, ...) {
       pass = isTRUE(
         unscaled$ci_lower >= 80 && unscaled$ci_upper <= 125 && .be_pe_ok(reg, unscaled$gmr_percent)
       ),
-      report = unscaled, rule = "ABE"
+      report = unscaled, rule = "ABE", uses_isc = FALSE
     )
   } else {
     .be_check_finite(est, c("pe_log", "se", "gmr_percent"))
@@ -1444,7 +1504,7 @@ print.be_within_var <- function(x, ...) {
     list(
       limit_lower = NA_real_, limit_upper = NA_real_, criterion = bound,
       pass = isTRUE(bound <= 0 && .be_pe_ok(reg, est$gmr_percent)),
-      report = est, rule = "RSABE"
+      report = est, rule = "RSABE", uses_isc = TRUE
     )
   }
 }
@@ -1474,7 +1534,7 @@ print.be_within_var <- function(x, ...) {
         !is.na(wv$sw_ratio_ci_upper) && wv$sw_ratio_ci_upper <= reg$sw_ratio_cap &&
         .be_pe_ok(reg, est$gmr_percent)
     ),
-    report = unscaled, rule = "NTID"
+    report = unscaled, rule = "NTID", uses_isc = TRUE
   )
 }
 
@@ -1500,7 +1560,7 @@ print.be_within_var <- function(x, ...) {
         !is.na(wv$sw_ratio_ci_upper) && wv$sw_ratio_ci_upper <= reg$sw_ratio_cap &&
         .be_pe_ok(reg, unscaled$gmr_percent)
     ),
-    report = unscaled, rule = "HVNTID"
+    report = unscaled, rule = "HVNTID", uses_isc = FALSE
   )
 }
 
@@ -2137,6 +2197,80 @@ print.be_within_var <- function(x, ...) {
   .be_signal_reported_warnings(
     tbl, no_within_df, "arms", .be_warn_no_within_df
   )
+}
+
+# Signal `pknca_warning_be_isc_period_unbalanced` naming `endpoint` (when
+# non-empty), the comparison `arm` against `ref_level`, the `periods` whose
+# net weights in the intra-subject contrast estimate do not cancel, and the
+# affected `quantity` (`"the ratio"` for RSABE, `"the scaled criterion"` for
+# NTID).
+.be_warn_isc_period_unbalanced <- function(arm, ref_level, periods,
+                                           endpoint = "",
+                                           quantity = "the ratio") {
+  period_str <- paste(periods, collapse = ", ")
+  period_label <- ngettext(
+    length(periods),
+    sprintf("period %s", period_str),
+    sprintf("periods %s", period_str)
+  )
+  rlang::warn(
+    sprintf(
+      paste(
+        "%s: period effects do not cancel in the intra-subject contrast",
+        "estimate (non-zero net weight for %s), so %s may carry a",
+        "period effect."
+      ),
+      .be_comparison_prefix(arm, ref_level, endpoint = endpoint),
+      period_label,
+      quantity
+    ),
+    class = "pknca_warning_be_isc_period_unbalanced"
+  )
+}
+
+# Signal `pknca_warning_be_isc_period_unbalanced` for each record in
+# `isc_period_unbalanced` whose endpoint and test arm used the intra-subject
+# contrast estimate (`uses_isc` is TRUE for that row of `tbl`).  `quantity`
+# names the affected number (`"the ratio"` for RSABE, `"the scaled criterion"`
+# for NTID).
+.be_signal_isc_period_unbalanced <- function(tbl, isc_period_unbalanced,
+                                             uses_isc,
+                                             quantity = "the ratio") {
+  if (
+    is.null(isc_period_unbalanced) ||
+      length(isc_period_unbalanced) == 0L ||
+      nrow(tbl) == 0L ||
+      !any(uses_isc)
+  ) {
+    return(invisible(NULL))
+  }
+  tbl_ep <- as.character(tbl$endpoint)
+  tbl_test <- as.character(tbl$test)
+  for (entry in isc_period_unbalanced) {
+    if (length(entry$periods) == 0L) {
+      next
+    }
+    ep <- entry$endpoint
+    arm_match <- !is.na(tbl_test) & tbl_test == entry$arm & uses_isc
+    if (is.null(ep) || is.na(ep)) {
+      if (!any(arm_match)) {
+        next
+      }
+      for (e_i in unique(tbl_ep[arm_match])) {
+        .be_warn_isc_period_unbalanced(
+          entry$arm, entry$ref_level, entry$periods,
+          endpoint = if (is.na(e_i)) "" else e_i,
+          quantity = quantity
+        )
+      }
+    } else if (any(!is.na(tbl_ep) & tbl_ep == ep & arm_match)) {
+      .be_warn_isc_period_unbalanced(
+        entry$arm, entry$ref_level, entry$periods,
+        endpoint = ep, quantity = quantity
+      )
+    }
+  }
+  invisible(NULL)
 }
 
 # Upper bound on the column count of the fixed-effects ANOVA design matrix for
@@ -3505,6 +3639,7 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
   rows <- vector("list", length(split_ep$sets))
   aliased_list <- list()
   no_within_list <- list()
+  isc_period_list <- list()
   for (i in seq_along(split_ep$sets)) {
     tl <- names(split_ep$sets)[i]
     sub_fit <- fit$pairs[[tl]]
@@ -3529,6 +3664,10 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
     if (!is.null(nw)) {
       no_within_list <- c(no_within_list, nw)
     }
+    ip <- attr(rows[[i]], "isc_period_unbalanced")
+    if (!is.null(ip)) {
+      isc_period_list <- c(isc_period_list, ip)
+    }
   }
   out <- do.call(rbind, rows)
   rownames(out) <- NULL
@@ -3537,6 +3676,9 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
   }
   if (length(no_within_list) > 0L) {
     attr(out, "no_within_df") <- no_within_list
+  }
+  if (length(isc_period_list) > 0L) {
+    attr(out, "isc_period_unbalanced") <- isc_period_list
   }
   out
 }
@@ -3565,8 +3707,17 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
     attr(fit, "units"), paste(unique(ds_ep$PPTESTCD), collapse = ", ")
   )
   rows <- list()
+  isc_period_list <- list()
   for (tl in test_levels) {
     isc <- .be_isc_or_na(ds_ep, reference_value, tl, alpha)
+    unbal <- .be_isc_unbalanced_periods(isc$period_weights)
+    if (length(unbal) > 0L) {
+      isc_period_list[[length(isc_period_list) + 1L]] <- list(
+        arm = tl,
+        ref_level = reference_value,
+        periods = unbal
+      )
+    }
     isc_test_var <- .be_isc_arm_var(ds_ep, tl)
     tv <- .be_test_var_for(wv, tl)
     m <- model_part$contrasts[[tl]]
@@ -3606,6 +3757,9 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
     if (!is.null(nw)) {
       attr(out, "no_within_df") <- list(nw)
     }
+  }
+  if (length(isc_period_list) > 0L) {
+    attr(out, "isc_period_unbalanced") <- isc_period_list
   }
   out
 }
@@ -4184,6 +4338,7 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
     )
   }
   rows <- list()
+  uses_isc <- logical(nrow(params))
   for (i in seq_len(nrow(params))) {
     p <- params[i, , drop = FALSE]
     wv <- .be_wv_from_params(p, if (identical(reg$est_method, "isc")) "isc_" else "")
@@ -4211,6 +4366,7 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
       )
     }
     dec <- .be_decide(est, wv, reg, alpha, unscaled = model_est, endpoint_rule = rules[[as.character(p$endpoint)]])
+    uses_isc[i] <- identical(reg$est_method, "isc") && isTRUE(dec$uses_isc)
     row_units <-
       if ("units" %in% names(p)) as.character(p$units) else NA_character_
     row_design <- if (length(design) == 1L) design else design[i]
@@ -4235,6 +4391,15 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
   }
   .be_signal_aliased_period(out, attr(params, "aliased_period"))
   .be_signal_no_within_df(out, attr(params, "no_within_df"))
+  isc_quantity <- if (identical(reg$scaling, "ntid")) {
+    "the scaled criterion"
+  } else {
+    "the ratio"
+  }
+  .be_signal_isc_period_unbalanced(
+    out, attr(params, "isc_period_unbalanced"),
+    uses_isc = uses_isc, quantity = isc_quantity
+  )
   out
 }
 
@@ -4454,6 +4619,7 @@ be_fit_models <- function(object, reference_col, reference_value,
   params <- list()
   aliased_period <- list()
   no_within_df <- list()
+  isc_period_unbalanced <- list()
   ep_repeated <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
   ep_fda <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
   for (ep in ds$endpoints) {
@@ -4487,6 +4653,9 @@ be_fit_models <- function(object, reference_col, reference_value,
     no_within_df <- .be_append_endpoint_records(
       no_within_df, attr(p, "no_within_df"), ep
     )
+    isc_period_unbalanced <- .be_append_endpoint_records(
+      isc_period_unbalanced, attr(p, "isc_period_unbalanced"), ep
+    )
     params[[length(params) + 1]] <- p
   }
   all_params <- do.call(rbind, params)
@@ -4495,6 +4664,9 @@ be_fit_models <- function(object, reference_col, reference_value,
   }
   if (length(no_within_df) > 0L) {
     attr(all_params, "no_within_df") <- no_within_df
+  }
+  if (length(isc_period_unbalanced) > 0L) {
+    attr(all_params, "isc_period_unbalanced") <- isc_period_unbalanced
   }
   row_design <-
     if (
@@ -5090,6 +5262,21 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' `pknca_error_be_fda_model_unavailable` and other decision frameworks, such
 #' as `"ABE"`, stop with `pknca_error_be_estimate_not_finite`).
 #'
+#' The unweighted mean of sequence means used by the FDA intra-subject
+#' contrasts cancels additive period effects only when every period has zero
+#' net weight across the sequences entering the estimate (which holds for
+#' standard balanced-sequence designs such as `TR`/`RT`, `TRTR`/`RTRT`,
+#' `TRT`/`RTR`, and complete `TRR`/`RTR`/`RRT`, even with unequal subject
+#' counts per sequence).  When any period has a non-zero net weight -- for
+#' example a two-sequence `TRR`/`RTR` study, or a `TRR`/`RTR`/`RRT` study in
+#' which no `RRT` subject has complete data -- `be_assess()` keeps the
+#' intra-subject contrast estimate unchanged and signals a warning of class
+#' `pknca_warning_be_isc_period_unbalanced` naming the affected endpoint,
+#' comparison, non-canceling periods, and affected quantity (the ratio for
+#' `"RSABE"`, the scaled criterion for `"NTID"`) wherever that estimate is
+#' reported or decides (never for decisions that use a model with a period
+#' term, such as the unscaled `"ABE"` fallback or `"HVNTID"`).
+#'
 #' When a comparison has no usable contrast degrees of freedom -- Satterthwaite
 #' contrast degrees of freedom below 1 (with a `1e-3` tolerance for iterative
 #' REML precision) or not finite for the default `"lmer"` mixed model, or
@@ -5491,7 +5678,8 @@ print.summary_be_assess <- function(x, ...) {
   "pknca_warning_be_few_replicated_subjects",
   "pknca_warning_be_nonpositive_dropped",
   "pknca_warning_be_trt_aliased_period",
-  "pknca_warning_be_no_within_df"
+  "pknca_warning_be_no_within_df",
+  "pknca_warning_be_isc_period_unbalanced"
 )
 
 # Keep a warning whose class matches `classes` in `collector` and muffle it.
