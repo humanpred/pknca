@@ -3896,8 +3896,9 @@ analysis that relied on the generated intervals:
     observations at or before the end of the last dose, and failed fits) rather
     than returning the input flags verbatim;
   * marks missing concentrations, BLQ/zero concentrations under `"log-linear"`,
-    and intervals whose half-life failed or was excluded via `exclude()` as
-    `FALSE` (matching `get_halflife_fit()`);
+    BLQ concentrations without an LLOQ under `"tobit"`, and intervals whose
+    half-life failed or was excluded via `exclude()` as `FALSE` (matching
+    `get_halflife_fit()`);
   * compares `start + lambda.z.time.first` and `start + lambda.z.time.last`
     against observation times within floating-point tolerance (`time_same()`),
     so boundary observations are not dropped by round-trip arithmetic;

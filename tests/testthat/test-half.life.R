@@ -7335,6 +7335,263 @@ test_that("get_halflife_points snaps sparse replicates per subject at interval e
   expect_identical(pts_noisy, c(rep(FALSE, 6), rep(TRUE, 9)))
 })
 
+test_that("get_halflife_points() omits Tobit BLQ observations without an LLOQ", {
+  # Interior BLQ observation without LLOQ, plus terminal BLQ with LLOQ
+  d1 <- data.frame(
+    ID = 1,
+    time = c(0, 1, 2, 4, 8, 10, 12, 16, 24),
+    conc = c(0, 10, 8, 5.5, 2.6, 0, 1.2, 0.55, 0),
+    lloq = c(0.1, 0.1, 0.1, 0.1, 0.1, NA_real_, 0.1, 0.1, 0.1)
+  )
+  o1 <- PKNCAdata(
+    PKNCAconc(d1, conc ~ time | ID, lloq = "lloq"),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(hl_method = "tobit", conc.blq = "keep", progress = FALSE)
+  )
+  expect_warning(
+    r1 <- pk.nca(o1),
+    class = "pknca_warning_tobit_lloq_na",
+    regexp = "Leaving 1 BLQ observation"
+  )
+  df1 <- as.data.frame(r1)
+  expected1 <- c(FALSE, FALSE, FALSE, FALSE, TRUE, FALSE, TRUE, TRUE, TRUE)
+  expect_no_warning(pts1_res <- get_halflife_points(r1))
+  expect_equal(pts1_res, expected1)
+  expect_equal(
+    sum(pts1_res),
+    df1$PPORRES[df1$PPTESTCD == "lambda.z.n.points"]
+  )
+  expect_warning(
+    pts1_data <- get_halflife_points(o1),
+    class = "pknca_warning_tobit_lloq_na",
+    regexp = "Leaving 1 BLQ observation"
+  )
+  expect_equal(pts1_data, expected1)
+
+  # Interior BLQ observation without LLOQ, no terminal BLQ
+  d2 <- data.frame(
+    ID = 1,
+    time = 0:5,
+    conc = c(0, 16, 8, 0, 2, 1),
+    lloq = c(1, 1, 1, NA_real_, 1, 1)
+  )
+  o2 <- PKNCAdata(
+    PKNCAconc(d2, conc ~ time | ID, lloq = "lloq"),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(hl_method = "tobit", progress = FALSE)
+  )
+  expect_warning(
+    r2 <- pk.nca(o2),
+    class = "pknca_warning_tobit_lloq_na",
+    regexp = "Leaving 1 BLQ observation"
+  )
+  df2 <- as.data.frame(r2)
+  expected2 <- c(FALSE, FALSE, TRUE, FALSE, TRUE, TRUE)
+  expect_no_warning(pts2_res <- get_halflife_points(r2))
+  expect_equal(pts2_res, expected2)
+  expect_equal(
+    sum(pts2_res),
+    df2$PPORRES[df2$PPTESTCD == "lambda.z.n.points"]
+  )
+  expect_warning(
+    pts2_data <- get_halflife_points(o2),
+    class = "pknca_warning_tobit_lloq_na",
+    regexp = "Leaving 1 BLQ observation"
+  )
+  expect_equal(pts2_data, expected2)
+
+  # Manual selection with an interior BLQ observation missing LLOQ
+  d_man <- d2
+  d_man$incl <- c(FALSE, TRUE, TRUE, TRUE, TRUE, TRUE)
+  o_man <- PKNCAdata(
+    PKNCAconc(d_man, conc ~ time | ID, lloq = "lloq", include_half.life = "incl"),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(hl_method = "tobit", progress = FALSE)
+  )
+  expect_warning(
+    r_man <- pk.nca(o_man),
+    class = "pknca_warning_tobit_lloq_na",
+    regexp = "Leaving 1 BLQ observation"
+  )
+  df_man <- as.data.frame(r_man)
+  expected_man <- c(FALSE, TRUE, TRUE, FALSE, TRUE, TRUE)
+  expect_no_warning(pts_man <- get_halflife_points(r_man))
+  expect_equal(pts_man, expected_man)
+  expect_equal(
+    sum(pts_man),
+    df_man$PPORRES[df_man$PPTESTCD == "lambda.z.n.points"]
+  )
+
+  # Sparse PK with an interior BLQ time whose samples lack LLOQ
+  d_sp <- data.frame(
+    ID = seq_len(12),
+    time = rep(0:5, each = 2),
+    conc = rep(c(0, 16, 8, 0, 2, 1), each = 2),
+    lloq = rep(c(1, 1, 1, NA_real_, 1, 1), each = 2)
+  )
+  o_sp <- PKNCAdata(
+    PKNCAconc(d_sp, conc ~ time | ID, sparse = TRUE, lloq = "lloq"),
+    intervals = data.frame(start = 0, end = Inf, half.life = TRUE),
+    options = list(hl_method = "tobit", progress = FALSE)
+  )
+  expect_warning(
+    r_sp <- pk.nca(o_sp),
+    class = "pknca_warning_tobit_lloq_na",
+    regexp = "Leaving 1 BLQ observation"
+  )
+  expected_sp <- rep(c(FALSE, FALSE, TRUE, FALSE, TRUE, TRUE), each = 2)
+  expect_no_warning(pts_sp <- get_halflife_points(r_sp))
+  expect_equal(pts_sp, expected_sp)
+})
+
+test_that("get_halflife_points() count equals lambda.z.n.points over random Tobit profiles with BLQ", {
+  set.seed(149)
+  times <- c(0, 0.5, 1, 2, 4, 6, 8, 12, 16, 24)
+  n_profiles <- 40L
+  n_with_blq <- 0L
+  n_with_interior_na_lloq_blq <- 0L
+
+  for (i in seq_len(n_profiles)) {
+    k_el <- stats::runif(1, min = 0.08, max = 0.25)
+    c_peak <- stats::runif(1, min = 8, max = 25)
+    conc_true <- c_peak * exp(-k_el * pmax(times - 1, 0))
+    conc <- conc_true * exp(stats::rnorm(length(times), sd = 0.08))
+    conc[1] <- 0
+    conc[2] <- c_peak * stats::runif(1, min = 0.4, max = 0.8)
+
+    lloq_val <- stats::runif(1, min = 0.3, max = 1.5)
+    lloq <- rep(lloq_val, length(times))
+    # Censor values below LLOQ (either 0 or positive < LLOQ)
+    below <- conc < lloq_val
+    conc[below] <- ifelse(stats::runif(sum(below)) < 0.8, 0, conc[below])
+    # Inject interior BLQ points and missing LLOQs on both BLQ and measured rows
+    blq_idx <- sample(4:9, size = sample(1:2, 1))
+    conc[blq_idx] <- 0
+    na_lloq_idx <- sample(seq_along(times), size = sample(1:3, 1))
+    lloq[na_lloq_idx] <- NA_real_
+    if (i %% 3L == 0L) {
+      # Ensure an interior BLQ without LLOQ occurs regularly
+      mid_idx <- sample(5:8, size = 1)
+      conc[mid_idx] <- 0
+      lloq[mid_idx] <- NA_real_
+    }
+    if (i %% 5L == 0L) {
+      conc[sample(3:9, size = 1)] <- NA_real_
+    }
+
+    d <- data.frame(ID = 1L, time = times, conc = conc, lloq = lloq)
+    o_conc <- PKNCAconc(d, conc ~ time | ID, lloq = "lloq")
+    o_dose <-
+      if (i %% 4L == 0L) {
+        PKNCAdose(
+          data.frame(ID = 1L, dose = 100, time = 0, duration = 1),
+          dose ~ time | ID,
+          route = "intravascular",
+          duration = "duration"
+        )
+      } else if (i %% 4L == 1L) {
+        PKNCAdose(data.frame(ID = 1L, dose = 100, time = 0), dose ~ time | ID)
+      } else {
+        NULL
+      }
+    opts <- list(
+      hl_method = "tobit",
+      allow.tmax.in.half.life = (i %% 2L == 0L),
+      min.hl.start.time = if (i %% 6L == 0L) 2 else 0,
+      progress = FALSE
+    )
+    ivl <- data.frame(start = 0, end = Inf, half.life = TRUE)
+    o_data <-
+      if (is.null(o_dose)) {
+        PKNCAdata(o_conc, intervals = ivl, options = opts)
+      } else {
+        PKNCAdata(o_conc, o_dose, intervals = ivl, options = opts)
+      }
+    o_nca <- suppressWarnings(pk.nca(o_data))
+    res_df <- as.data.frame(o_nca)
+    hl <- res_df$PPORRES[res_df$PPTESTCD == "half.life"]
+    n_pts <- res_df$PPORRES[res_df$PPTESTCD == "lambda.z.n.points"]
+    n_blq <- res_df$PPORRES[res_df$PPTESTCD == "lambda.z.n.points.blq"]
+    t_first <- res_df$PPORRES[res_df$PPTESTCD == "lambda.z.time.first"]
+    t_last <- res_df$PPORRES[res_df$PPTESTCD == "lambda.z.time.last"]
+
+    expect_no_warning(pts <- get_halflife_points(o_nca))
+    if (is.na(hl)) {
+      expect_equal(pts, rep(FALSE, nrow(d)))
+    } else {
+      expect_equal(sum(pts), n_pts)
+      expect_equal(sum(pts & !is.na(d$lloq) & d$conc < d$lloq), n_blq)
+      expect_false(any(pts & is.na(d$conc)))
+      expect_false(any(pts & is.na(d$lloq) & d$conc <= 0))
+      if (n_blq > 0) {
+        n_with_blq <- n_with_blq + 1L
+      }
+      has_interior_drop <- any(
+        !is.na(d$conc) & d$conc <= 0 & is.na(d$lloq) &
+          d$time > t_first & d$time < t_last
+      )
+      if (has_interior_drop) {
+        n_with_interior_na_lloq_blq <- n_with_interior_na_lloq_blq + 1L
+      }
+    }
+  }
+  expect_gte(n_with_blq, 10L)
+  expect_gte(n_with_interior_na_lloq_blq, 5L)
+})
+
+test_that("hl_fit_points() and warn_tobit_blq_na_lloq() handle degenerate Tobit inputs", {
+  # Empty input
+  pts_empty <- PKNCA:::hl_fit_points(
+    conc = numeric(0), time = numeric(0), lloq = 0.1, is_tobit = TRUE,
+    time.dose = NULL, duration.dose = 0, manual_selection = FALSE,
+    check = FALSE
+  )
+  expect_equal(nrow(pts_empty$data_tobit), 0L)
+  expect_equal(nrow(pts_empty$tobit_dropped), 0L)
+
+  # All-NA concentrations
+  pts_na <- PKNCA:::hl_fit_points(
+    conc = c(NA_real_, NA_real_), time = c(1, 2), lloq = c(0.1, NA_real_),
+    is_tobit = TRUE, time.dose = NULL, duration.dose = 0,
+    manual_selection = FALSE, check = FALSE
+  )
+  expect_equal(nrow(pts_na$data_tobit), 0L)
+  expect_equal(nrow(pts_na$tobit_dropped), 0L)
+
+  # Single BLQ point with NA lloq is moved to tobit_dropped
+  pts_one_blq <- PKNCA:::hl_fit_points(
+    conc = 0, time = 1, lloq = NA_real_, is_tobit = TRUE,
+    time.dose = NULL, duration.dose = 0, manual_selection = FALSE,
+    check = FALSE
+  )
+  expect_equal(nrow(pts_one_blq$data_tobit), 0L)
+  expect_equal(nrow(pts_one_blq$tobit_dropped), 1L)
+  expect_equal(pts_one_blq$tobit_dropped$idx, 1L)
+
+  # Single measured point with NA lloq stays in data_tobit as above-LLOQ
+  pts_one_meas <- PKNCA:::hl_fit_points(
+    conc = 5, time = 1, lloq = NA_real_, is_tobit = TRUE,
+    time.dose = NULL, duration.dose = 0, manual_selection = FALSE,
+    check = FALSE
+  )
+  expect_equal(nrow(pts_one_meas$data_tobit), 1L)
+  expect_false(pts_one_meas$data_tobit$mask_blq)
+  expect_equal(nrow(pts_one_meas$tobit_dropped), 0L)
+
+  # Warning helper: 0 is silent; 1 and 2 warn with singular/plural wording
+  expect_no_warning(PKNCA:::warn_tobit_blq_na_lloq(0L))
+  expect_warning(
+    PKNCA:::warn_tobit_blq_na_lloq(1L),
+    class = "pknca_warning_tobit_lloq_na",
+    regexp = "Leaving 1 BLQ observation without an LLOQ out of the Tobit half-life fit"
+  )
+  expect_warning(
+    PKNCA:::warn_tobit_blq_na_lloq(2L),
+    class = "pknca_warning_tobit_lloq_na",
+    regexp = "Leaving 2 BLQ observations without an LLOQ out of the Tobit half-life fit"
+  )
+})
+
 test_that("pknca_warning_tobit_no_convergence fires only for chosen fit or once when no fit is chosen", {
   conc_tobit <- c(10, 8, 6.5, 5, 4, 3.3, 0)
   time_tobit <- 0:6

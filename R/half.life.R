@@ -533,7 +533,7 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
   } else {
     if (manually.selected.points) {
       attr(ret, "method") <- "Lambda z: Manual selection"
-      data_tobit <- drop_tobit_blq_na_lloq(data_tobit)
+      warn_tobit_blq_na_lloq(nrow(points$tobit_dropped))
       # Use data_tobit as-is (all non-NA points, no tmax filter applied again)
       if (nrow(data_tobit) == 0) {
         rlang::warn(
@@ -577,7 +577,14 @@ pk.calc.half.life <- function(conc, time, tmax, tlast,
           allow.tmax.in.half.life = allow.tmax.in.half.life,
           min.hl.start.time = min.hl.start.time
         )
-      dfK_all <- drop_tobit_blq_na_lloq(dfK_all)
+      dropped_candidates <-
+        filter_hl_candidates(
+          data = points$tobit_dropped,
+          tmax = ret$tmax,
+          allow.tmax.in.half.life = allow.tmax.in.half.life,
+          min.hl.start.time = min.hl.start.time
+        )
+      warn_tobit_blq_na_lloq(nrow(dropped_candidates))
 
       start_rows <-
         hl_candidate_start_rows(
@@ -661,8 +668,7 @@ pknca_concept(pk.calc.half.life) <- "half_life"
 
 # Filter candidate half-life observations to those at/after tmax and
 # min.hl.start.time, sorted ascending by time.  Shared between log-linear and
-# Tobit automatic selection; Tobit subsequently drops BLQ rows without an LLOQ
-# via drop_tobit_blq_na_lloq().
+# Tobit automatic selection.
 filter_hl_candidates <- function(data, tmax, allow.tmax.in.half.life, min.hl.start.time) {
   time_num <- as.numeric(data$time)
   tmax_num <- as.numeric(tmax)
@@ -788,13 +794,9 @@ select_half_life_fit <- function(candidates,
   candidates[mask, , drop = FALSE]
 }
 
-# Drop BLQ observations (conc <= 0) that have a missing LLOQ, because a
-# censored observation needs a limit for the Tobit likelihood.  Measured
-# concentrations (conc > 0) with a missing LLOQ are kept as above-LLOQ
-# observations.  Signals one classed warning per call with the count dropped.
-drop_tobit_blq_na_lloq <- function(data, call = rlang::caller_env()) {
-  drop <- is.na(data$lloq) & data$conc <= 0
-  n_drop <- sum(drop)
+# Signal one classed warning when candidate BLQ observations without an LLOQ
+# are left out of the Tobit half-life fit.
+warn_tobit_blq_na_lloq <- function(n_drop, call = rlang::caller_env()) {
   if (n_drop > 0L) {
     rlang::warn(
       sprintf(
@@ -805,9 +807,8 @@ drop_tobit_blq_na_lloq <- function(data, call = rlang::caller_env()) {
       class = "pknca_warning_tobit_lloq_na",
       call = call
     )
-    data <- data[!drop, , drop = FALSE]
   }
-  data
+  invisible(NULL)
 }
 
 # Exclude points at or before the latest end of any dose
@@ -919,14 +920,15 @@ hl_start_time_note <- function(min.hl.start.time) {
 }
 
 # The points a half-life fit chooses its window from.  For the log-linear
-# method these are the concentrations above zero after the BLQ and missing-value
-# rules (`check = TRUE`); for Tobit, every observation with a concentration and
-# a time, with its LLOQ (a concentration at or below zero is censored).  Neither
-# keeps a point at or before the end of the last dose, because the drug is
-# still entering the body.  `idx` is each point's position in `conc`, and
-# `data_measured` is the log-linear set before the end-of-dose filter, from
-# which tmax and tlast are found.  `call` is the function an error is reported
-# from.
+# method these are the concentrations above zero after the BLQ and
+# missing-value rules (`check = TRUE`); for Tobit, every observation with a
+# concentration and a time, with its LLOQ (a concentration at or below zero is
+# censored, and a BLQ observation without an LLOQ is dropped into
+# `tobit_dropped` because it cannot be left-censored).  Neither keeps a point
+# at or before the end of the last dose, because the drug is still entering
+# the body.  `idx` is each point's position in `conc`, and `data_measured` is
+# the log-linear set before the end-of-dose filter, from which tmax and tlast
+# are found.  `call` is the function an error is reported from.
 hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
                           manual_selection, check, options = list(),
                           call = rlang::caller_env()) {
@@ -949,6 +951,7 @@ hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
   data_measured <- data
 
   data_tobit <- NULL
+  tobit_dropped <- NULL
   if (is_tobit) {
     lloq_vec <- if (length(lloq) == 1) rep(as.numeric(lloq), length(conc)) else as.numeric(lloq)
     keep_tobit <- !is.na(conc) & !is.na(time)
@@ -959,7 +962,8 @@ hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
       idx = idx[keep_tobit]
     )
     # Measured concentrations (> 0) with NA lloq are treated as above the LLOQ;
-    # BLQ observations (<= 0) with NA lloq are dropped before fitting.
+    # BLQ observations (<= 0) with NA lloq cannot be censored and are dropped
+    # after the end-of-dose check.
     data_tobit$mask_blq <- !is.na(data_tobit$lloq) & data_tobit$conc < data_tobit$lloq
     data_tobit$log_lloq <- log(data_tobit$lloq)
     # -Inf for a concentration at or below zero; mask_blq governs usage
@@ -973,6 +977,9 @@ hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
         time_all = time,
         call = call
       )
+    blq_na_lloq <- is.na(data_tobit$lloq) & data_tobit$conc <= 0
+    tobit_dropped <- data_tobit[blq_na_lloq, , drop = FALSE]
+    data_tobit <- data_tobit[!blq_na_lloq, , drop = FALSE]
   }
   data <-
     filter_hl_after_dose(
@@ -983,7 +990,12 @@ hl_fit_points <- function(conc, time, lloq, is_tobit, time.dose, duration.dose,
       time_all = time,
       call = call
     )
-  list(data_measured = data_measured, data = data, data_tobit = data_tobit)
+  list(
+    data_measured = data_measured,
+    data = data,
+    data_tobit = data_tobit,
+    tobit_dropped = tobit_dropped
+  )
 }
 
 # Which observations a half-life calculation receives:  with include_half.life
