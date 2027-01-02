@@ -861,18 +861,17 @@ choose.auc.intervals <- function(time.conc, time.dosing,
   }
   time.dosing <- interval_dose_times(time_dosing_given)$time
   time.conc <- sort_unique_time(as.numeric(time.conc))
-  ret <- empty_interval_specification()
   if (length(time.dosing) == 0) {
     rlang::warn(
       "No dose times are available, so no intervals can be generated",
       class = "pknca_warning_no_dose_times_for_group"
     )
-    return(ret)
+    return(empty_interval_specification())
   }
   # Every interval needs a sample within it, so a group with no samples after
   # its first dose has nothing to calculate
   if (!any(time.conc > min(time.dosing) & !time_same(time.conc, min(time.dosing)))) {
-    return(ret)
+    return(empty_interval_specification())
   }
   build <- function(start, end, dosing) {
     if (identical(method, "legacy")) {
@@ -924,7 +923,7 @@ choose.auc.intervals <- function(time.conc, time.dosing,
   if (!is.null(found$change_warning)) {
     rlang::cnd_signal(found$change_warning)
   }
-  pieces <- list(ret)
+  pieces <- list()
   for (n in seq_len(length(time.dosing) - 1)) {
     pieces <-
       c(pieces, list(interval_between_doses(time.conc, time.dosing, n, build, tolerance_fraction)))
@@ -942,11 +941,15 @@ choose.auc.intervals <- function(time.conc, time.dosing,
       class = "pknca_warning_no_tau_for_intervals"
     )
   }
-  ret <- dplyr::bind_rows(c(pieces, last_dose$pieces))
-  if (nrow(ret) == 0) {
-    return(ret)
+  all_pieces <-
+    Filter(is_nonempty_interval_piece, c(pieces, last_dose$pieces))
+  if (length(all_pieces) == 0L) {
+    return(empty_interval_specification())
   }
-  check.interval.specification(ret)
+  if (length(all_pieces) == 1L) {
+    return(all_pieces[[1L]])
+  }
+  check.interval.specification(dplyr::bind_rows(all_pieces))
 }
 
 # Sorted, unique dose times (see sort_unique_time()), with the nominal time of

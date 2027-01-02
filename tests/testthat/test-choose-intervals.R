@@ -2682,6 +2682,23 @@ test_that("time_same matches equal infinite values and keeps NA as NA", {
   )
 })
 
+test_that("choose.auc.intervals() handles empty multiple-dose and single-piece paths", {
+  # Multiple doses where no interval has boundary/post-last-dose samples
+  ret_empty <- choose.auc.intervals(time.conc = 12, time.dosing = c(0, 24))
+  expect_equal(nrow(ret_empty), 0L)
+  expect_identical(names(ret_empty), names(PKNCA:::empty_interval_specification()))
+
+  # Multiple doses producing a single interval piece (steady state after last dose)
+  ret_one <- choose.auc.intervals(
+    time.conc = c(24, 30, 48),
+    time.dosing = c(0, 24)
+  )
+  expect_identical(
+    ret_one,
+    pknca_interval_table(24, 48, dosing = "steady_state")
+  )
+})
+
 test_that("canonical_time collapses floating-point-equivalent times and handles degenerate inputs", {
   # Degenerate inputs
   expect_identical(canonical_time(numeric(0)), numeric(0))

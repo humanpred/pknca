@@ -3919,6 +3919,16 @@ analysis that relied on the generated intervals:
   seconds instead of 6.6, and later calls about 1 second instead of 3
   (@billdenney).
 
+* Automatic interval setup in `PKNCAdata()`, `choose.auc.intervals()`,
+  `pknca_interval_table()`, and `check.interval.specification()` is faster,
+  with the same intervals and warnings.  `choose.auc.intervals()` builds an
+  empty interval template only when no intervals are found,
+  `pknca_interval_table()` caches each context's parameters and imputation in
+  the parameter registry cache and applies them to each interval's `start` and
+  `end`, and `check.interval.specification()` adds absent parameter columns in
+  one assignment.  For 100 single-dose profiles, `PKNCAdata()` drops from about
+  6.7 seconds to about 0.2 seconds.
+
 * `pknca_exclude_rules()` and the exclusion rule builders look up parameter
   renames once per rule (repeat calls about 9 times faster).
 

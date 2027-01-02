@@ -973,3 +973,270 @@ test_that("PKNCAdata() requires PPTESTCD and PPORRESU columns in units", {
   o_data <- PKNCAdata(o_conc, o_dose, units = good_units)
   expect_identical(o_data$units, good_units)
 })
+
+pknca_test_warn_store <- new.env(parent = emptyenv())
+
+pknca_test_record_warning <- function(w) {
+  n <- length(pknca_test_warn_store$warnings) + 1L
+  pknca_test_warn_store$warnings[[n]] <- list(
+    class = class(w),
+    message = conditionMessage(w)
+  )
+  invokeRestart("muffleWarning")
+}
+
+pknca_test_capture_warnings <- function(expr) {
+  pknca_test_warn_store$warnings <- list()
+  val <- withCallingHandlers(expr, warning = pknca_test_record_warning)
+  list(value = val, warnings = pknca_test_warn_store$warnings)
+}
+
+pknca_test_mixed_schedule_data <- function() {
+  conc_rows <- list(
+    # Single dose at 0 (extravascular)
+    data.frame(
+      subject = "single_0",
+      time = c(0, 1, 2, 4, 8, 24),
+      conc = c(0, 10, 8, 5, 2, 0.5)
+    ),
+    # Single dose at 24 (extravascular)
+    data.frame(
+      subject = "single_24",
+      time = c(24, 25, 26, 28, 32, 48),
+      conc = c(0, 10, 8, 5, 2, 0.5)
+    ),
+    # Repeated regular doses (first_dose, multiple, steady_state)
+    data.frame(
+      subject = "regular_md",
+      time = c(0, 1, 4, 12, 24, 25, 28, 36, 48, 72, 73, 76, 84, 96),
+      conc = c(0, 8, 5, 2, 1, 9, 6, 3, 1.5, 1.5, 10, 7, 3.5, 1.5)
+    ),
+    # Irregular doses without an identifiable tau
+    data.frame(
+      subject = "irregular_no_tau",
+      time = c(0, 1, 5, 6, 10, 37, 40, 50),
+      conc = c(0, 8, 3, 9, 5, 0.5, 10, 2)
+    ),
+    # Regimen change (by-segment intervals)
+    data.frame(
+      subject = "regimen_change",
+      time = c(0, 1, 4, 8, 12, 24, 36, 48, 49, 52, 60, 72, 96, 97, 100, 108, 120),
+      conc = c(0, 8, 5, 3, 2, 2, 2, 2, 10, 7, 4, 2, 1, 9, 6, 3, 1)
+    ),
+    # Steady state with one dose record
+    data.frame(
+      subject = "ss_one_dose",
+      time = c(143.9, 145, 146, 148, 152, 168),
+      conc = c(1.5, 10, 8, 5, 2.5, 1.5)
+    ),
+    # IV bolus single dose
+    data.frame(
+      subject = "bolus_single",
+      time = c(0.1, 0.5, 1, 2, 4, 8, 24),
+      conc = c(20, 16, 12, 8, 4, 2, 0.5)
+    ),
+    # IV bolus repeated doses
+    data.frame(
+      subject = "bolus_md",
+      time = c(0, 0.2, 1, 4, 12, 24, 24.2, 25, 28, 36, 48, 48.2, 49, 52, 60, 72),
+      conc = c(0, 20, 12, 5, 2, 1, 21, 13, 6, 2.5, 1.2, 21, 13, 6, 2.5, 1.2)
+    ),
+    # IV short infusion
+    data.frame(
+      subject = "infusion_short",
+      time = c(0, 0.5, 1, 2, 4, 8, 24),
+      conc = c(0, 8, 15, 10, 5, 2, 0.4)
+    ),
+    # IV continuous infusion
+    data.frame(
+      subject = "infusion_cont",
+      time = c(0, 1, 2, 4, 8, 24),
+      conc = c(0, 4, 7, 9, 10, 10)
+    ),
+    # Group with no samples after its dose
+    data.frame(
+      subject = "no_samples_after",
+      time = c(0, 5, 10),
+      conc = c(0, 0, 0)
+    ),
+    # Repeated doses with a late sample past last_dose + tau
+    data.frame(
+      subject = "late_sample",
+      time = c(0, 1, 4, 12, 24, 48, 49, 52, 60, 72, 96, 120),
+      conc = c(0, 8, 5, 2, 1, 1, 9, 6, 3, 1.2, 0.4, 0.1)
+    )
+  )
+  dose_rows <- list(
+    data.frame(subject = "single_0", time = 0, dose = 100, route = "extravascular", duration = 0),
+    data.frame(subject = "single_24", time = 24, dose = 100, route = "extravascular", duration = 0),
+    data.frame(subject = "regular_md", time = c(0, 24, 48, 72), dose = 100, route = "extravascular", duration = 0),
+    data.frame(subject = "irregular_no_tau", time = c(0, 5, 37), dose = 100, route = "extravascular", duration = 0),
+    data.frame(subject = "regimen_change", time = c(0, 12, 24, 36, 48, 72, 96), dose = 100, route = "extravascular", duration = 0),
+    data.frame(subject = "ss_one_dose", time = 144, dose = 100, route = "extravascular", duration = 0),
+    data.frame(subject = "bolus_single", time = 0, dose = 100, route = "intravascular", duration = 0),
+    data.frame(subject = "bolus_md", time = c(0, 24, 48), dose = 100, route = "intravascular", duration = 0),
+    data.frame(subject = "infusion_short", time = 0, dose = 100, route = "intravascular", duration = 1),
+    data.frame(subject = "infusion_cont", time = 0, dose = 100, route = "intravascular", duration = 24),
+    data.frame(subject = "no_samples_after", time = 10, dose = 100, route = "extravascular", duration = 0),
+    data.frame(subject = "late_sample", time = c(0, 24, 48), dose = 100, route = "extravascular", duration = 0)
+  )
+  list(d_conc = do.call(rbind, conc_rows), d_dose = do.call(rbind, dose_rows))
+}
+
+pknca_test_custom_auto_param <- function(conc) {
+  max(conc)
+}
+
+test_that("PKNCAdata() automatic intervals match single-group runs across mixed schedules", {
+  mixed <- pknca_test_mixed_schedule_data()
+  o_conc <- PKNCAconc(mixed$d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(
+    mixed$d_dose, dose ~ time | subject,
+    route = "route", duration = "duration"
+  )
+
+  for (imp in list(NA_character_, "start_conc0")) {
+    whole <- pknca_test_capture_warnings(PKNCAdata(o_conc, o_dose, impute = imp))
+    subjects <- unique(mixed$d_conc$subject)
+    solo_intervals <- list()
+    solo_warnings <- list()
+    for (s in subjects) {
+      sub_conc <- PKNCAconc(
+        mixed$d_conc[mixed$d_conc$subject == s, , drop = FALSE],
+        conc ~ time | subject
+      )
+      sub_dose <- PKNCAdose(
+        mixed$d_dose[mixed$d_dose$subject == s, , drop = FALSE],
+        dose ~ time | subject,
+        route = "route", duration = "duration"
+      )
+      if (identical(s, "no_samples_after")) {
+        pknca_test_warn_store$warnings <- list()
+        expect_error(
+          withCallingHandlers(
+            PKNCAdata(sub_conc, sub_dose, impute = imp),
+            warning = pknca_test_record_warning
+          ),
+          class = "pknca_error_no_intervals"
+        )
+        solo_warnings <- c(solo_warnings, pknca_test_warn_store$warnings)
+      } else {
+        res_s <- pknca_test_capture_warnings(
+          PKNCAdata(sub_conc, sub_dose, impute = imp)
+        )
+        solo_intervals[[length(solo_intervals) + 1L]] <- res_s$value$intervals
+        solo_warnings <- c(solo_warnings, res_s$warnings)
+      }
+    }
+    expected_intervals <- dplyr::bind_rows(solo_intervals)
+    expect_identical(whole$value$intervals, expected_intervals)
+    expect_identical(whole$warnings, solo_warnings)
+    expect_equal(length(whole$warnings), 3L)
+    expect_equal(
+      whole$warnings[[1L]]$class[1L],
+      "pknca_warning_no_tau_for_intervals"
+    )
+    expect_equal(
+      whole$warnings[[2L]]$class[1L],
+      "pknca_warning_intervals_by_segment"
+    )
+    expect_equal(
+      whole$warnings[[3L]]$class[1L],
+      "pknca_warning_no_intervals_limited_data"
+    )
+  }
+})
+
+test_that("PKNCAdata() reflects newly registered parameters and changed options across calls", {
+  # Restore options directly and after local_interval_cols() runs, so
+  # single.dose.aucs does not pick up the temporary parameter on exit.
+  saved_opts <- PKNCA.options()
+  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
+  local_interval_cols()
+
+  d_conc <- data.frame(
+    subject = rep(1:2, each = 6L),
+    time = rep(c(0, 1, 2, 4, 8, 24), 2L),
+    conc = rep(c(0, 10, 8, 5, 2, 0.5), 2L)
+  )
+  d_dose <- data.frame(subject = 1:2, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject)
+
+  first_data <- PKNCAdata(o_conc, o_dose)
+  expect_false("pknca_test_auto_param" %in% names(first_data$intervals))
+
+  assign(
+    "pknca_test_custom_auto_param",
+    pknca_test_custom_auto_param,
+    envir = globalenv()
+  )
+  withr::defer(rm("pknca_test_custom_auto_param", envir = globalenv()))
+  add.interval.col(
+    "pknca_test_auto_param",
+    FUN = "pknca_test_custom_auto_param",
+    values = c(FALSE, TRUE),
+    unit_type = "conc",
+    pretty_name = "Test auto param",
+    desc = "Test auto-selected common parameter",
+    tier = "common",
+    selection = list(concept = "peak_conc")
+  )
+
+  second_data <- PKNCAdata(o_conc, o_dose)
+  expect_true("pknca_test_auto_param" %in% names(second_data$intervals))
+  expect_identical(second_data$intervals$pknca_test_auto_param, c(TRUE, TRUE))
+
+  # Changed auto.interval.method and single.dose.aucs options take effect
+  legacy_default <- PKNCAdata(
+    o_conc, o_dose, options = list(auto.interval.method = "legacy")
+  )
+  expect_equal(legacy_default$intervals$end, c(24, Inf, 24, Inf))
+
+  PKNCA.options(
+    auto.interval.method = "legacy",
+    single.dose.aucs = data.frame(start = 0, end = 12, cmax = TRUE)
+  )
+  legacy_custom <- PKNCAdata(o_conc, o_dose)
+  expect_equal(legacy_custom$intervals$end, c(12, 12))
+  expect_identical(legacy_custom$intervals$cmax, c(TRUE, TRUE))
+  expect_identical(legacy_custom$intervals$auclast, c(FALSE, FALSE))
+
+  # Changed auto.interval.tolerance and tau.choices options take effect
+  PKNCA.options(default = TRUE)
+  d_conc_tol <- data.frame(
+    subject = 1L,
+    time = c(0, 1, 4, 23.5, 25, 28, 47.5),
+    conc = c(0, 10, 5, 1, 11, 6, 1.2)
+  )
+  d_dose_tol <- data.frame(subject = 1L, time = c(0, 24), dose = 100)
+  o_conc_tol <- PKNCAconc(d_conc_tol, conc ~ time | subject)
+  o_dose_tol <- PKNCAdose(d_dose_tol, dose ~ time | subject)
+  tight <- PKNCAdata(
+    o_conc_tol, o_dose_tol, options = list(auto.interval.tolerance = 0.001)
+  )
+  wide <- PKNCAdata(
+    o_conc_tol, o_dose_tol, options = list(auto.interval.tolerance = 0.05)
+  )
+  expect_equal(tight$intervals$end, Inf)
+  expect_equal(wide$intervals$end, c(24, 48))
+
+  d_dose_bid <- data.frame(
+    subject = 1L,
+    time = c(0, 10, 24, 34, 48, 58, 72, 82, 96, 106),
+    dose = 100
+  )
+  d_conc_bid <- data.frame(
+    subject = 1L,
+    time = c(96, 100, 106, 110, 120, 144),
+    conc = c(1, 5, 2, 6, 1, 0.5)
+  )
+  o_conc_bid <- PKNCAconc(d_conc_bid, conc ~ time | subject)
+  o_dose_bid <- PKNCAdose(d_dose_bid, dose ~ time | subject)
+  tau_24 <- PKNCAdata(o_conc_bid, o_dose_bid)
+  tau_48 <- PKNCAdata(o_conc_bid, o_dose_bid, options = list(tau.choices = 48))
+  expect_equal(tau_24$intervals$start, c(96, 96, 106))
+  expect_equal(tau_24$intervals$end, c(106, 120, Inf))
+  expect_equal(tau_48$intervals$start, c(96, 96))
+  expect_equal(tau_48$intervals$end, c(106, 144))
+})
