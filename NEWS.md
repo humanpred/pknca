@@ -2438,6 +2438,17 @@ analysis that relied on the generated intervals:
 
 ## Bug fixes
 
+* Log-trapezoid AUC and AUMC are now accurate when two consecutive
+  concentrations are nearly equal.  Before, rounding the ratio
+  `conc.2 / conc.1` before taking its logarithm could cause large relative
+  errors in both quantities.  A partial log step whose interpolated endpoints
+  are equal now takes the linear limit instead of returning `NaN`
+  (@jacobach5025-blip, #942).
+
+* Log-trapezoid area above a concentration (`pk.calc.aucabove()`) is now
+  accurate when two consecutive concentrations are nearly equal
+  (@jacobach5025-blip, #942).
+
 * `pk.calc.cav()` (and `cav.*` parameters in `pk.nca()`) over an infinite
   interval (such as `end = Inf`) with a finite `auc` still returns `0`, and now
   signals `pknca_warning_cav_infinite_interval` and attaches `"The interval has
