@@ -1007,3 +1007,72 @@ test_that("assert_unknown_dots() accepts empty or allowed dots and aborts on unu
     "Unknown argument(s) to my_fun(): `zzz`."
   )
 })
+
+test_that("assert_auc_check(), assert_auc_lambdaz(), and assert_auc_clast() validate inputs", {
+  expect_identical(assert_auc_check(TRUE), TRUE)
+  expect_identical(assert_auc_check(FALSE), FALSE)
+  for (bad in list(NA, logical(0), c(TRUE, FALSE), "bad", NULL, list(TRUE))) {
+    expect_error(
+      assert_auc_check(bad),
+      class = "pknca_error_check_invalid",
+      info = deparse(bad)
+    )
+  }
+
+  expect_identical(assert_auc_lambdaz(0.1), 0.1)
+  expect_identical(assert_auc_lambdaz(1L), 1)
+  na_vals <- list(NA, NA_real_, NA_integer_, NA_character_, NA_complex_, NaN)
+  for (na_val in na_vals) {
+    expect_identical(
+      assert_auc_lambdaz(na_val),
+      NA_real_,
+      info = deparse(na_val)
+    )
+  }
+  for (bad in list(-1, 0, Inf, -Inf)) {
+    expect_error(
+      assert_auc_lambdaz(bad),
+      class = "pknca_error_numeric_between",
+      info = deparse(bad)
+    )
+  }
+  bad_lambdaz <- list(
+    TRUE, FALSE, "bad", numeric(0), logical(0), character(0),
+    c(0.1, 0.2), c(NA, NA), NULL, list(0.1), list(NA),
+    factor("0.1"), factor(NA), as.Date("2020-01-01"), as.Date(NA),
+    1 + 0i, raw(1)
+  )
+  for (bad in bad_lambdaz) {
+    expect_error(
+      assert_auc_lambdaz(bad),
+      class = "pknca_error_lambdaz_invalid",
+      info = deparse(bad)
+    )
+  }
+
+  expect_identical(assert_auc_clast(1), 1)
+  expect_identical(assert_auc_clast(1L), 1)
+  expect_identical(assert_auc_clast(0), 0)
+  expect_identical(assert_auc_clast(-2), -2)
+  for (na_val in na_vals) {
+    expect_identical(
+      assert_auc_clast(na_val),
+      NA_real_,
+      info = deparse(na_val)
+    )
+  }
+  bad_clast <- list(
+    TRUE, FALSE, "bad", numeric(0), logical(0), character(0),
+    c(1, 2), c(NA, NA), NULL, list(1), list(NA),
+    factor("1"), factor(NA), as.Date("2020-01-01"), as.Date(NA),
+    1 + 0i, raw(1)
+  )
+  for (bad in bad_clast) {
+    expect_error(
+      assert_auc_clast(bad, clast_name = "clast.obs"),
+      class = "pknca_error_clast_invalid",
+      regexp = "clast.obs",
+      info = deparse(bad)
+    )
+  }
+})

@@ -2149,7 +2149,11 @@ pk_nca_secondary <- function(results, data_calc,
         }
         if (is.null(failed_reason)) {
           value <- do.call(info$fun, inputs)
-          excl <- combine_exclude_reasons(excludes, attr(value, "exclude"))
+          excl <- combine_exclude_reasons(
+            excludes,
+            attr(value, "exclude"),
+            fallback = isTRUE(attr(value, "exclude_fallback"))
+          )
           value <- as.numeric(value)
         } else {
           value <- NA_real_

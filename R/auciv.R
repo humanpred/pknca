@@ -96,6 +96,11 @@ pk.calc.auxciv <- function(conc, time, c0, auxc, fun_auxc_last, fun_auxc,
           "AUC cannot be calculated with only one measured concentration"
       ))
     }
+    if (is.atomic(auxc) && length(auxc) == 1L && is.na(auxc)) {
+      return(auxciv_na_result(
+        auxc = auxc, method = list(...)[["method"]], options = options
+      ))
+    }
     after <- seq.int(idx_zero + 1L, nrow(data))
     conc_orig <- data$conc[c(idx_zero, after)]
     conc_c0 <- c(c0, data$conc[after])
@@ -140,6 +145,31 @@ pk.calc.auxciv <- function(conc, time, c0, auxc, fun_auxc_last, fun_auxc,
     conc = conc_c0, time = time_c0, ..., options = options, check = FALSE
   )
   auxc + auxc_second - auxc_first
+}
+
+# Build the NA return for pk.calc.auxciv() when time = 0 is present and the
+# given auxc is NA.  Keeps an exclusion reason (and fallback flag) already on
+# auxc, uses a fallback reason otherwise, and attaches the AUC method without
+# computing the two AUClast profiles.
+auxciv_na_result <- function(auxc, method, options) {
+  excl <- attr(auxc, "exclude", exact = TRUE)
+  if (length(split_exclude_reasons(excl)) == 0L) {
+    ret <- na_fallback_exclude("AUC is not calculated")
+  } else {
+    ret <- structure(NA_real_, exclude = excl)
+    if (isTRUE(attr(auxc, "exclude_fallback", exact = TRUE))) {
+      attr(ret, "exclude_fallback") <- TRUE
+    }
+  }
+  auc_method <- PKNCA.choose.option(
+    name = "auc.method", value = method, options = options
+  )
+  method_attr <- attr(auxc, "method", exact = TRUE)
+  if (is.null(method_attr)) {
+    method_attr <- paste0("AUC: ", auc_method)
+  }
+  attr(ret, "method") <- method_attr
+  ret
 }
 
 
@@ -382,11 +412,11 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose, route = "extra
   )
   res_c0 <- auxciv_int_call(c0_fun, c0_args)
   if (is.na(res_c0)) {
-    return(auxciv_int_result(res_c0, auc.type = auc.type))
+    return(auxciv_int_na_result(res_c0, auc.type))
   }
   res_orig <- auxciv_int_call(c0_fun, orig_args)
   if (is.na(res_orig)) {
-    return(auxciv_int_result(res_orig, auc.type = auc.type))
+    return(auxciv_int_na_result(res_orig, auc.type))
   }
   value <- as.numeric(auxc) + as.numeric(res_c0) - as.numeric(res_orig)
   attr(value, "exclude") <- attr(auxc, "exclude", exact = TRUE)
@@ -414,6 +444,17 @@ auxciv_int_call <- function(fun, args) {
 
 auxciv_int_na <- function(exclude, auc.type) {
   auxciv_int_result(structure(NA_real_, exclude = exclude), auc.type)
+}
+
+# Forward an NA result from pk.calc.auxcint() with its half-life and method
+# metadata.
+auxciv_int_na_result <- function(res, auc.type) {
+  auxciv_int_result(
+    res,
+    auc.type = auc.type,
+    halflife_enters = isTRUE(attr(res, "exclude_fallback", exact = TRUE)),
+    method = attr(res, "method", exact = TRUE)
+  )
 }
 
 # Return `auxc` unchanged (infusion or C0 == conc at `start`), reading AUCinf

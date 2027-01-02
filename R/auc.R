@@ -112,10 +112,7 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
   method <- PKNCA.choose.option(name="auc.method", value=method, options=options)
   # The errors name the argument of the calling function (pk.calc.auc() and
   # the others), which has the same name
-  abort_invalid(
-    !is_condition_value(check), "check", "Must be TRUE or FALSE (one value, not NA)",
-    class = "pknca_error_check_invalid", call = .call
-  )
+  assert_auc_check(check, call = .call)
   if (check) {
     assert_conc_time(conc = conc, time = time)
     data <-
@@ -155,22 +152,12 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
 
   auc.type <- match.arg(auc.type)
   interval <- assert_intervaltime_single(interval = interval)
+  data$time <- snap_time(data$time, interval, all_x = time)
   if (auc.type %in% "AUCinf") {
     # Only AUCinf uses lambda.z and clast; clast is checked after the
     # concentration and time checks, which its default relies on
-    abort_invalid(
-      !(is.numeric(lambda.z) || all(is.na(lambda.z))), "lambda.z", "Must be numeric (or NA)",
-      class = "pknca_error_lambdaz_invalid", call = .call
-    )
-    abort_invalid(
-      length(lambda.z) == 0, "lambda.z", "Must have length 1, but has length 0",
-      class = "pknca_error_lambdaz_invalid", call = .call
-    )
-    abort_invalid(
-      length(clast) == 0 || ((is.character(clast) || is.list(clast)) && !all(is.na(clast))),
-      .clast_name, "Must be a number (or NA)",
-      class = "pknca_error_clast_invalid", call = .call
-    )
+    lambda.z <- assert_auc_lambdaz(lambda.z, call = .call)
+    clast <- assert_auc_clast(clast, clast_name = .clast_name, call = .call)
   }
 
   if (auc.type %in% "AUCinf" && is.finite(interval[2])) {
@@ -275,75 +262,83 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
   # Set the overall tlast and align clast with the subsetted profile when
   # subsetting or extrapolation moves tlast away from the original profile.
   tlast <- pk.calc.tlast(data$conc, data$time, check = FALSE)
-  if (all(data$conc %in% 0)) {
-    if (integrate_zero) {
-      interval_method <- c(rep("linear", max(0L, nrow(data) - 1L)), "zero")
-      ret <-
-        auc_integrate(
-          conc = data$conc, time = data$time,
-          clast = clast, tlast = tlast, lambda.z = lambda.z,
-          interval_method = interval_method,
-          fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf,
-          fun_args = fun_args
-        )
-    } else {
-      # All the data were missing or 0 after excluding points
-      ret <- structure(0, exclude = "DO NOT EXCLUDE")
-    }
-  } else if (is.na(tlast)) {
-    if (auc.type %in% "AUCinf" && anyNA(lambda.z)) {
-      return(structure(NA_real_, exclude = "the half-life is NA"))
-    } else if (auc.type %in% "AUCinf" && anyNA(clast)) {
-      return(structure(NA_real_, exclude = "clast is NA"))
-    }
-    # All concentrations are BLQ (note that this has to be checked
-    # after full subsetting and interpolation to ensure that it is
-    # still true)
-    # nocov start
-    rlang::abort(
-      "Unknown error with NA tlast but non-BLQ concentrations",
-      class = "pknca_error_internal_tlast"
-    )
-    # nocov end
-  } else {
-    if (!is.na(tlast_orig) && tlast != tlast_orig) {
-      clast <- pk.calc.clast.obs(data$conc, data$time, check = FALSE)
-    }
-    interval_method <-
-      choose_interval_method_profile(
-        conc = data$conc, time = data$time, tlast = tlast,
-        method = method, auc.type = auc_type_calc, options = options,
-        profile_conc = data_profile$conc, profile_time = data_profile$time
-      )
-    if (auc.type %in% "AUCinf" && !is.na(tlast_orig) && nrow(data) > 1) {
-      # Extrapolated segments after tlast_orig follow exponential decay, so
-      # integrate them logarithmically whenever choose_interval_method() allows
-      # a log step (both endpoints strictly positive and distinct).
-      extrap_method <-
-        choose_interval_method(
-          conc = data$conc, time = data$time, tlast = tlast,
-          method = "lin-log", auc.type = auc.type, options = options,
-          tmax = -Inf
-        )
-      idx_extrap <- which(data$time[-1] > tlast_orig)
-      interval_method[idx_extrap] <- extrap_method[idx_extrap]
-    }
-    if (integrate_zero && length(interval_method) > 1L) {
-      idx_within <- seq_len(length(interval_method) - 1L)
-      is_zero <-
-        interval_method[idx_within] == "zero" &
-        data$conc[idx_within] == 0 &
-        data$conc[idx_within + 1L] == 0
-      interval_method[idx_within[is_zero]] <- "linear"
-    }
+  if (
+    !integrate_zero && any(data$conc %in% 0) && all(data$conc %in% c(0, NA))
+  ) {
+    # Every measured concentration in the interval is 0
+    ret <- structure(0, exclude = "DO NOT EXCLUDE")
+  } else if (all(data$conc %in% 0)) {
+    interval_method <- c(rep("linear", max(0L, nrow(data) - 1L)), "zero")
     ret <-
       auc_integrate(
         conc = data$conc, time = data$time,
-        clast = clast, tlast = tlast, lambda.z = lambda.z,
+        clast = clast, tlast = tlast, lambda.z = NA_real_,
         interval_method = interval_method,
         fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf,
         fun_args = fun_args
       )
+  } else if (is.na(tlast)) {
+    if (auc.type %in% "AUCinf" && anyNA(lambda.z)) {
+      ret <- na_fallback_exclude("the half-life is NA")
+    } else if (auc.type %in% "AUCinf" && anyNA(clast)) {
+      ret <- na_fallback_exclude("clast is NA")
+    } else {
+      # All concentrations are BLQ (note that this has to be checked
+      # after full subsetting and interpolation to ensure that it is
+      # still true)
+      # nocov start
+      rlang::abort(
+        "Unknown error with NA tlast but non-BLQ concentrations",
+        class = "pknca_error_internal_tlast"
+      )
+      # nocov end
+    }
+  } else {
+    if (!is.na(tlast_orig) && tlast != tlast_orig) {
+      clast <- pk.calc.clast.obs(data$conc, data$time, check = FALSE)
+    }
+    if (auc.type %in% "AUCinf" && anyNA(lambda.z)) {
+      ret <- na_fallback_exclude("the half-life is NA")
+    } else if (auc.type %in% "AUCinf" && anyNA(clast)) {
+      ret <- na_fallback_exclude("clast is NA")
+    } else {
+      interval_method <-
+        choose_interval_method_profile(
+          conc = data$conc, time = data$time, tlast = tlast,
+          method = method, auc.type = auc_type_calc, options = options,
+          profile_conc = data_profile$conc, profile_time = data_profile$time
+        )
+      if (auc.type %in% "AUCinf" && !is.na(tlast_orig) && nrow(data) > 1) {
+        # Extrapolated segments after tlast_orig follow exponential decay, so
+        # integrate them logarithmically whenever choose_interval_method()
+        # allows a log step (both endpoints strictly positive and distinct).
+        extrap_method <-
+          choose_interval_method(
+            conc = data$conc, time = data$time, tlast = tlast,
+            method = "lin-log", auc.type = auc.type, options = options,
+            tmax = -Inf
+          )
+        idx_extrap <- which(data$time[-1] > tlast_orig)
+        interval_method[idx_extrap] <- extrap_method[idx_extrap]
+      }
+      if (integrate_zero && length(interval_method) > 1L) {
+        idx_within <- seq_len(length(interval_method) - 1L)
+        is_zero <-
+          interval_method[idx_within] == "zero" &
+          data$conc[idx_within] == 0 &
+          data$conc[idx_within + 1L] == 0
+        interval_method[idx_within[is_zero]] <- "linear"
+      }
+      ret <-
+        auc_integrate(
+          conc = data$conc, time = data$time,
+          clast = clast, tlast = tlast,
+          lambda.z = if (auc.type %in% "AUCinf") lambda.z else NA_real_,
+          interval_method = interval_method,
+          fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf,
+          fun_args = fun_args
+        )
+    }
   }
   # Add method details as an attribute
   attr(ret, "method") <- paste0("AUC: ", method)

@@ -64,6 +64,20 @@
 #' parameter (`auclast`, `aucall`, `aucinf.obs`, `aucinf.pred`, `auciv*`, and
 #' so on) for an infinite interval, or give the interval a finite `end`.
 #'
+#' # Single measured concentration
+#'
+#' When only one measured concentration is present and no sample is at the dose
+#' time (or `start` precedes that sample), `pk.calc.auxcint()` assumes
+#' `conc.origin` (default `0`) at the dose time so the triangle from
+#' `conc.origin` to the measured concentration is integrated (for example, a
+#' concentration of 4 at 2 h over 0 to 24 h gives 4).  To exclude such
+#' single-concentration results in an analysis, request `count.conc.measured`
+#' and apply [exclude_nca_count_conc_measured()] with `min_count = 2`.  When a
+#' boundary cannot be estimated from a single measured concentration (for
+#' example, a concentration of 4 at 0 h over 0 to 24 h with a dose at 0 h),
+#' `NA` is returned with the reason `"AUC cannot be calculated with only one
+#' measured concentration"`.
+#'
 #' # The time origin of the AUMC
 #'
 #' The AUMC is weighted by the time since `start`, which is what `aumclast`
@@ -140,6 +154,7 @@ pk.calc.auxcint <- function(conc, time,
   }
   auc.type <- match.arg(auc.type)
   method <- PKNCA.choose.option(name="auc.method", value=method, options=options)
+  assert_auc_check(check, call = call)
   if (is.null(route)) {
     route <- "extravascular"
   }
@@ -161,9 +176,6 @@ pk.calc.auxcint <- function(conc, time,
     assert_conc_time(conc, time)
   }
   interval <- assert_intervaltime_single(interval = interval, start = start, end = end)
-  # The errors name the argument of the calling function (pk.calc.aucint() and
-  # the others), which has the same name; lambda.z is checked where it is used
-  call <- rlang::caller_env()
   win <- auxcint_clean_window(
     conc = conc, time = time, interval = interval,
     time.dose = time.dose, route = route, duration.dose = duration.dose,
@@ -189,8 +201,19 @@ pk.calc.auxcint <- function(conc, time,
   if (nrow(data) == 0L || all(is.na(data$conc))) {
     return(structure(NA_real_, exclude = "No data for AUC calculation"))
   }
+  if (all(data$conc %in% c(0, NA))) {
+    return(structure(0, exclude = "DO NOT EXCLUDE"))
+  }
   clast_given <- !missing(clast)
   clast_val <- if (clast_given) clast else NA_real_
+  if (auc.type %in% "AUCinf") {
+    lambda.z <- assert_auc_lambdaz(lambda.z, call = call)
+    if (clast_given) {
+      clast_val <- assert_auc_clast(
+        clast_val, clast_name = .clast_name, call = call
+      )
+    }
+  }
   inner_pb <-
     sort(unique(data$time[
       post_bolus & data$time > interval[1L] & data$time < interval[2L]
@@ -320,9 +343,6 @@ auxcint_clean_window <- function(
     )
     pb_eff <- unique(time[pb_raw])
   } else {
-    if (length(conc) == 0L) {
-      return(list(no_data_before_dose = TRUE))
-    }
     if (is.null(pb_times)) {
       time <- snap_time(time, interval)
     }
@@ -376,7 +396,9 @@ auxcint_single <- function(
   if (!clast_given) {
     clast <- pk.calc.clast.obs(data$conc, data$time, check = FALSE)
   }
-  if (all(data$conc %in% 0)) {
+  # The piece before an inner post-bolus sample can be all BLQ even when the
+  # full profile has positive concentrations after the bolus.
+  if (all(data$conc %in% c(0, NA))) {
     return(structure(0, exclude = "DO NOT EXCLUDE"))
   }
   tlast <- pk.calc.tlast(conc = data$conc, time = data$time, check = FALSE)
@@ -387,9 +409,9 @@ auxcint_single <- function(
   if (auc.type %in% "AUCinf") {
     if (!extrapolates) {
       auc_type_calc <- "AUClast"
-    } else if (is.na(abort_invalid_aucint_lambdaz(lambda.z, call))) {
+    } else if (is.na(lambda.z)) {
       if (is.infinite(interval[2L])) {
-        return(structure(NA_real_, exclude = "the half-life is NA"))
+        return(na_fallback_exclude("the half-life is NA"))
       }
       auc_type_calc <- "AUCall"
     } else {
@@ -412,15 +434,10 @@ auxcint_single <- function(
   time_clast <- NULL
   if (auc_type_calc %in% "AUCinf") {
     clast_obs <- pk.calc.clast.obs(data$conc, data$time, check = FALSE)
-    abort_invalid(
-      length(clast) != 1L || is.character(clast) || is.list(clast),
-      .clast_name, "Must be one number (or NA)",
-      class = "pknca_error_clast_invalid", call = call
-    )
     all_times <- c(data$time, missing_times)
     time_after_tlast <- all_times[all_times > tlast & all_times <= interval[2L]]
     if (is.na(clast)) {
-      rlang::abort("Please report a bug. clast is NA and the half-life is not NA", class = "pknca_error_internal_clast_na")  # nocov
+      return(na_fallback_exclude("clast is NA"))
     } else if (clast != clast_obs && length(time_after_tlast) > 0L) {
       # With clast.pred, tlast appears twice: clast.obs ends the observed curve
       # and clast.pred starts the extrapolated segment.  Only add it when a
@@ -451,7 +468,7 @@ auxcint_single <- function(
       mask_start <- missing_times == interval[1L]
       if (
         auc.type %in% "AUCinf" && !extrapolates && any(mask_start) &&
-          !is.na(abort_invalid_aucint_lambdaz(lambda.z, call))
+          !is.na(lambda.z)
       ) {
         # `start` may extrapolate past Tlast of the predose profile, so apply
         # half-life extrapolation even when `end <= tlast` (otherwise the start
@@ -509,62 +526,78 @@ auxcint_single <- function(
         warning_message,
         class = "pknca_warning_missing_interpolated_concentrations"
       )
-      return(NA_real_)
+      exclude_msg <-
+        if (nrow(data) == 1L) {
+          "AUC cannot be calculated with only one measured concentration"
+        } else {
+          warning_message
+        }
+      return(structure(NA_real_, exclude = exclude_msg))
     }
   } else {
     mask_time <- data$time >= interval[1L] & data$time <= interval[2L]
     conc_interp <- data$conc[mask_time]
     time_interp <- data$time[mask_time]
   }
-  tlast_integrate <-
-    if (lambda_z_used) {
-      max(time_interp)
-    } else {
-      pk.calc.tlast(conc = conc_interp, time = time_interp, check = FALSE)
-    }
-  if (is.na(tlast_integrate)) {
-    tlast_integrate <- max(time_interp)
-  }
-  interval_method <-
-    choose_interval_method_profile(
-      conc = conc_interp, time = time_interp, tlast = tlast_integrate,
-      method = method, auc.type = auc_type_calc, options = options,
-      profile_conc = data$conc, profile_time = data$time,
-      time_dose = if (dose_aware) time.dose else numeric()
-    )
-  if (is.finite(interval[2L])) {
-    interval_method[length(interval_method)] <- "zero"
-  }
-  if (lambda_z_used && length(extrap_times) > 0L && length(conc_interp) > 1L) {
-    # Extrapolated segments after tlast follow exponential decay (log step).
-    extrap_method <-
-      choose_interval_method(
+  all_zero_sub <-
+    any(conc_interp %in% 0) && all(conc_interp %in% c(0, NA))
+  if (all_zero_sub) {
+    ret <- 0
+  } else {
+    tlast_integrate <-
+      if (lambda_z_used) {
+        max(time_interp)
+      } else {
+        pk.calc.tlast(conc = conc_interp, time = time_interp, check = FALSE)
+      }
+    interval_method <-
+      choose_interval_method_profile(
         conc = conc_interp, time = time_interp, tlast = tlast_integrate,
-        method = "lin-log", auc.type = auc_type_calc, options = options,
-        tmax = -Inf
+        method = method, auc.type = auc_type_calc, options = options,
+        profile_conc = data$conc, profile_time = data$time,
+        time_dose = if (dose_aware) time.dose else numeric()
       )
-    idx_extrap <- which(time_interp %in% extrap_times) - 1L
-    idx_extrap <- idx_extrap[idx_extrap >= 1L]
-    interval_method[idx_extrap] <- extrap_method[idx_extrap]
+    if (is.finite(interval[2L])) {
+      interval_method[length(interval_method)] <- "zero"
+    }
+    if (
+      lambda_z_used && length(extrap_times) > 0L && length(conc_interp) > 1L
+    ) {
+      # Extrapolated segments after tlast follow exponential decay (log step).
+      extrap_method <-
+        choose_interval_method(
+          conc = conc_interp, time = time_interp, tlast = tlast_integrate,
+          method = "lin-log", auc.type = auc_type_calc, options = options,
+          tmax = -Inf
+        )
+      idx_extrap <- which(time_interp %in% extrap_times) - 1L
+      idx_extrap <- idx_extrap[idx_extrap >= 1L]
+      interval_method[idx_extrap] <- extrap_method[idx_extrap]
+    }
+    # An infinite interval starting after tlast tails from the start estimate.
+    clast_tail <- clast
+    tlast_tail <- tlast
+    if (is.infinite(interval[2L]) && isTRUE(max(time_interp) > tlast)) {
+      clast_tail <- conc_interp[length(conc_interp)]
+      tlast_tail <- max(time_interp)
+    }
+    ret <- auc_integrate(
+      conc = conc_interp, time = time_interp - time_origin,
+      clast = clast_tail, tlast = tlast_tail - time_origin,
+      lambda.z = if (lambda_z_used) lambda.z else NA_real_,
+      interval_method = interval_method,
+      fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf
+    )
   }
-  # An infinite interval starting after tlast tails from the start estimate.
-  clast_tail <- clast
-  tlast_tail <- tlast
-  if (is.infinite(interval[2L]) && isTRUE(max(time_interp) > tlast)) {
-    clast_tail <- conc_interp[length(conc_interp)]
-    tlast_tail <- max(time_interp)
-  }
-  ret <- auc_integrate(
-    conc = conc_interp, time = time_interp - time_origin,
-    clast = clast_tail, tlast = tlast_tail - time_origin,
-    lambda.z = lambda.z, interval_method = interval_method,
-    fun_linear = fun_linear, fun_log = fun_log, fun_inf = fun_inf
-  )
-  auxcint_attach_attrs(
+  ret <- auxcint_attach_attrs(
     ret, method, dose_aware, auc.type,
     used_hl = lambda_z_used || lambda_z_used_start,
     extrapolates = extrapolates
   )
+  if (all_zero_sub && isTRUE(ret == 0)) {
+    attr(ret, "exclude") <- "DO NOT EXCLUDE"
+  }
+  ret
 }
 
 # How pk.calc.auxcint() names, in the method (PPANMETH) column, the way it
@@ -573,18 +606,6 @@ auxcint_single <- function(
 # concentration came from C0 rather than the half-life.
 pknca_extrap_method_prefix <- "Extrapolation: "
 pknca_extrap_method_halflife <- "half-life"
-
-# `lambda.z` where pk.calc.aucint() uses it (to extrapolate after Tlast, or
-# to estimate the concentration at the start), refused with an error that names
-# it in `call` when it is not a number or NA
-abort_invalid_aucint_lambdaz <- function(lambda.z, call) {
-  abort_invalid(
-    !(is.numeric(lambda.z) || all(is.na(lambda.z))) || length(lambda.z) == 0,
-    "lambda.z", "Must be numeric (or NA)",
-    class = "pknca_error_lambdaz_invalid", call = call
-  )
-  lambda.z
-}
 
 #' @describeIn pk.calc.auxcint Calculate AUC over an interval
 #' @export

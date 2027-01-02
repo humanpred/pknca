@@ -1462,65 +1462,58 @@ test_that("pk.calc.auciv.int() called as before gives the value it gave, and AUC
   )
 })
 
-test_that("the IV interval AUC to infinity reads lambda.z only where the interval AUC uses it", {
+test_that("the IV interval AUC to infinity validates lambda.z and ignores NA within the data", {
   conc <- c(0, 2, 4, 3, 2, 1, 0.5)
   time <- c(0, 0.5, 1, 2, 4, 8, 12)
-  # C0 = 2 (falls back to c1 because 2 < 4); [0, 0.5] changes from 0.5 to 1.0,
-  # adding 0.5 to `auc = 10`.  Within the data (end <= tlast), lambda.z is
-  # unused; past Tlast, an invalid lambda.z errors as in pk.calc.aucint().
-  expect_equal(
-    as.numeric(
-      pk.calc.auciv.int(
-        conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular",
-        auc = 10, auc.type = "AUCinf", lambda.z = 0.2, clast = 1
-      )
-    ),
-    10.5
-  )
-  for (lambda_z in list(numeric(0), logical(0), as.Date("2020-01-01"))) {
+  # Within the data (end <= tlast), lambda.z = NA gives the same value as
+  # AUClast with C0 in place; invalid lambda.z types/lengths are rejected
+  # whether or not extrapolation runs.
+  auc_8 <- as.numeric(pk.calc.aucint.last(
+    conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular"
+  ))
+  expected_8 <- as.numeric(pk.calc.auciv.int(
+    conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular",
+    auc = auc_8
+  ))
+  for (lambda_z in list(0.2, NA_real_)) {
     expect_equal(
       as.numeric(
         pk.calc.auciv.int(
           conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular",
-          auc = 10, auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
+          auc = auc_8, auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
         )
       ),
-      10.5
+      expected_8
+    )
+  }
+  for (lambda_z in list("bad", numeric(0), logical(0), as.Date("2020-01-01"))) {
+    expect_error(
+      pk.calc.auciv.int(
+        conc, time, start = 0, end = 8, time.dose = 0, route = "intravascular",
+        auc = auc_8, auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
+      ),
+      class = "pknca_error_lambdaz_invalid"
     )
     expect_error(
       pk.calc.auciv.int(
         conc, time, start = 0, end = 24, time.dose = 0, route = "intravascular",
         auc = 10, auc.type = "AUCinf", lambda.z = lambda_z, clast = 1
       ),
-      class = "pknca_error_lambdaz_invalid",
-      regexp = "Assertion on 'lambda.z' failed: Must be numeric (or NA).",
-      fixed = TRUE
+      class = "pknca_error_lambdaz_invalid"
+    )
+    expect_error(
+      pk.calc.aucint(
+        conc, time, start = 0, end = 8, auc.type = "AUCinf", lambda.z = lambda_z
+      ),
+      class = "pknca_error_lambdaz_invalid"
+    )
+    expect_error(
+      pk.calc.aucint(
+        conc, time, start = 0, end = 24, auc.type = "AUCinf", lambda.z = lambda_z
+      ),
+      class = "pknca_error_lambdaz_invalid"
     )
   }
-  # After an earlier dose without a sample at `start`, the pre-C0 AUCint uses
-  # lambda.z to extrapolate `start`, so invalid lambda.z is refused
-  expect_error(
-    pk.calc.auciv.int(
-      conc = c(10, 5, 2, 8, 4, 2), time = c(0, 2, 4, 13, 14, 16),
-      start = 12, end = 24, time.dose = c(0, 12), route = "intravascular",
-      auc = 20, auc.type = "AUCinf", lambda.z = numeric(0), clast = 2
-    ),
-    class = "pknca_error_lambdaz_invalid",
-    regexp = "Assertion on 'lambda.z' failed: Must be numeric (or NA).",
-    fixed = TRUE
-  )
-  # The interval AUC itself refuses it where it extrapolates with it
-  expect_error(
-    pk.calc.aucint(conc, time, start = 0, end = 24, auc.type = "AUCinf", lambda.z = numeric(0)),
-    class = "pknca_error_lambdaz_invalid",
-    regexp = "Assertion on 'lambda.z' failed: Must be numeric (or NA).",
-    fixed = TRUE
-  )
-  # and not within the data
-  expect_equal(
-    as.numeric(pk.calc.aucint(conc, time, start = 0, end = 8, auc.type = "AUCinf", lambda.z = numeric(0))),
-    as.numeric(pk.calc.aucint(conc, time, start = 0, end = 8, auc.type = "AUClast"))
-  )
 })
 
 test_that("pk.calc.auxciv() forwards options to the [0, t1] segment", {
@@ -3049,15 +3042,194 @@ test_that("pk.calc.auxciv() and pk.calc.auxciv.int() adjust the given AUXC", {
   )
 })
 
+test_that("pk.calc.auciv() and pk.calc.auciv.int() keep fallback exclude and method on NA half-life", {
+  expect_equal(
+    pk.calc.auciv(
+      conc = c(10, 8, 4), time = c(0, 1, 2), c0 = 10, auc = NA_real_,
+      auc.type = "AUCinf", lambda.z = NA_real_, clast = 4
+    ),
+    structure(
+      NA_real_,
+      exclude = "AUC is not calculated",
+      exclude_fallback = TRUE,
+      method = "AUC: lin up/log down"
+    )
+  )
+  expect_equal(
+    pk.calc.auciv(
+      conc = c(8, 4), time = c(1, 2), c0 = 10, auc = NA_real_,
+      auc.type = "AUCinf", lambda.z = NA_real_, clast = 4
+    ),
+    structure(
+      NA_real_,
+      exclude = "the half-life is NA",
+      exclude_fallback = TRUE,
+      method = "AUC: lin up/log down"
+    )
+  )
+  expect_equal(
+    pk.calc.auciv.int(
+      conc = c(8, 4), time = c(1, 2), start = 0, end = Inf,
+      time.dose = 0, route = "intravascular", duration.dose = 0,
+      auc = 10, auc.type = "AUCinf", lambda.z = NA_real_, clast = 4
+    ),
+    structure(
+      NA_real_,
+      exclude = "the half-life is NA",
+      exclude_fallback = TRUE
+    )
+  )
+})
+
+test_that("pk.calc.auciv() and pk.calc.aumciv() with measured time 0 and NA auc/aumc attach fallback reason and skip AUClast", {
+  conc <- c(10, 8, 4)
+  time <- c(0, 1, 2)
+
+  # Fallback reason and method attribute for auciv and aumciv
+  expect_equal(
+    pk.calc.aumciv(conc = conc, time = time, c0 = 10, aumc = NA_real_),
+    structure(
+      NA_real_,
+      exclude = "AUC is not calculated",
+      exclude_fallback = TRUE,
+      method = "AUC: lin up/log down"
+    )
+  )
+  expect_equal(
+    pk.calc.auciv(
+      conc = conc, time = time, c0 = 10, auc = NA_real_,
+      options = list(auc.method = "linear")
+    ),
+    structure(
+      NA_real_,
+      exclude = "AUC is not calculated",
+      exclude_fallback = TRUE,
+      method = "AUC: linear"
+    )
+  )
+  expect_equal(
+    pk.calc.auciv(
+      conc = conc, time = time, c0 = 10, auc = NA,
+      method = "lin-log", check = FALSE
+    ),
+    structure(
+      NA_real_,
+      exclude = "AUC is not calculated",
+      exclude_fallback = TRUE,
+      method = "AUC: lin-log"
+    )
+  )
+  expect_equal(
+    pk.calc.auciv(
+      conc = conc, time = time, c0 = 10,
+      auc = structure(NA_real_, exclude = "")
+    ),
+    structure(
+      NA_real_,
+      exclude = "AUC is not calculated",
+      exclude_fallback = TRUE,
+      method = "AUC: lin up/log down"
+    )
+  )
+
+  # Existing exclude attribute (and fallback flag / method) on auc/aumc stays
+  expect_equal(
+    pk.calc.aumciv(
+      conc = conc, time = time, c0 = 10,
+      aumc = structure(NA_real_, exclude = "why"),
+      options = list(auc.method = "linear")
+    ),
+    structure(NA_real_, exclude = "why", method = "AUC: linear")
+  )
+  expect_equal(
+    pk.calc.auciv(
+      conc = conc, time = time, c0 = 10,
+      auc = structure(
+        NA_real_,
+        exclude = "the half-life is NA",
+        exclude_fallback = TRUE,
+        method = "AUC: linear"
+      )
+    ),
+    structure(
+      NA_real_,
+      exclude = "the half-life is NA",
+      exclude_fallback = TRUE,
+      method = "AUC: linear"
+    )
+  )
+
+  # The two AUClast calculations are skipped when auc is NA
+  expect_equal(
+    pk.calc.auxciv(
+      conc = conc, time = time, c0 = 10, auxc = NA_real_,
+      fun_auxc_last = stop, fun_auxc = stop,
+      options = list(auc.method = "linear")
+    ),
+    structure(
+      NA_real_,
+      exclude = "AUC is not calculated",
+      exclude_fallback = TRUE,
+      method = "AUC: linear"
+    )
+  )
+
+  # Degenerate inputs with measured time 0 and auc = NA: all-zero profile does
+  # not inherit DO NOT EXCLUDE; single point at time 0 keeps its own reason
+  expect_equal(
+    pk.calc.auciv(
+      conc = c(0, 0, 0), time = c(0, 1, 2), c0 = 0, auc = NA_real_
+    ),
+    structure(
+      NA_real_,
+      exclude = "AUC is not calculated",
+      exclude_fallback = TRUE,
+      method = "AUC: lin up/log down"
+    )
+  )
+  expect_equal(
+    pk.calc.auciv(conc = 10, time = 0, c0 = 10, auc = NA_real_),
+    structure(
+      NA_real_,
+      exclude = "AUC cannot be calculated with only one measured concentration"
+    )
+  )
+
+  # pk.nca() on an IV bolus profile without a half-life keeps the input's own
+  # exclude reason and PPANMETH (fallback reason does not appear)
+  d_conc <- data.frame(subject = 1, time = c(0, 1, 2), conc = c(10, 8, 4))
+  d_dose <- data.frame(subject = 1, time = 0, dose = 100)
+  co <- PKNCAconc(d_conc, conc ~ time | subject)
+  do <- PKNCAdose(d_dose, dose ~ time | subject, route = "intravascular")
+  intervals <- data.frame(
+    start = 0, end = Inf,
+    aucivinf.obs = TRUE, aucivinf.pred = TRUE,
+    aumcivinf.obs = TRUE, aumcivinf.pred = TRUE
+  )
+  res <- suppressWarnings(as.data.frame(pk.nca(PKNCAdata(
+    co, do, intervals = intervals, options = list(auc.method = "linear")
+  ))))
+  expected_hl_excl <-
+    "Too few points for half-life calculation (min.hl.points=3 with only 2 points)"
+  for (param in c("aucivinf.obs", "aucivinf.pred", "aumcivinf.obs", "aumcivinf.pred")) {
+    row <- res[res$PPTESTCD == param, , drop = FALSE]
+    expect_true(is.na(row$PPORRES), info = param)
+    expect_equal(row$exclude, expected_hl_excl, info = param)
+    expect_equal(row$PPANMETH, "AUC: linear", info = param)
+  }
+})
+
 test_that("pk.calc.auxciv.int() returns res_orig via auxciv_int_result() when only the non-C0 profile is NA", {
   # Positive predose sample (1, 10) with all-zero post-dose samples (13, 0) and
   # (14, 0) after an IV bolus at 12: c0 = 0 so the C0 profile is all zero
   # (res_c0 = 0), while the non-C0 profile sees conc = 10 and returns NA with
-  # exclude = "the half-life is NA" for AUCinf to Inf when lambda.z = NA.
+  # exclude = "the half-life is NA" and exclude_fallback = TRUE for AUCinf to
+  # Inf when lambda.z = NA, without marking lambda.z/clast unused or carrying
+  # auxc attributes.
   expected_hl_na <- structure(
     NA_real_,
     exclude = "the half-life is NA",
-    exclude_unused_args = c("lambda.z", "clast")
+    exclude_fallback = TRUE
   )
   expect_identical(
     pk.calc.auciv.int(
@@ -3092,8 +3264,8 @@ test_that("pk.calc.auxciv.int() returns res_orig via auxciv_int_result() when on
 
   # Two IV bolus doses with no concentration between them and none at start = 12:
   # the C0 profile starts from c0 = 12.5 at 12 and succeeds, while the non-C0
-  # profile cannot interpolate start = 12 and returns NA without carrying auxc
-  # or res_c0 attributes.
+  # profile cannot interpolate start = 12 and returns NA with its own exclude
+  # reason and without carrying auxc or res_c0 attributes.
   auc_with_attrs <- structure(100, method = "AUC: linear", exclude = "from auc")
   expect_warning(
     res_last <- pk.calc.auciv.int(
@@ -3108,7 +3280,18 @@ test_that("pk.calc.auxciv.int() returns res_orig via auxciv_int_result() when on
     ),
     class = "pknca_warning_missing_interpolated_concentrations"
   )
-  expect_identical(res_last, NA_real_)
+  expect_identical(
+    res_last,
+    structure(
+      NA_real_,
+      exclude = paste(
+        "Some interpolated/extrapolated concentration values are missing",
+        "(may be due to interpolating or extrapolating over a dose with lambda.z=NA).",
+        "Time points with missing data are: ",
+        12
+      )
+    )
+  )
 
   expect_warning(
     res_inf <- pk.calc.auciv.int(
@@ -3128,6 +3311,14 @@ test_that("pk.calc.auxciv.int() returns res_orig via auxciv_int_result() when on
   )
   expect_identical(
     res_inf,
-    structure(NA_real_, exclude_unused_args = c("lambda.z", "clast"))
+    structure(
+      NA_real_,
+      exclude = paste(
+        "Some interpolated/extrapolated concentration values are missing",
+        "Time points with missing data are: ",
+        12
+      ),
+      exclude_unused_args = c("lambda.z", "clast")
+    )
   )
 })

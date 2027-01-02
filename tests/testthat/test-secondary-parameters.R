@@ -2105,6 +2105,19 @@ test_that("combine_exclude_reasons() combines and clears exclusion reasons", {
   # input's reasons that were already combined
   expect_equal(combine_exclude_reasons(c("a; b", "b", "c; a"), "b"), "a; b; c")
   expect_equal(combine_exclude_reasons(c(NA, NA), NULL), NA_character_)
+  # Fallback result reasons apply only when no input gave a reason
+  expect_equal(combine_exclude_reasons(NULL, "fallback", fallback = TRUE), "fallback")
+  expect_equal(combine_exclude_reasons(c(NA, ""), "fallback", fallback = TRUE), "fallback")
+  expect_equal(combine_exclude_reasons("input reason", "fallback", fallback = TRUE), "input reason")
+  expect_equal(
+    combine_exclude_reasons(c("r1; r2", "r2"), "fallback", fallback = TRUE),
+    "r1; r2"
+  )
+  expect_equal(
+    combine_exclude_reasons("input reason", "DO NOT EXCLUDE", fallback = TRUE),
+    NA_character_
+  )
+  expect_equal(combine_exclude_reasons(NULL, NULL, fallback = TRUE), NA_character_)
 })
 
 # The automatic reference finder, group_ref, and ephemeral references ---------

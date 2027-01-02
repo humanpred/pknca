@@ -2667,6 +2667,52 @@ analysis that relied on the generated intervals:
   accurate when two consecutive concentrations are nearly equal
   (@jacobach5025-blip, #942).
 
+* `pk.calc.auxcint()` (`pk.calc.aucint*()` and `pk.calc.aumcint*()`) now
+  always attaches an exclusion reason when returning `NA` (using `"AUC cannot
+  be calculated with only one measured concentration"` when only one measured
+  concentration is present, such as a single sample at time 0 with a dose at
+  time 0), and documents that single-concentration profiles with no sample at
+  the dose time integrate from `conc.origin` and can be excluded with
+  `exclude_nca_count_conc_measured(min_count = 2)`.
+
+* `pk.calc.auxcint()` on empty concentration data without `time.dose` now
+  reports `"No data for AUC calculation"` instead of `"no concentration data
+  before the dose after the interval"`.
+
+* `pk.calc.auc.inf*()` and `pk.calc.aumc.inf*()` (via `pk.calc.auxc()`) with
+  `lambda.z = NA` now return `NA` with the fallback exclusion reason `"the
+  half-life is NA"` (kept on direct calls and used by `pk.nca()` only when no
+  input already gave a reason, via `exclude_fallback = TRUE`; see
+  `vignette("v80-writing-parameter-functions")`) while keeping the `"method"`
+  attribute, matching `pk.calc.auxcint()`.
+
+* `pk.calc.auciv()` and `pk.calc.aumciv()` (via `pk.calc.auxciv()`) with a
+  measured `time = 0` and `auc = NA` (or `aumc = NA`) without an `"exclude"`
+  attribute now return `NA` with the fallback exclusion reason `"AUC is not
+  calculated"` (`exclude_fallback = TRUE`) and the `"method"` attribute,
+  preserving any existing `"exclude"` attribute on `auc`/`aumc`.
+
+* `pk.calc.auxcint()` with `check = FALSE` and `NA` concentrations that are
+  otherwise all zero now returns `0` (`exclude = "DO NOT EXCLUDE"`), matching
+  `pk.calc.auxc()`.
+
+* `pk.calc.auxc()` and `pk.calc.auxcint()` now share input checks for `check`,
+  `lambda.z`, and `clast`: invalid `check` (including `NA`), `lambda.z`
+  (including non-NA logicals, and non-positive or non-finite values via
+  `pknca_error_numeric_between` even when the half-life is not used), and
+  `clast` (including non-NA logicals) raise the same classed errors
+  (`pknca_error_check_invalid`, `pknca_error_lambdaz_invalid`,
+  `pknca_error_numeric_between`, `pknca_error_clast_invalid`) in both; any
+  single atomic `NA` (such as `NA_character_`) is normalized to `NA_real_`;
+  and `clast = NA` with a usable `lambda.z` returns `NA` with the fallback
+  exclusion reason `"clast is NA"` (used by `pk.nca()` only when no input
+  already gave a reason) instead of aborting with an internal bug error.
+
+* Direct calls to `pk.calc.auc()` and `pk.calc.aumc()` (and their wrappers) now
+  snap sample times within floating-point tolerance to the interval bounds via
+  `snap_time()` (with exact sample times taking precedence), matching
+  `pk.calc.auxcint()`.
+
 * Internal group keys (`pknca_grpid_key_text()`, `pknca_interval_group_key()`,
   and `pknca_interval_window_key()`) now format whole double values within the
   integer range through `as.integer()`, so a numeric group identifier such as

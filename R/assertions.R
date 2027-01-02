@@ -660,6 +660,63 @@ abort_invalid_auxciv_values <- function(c0, auxc, auxc_name, call) {
   )
 }
 
+# Shared AUC/AUMC input checks used by pk.calc.auxc() and pk.calc.auxcint().
+assert_auc_check <- function(check, call = rlang::caller_env()) {
+  abort_invalid(
+    !is_condition_value(check),
+    "check",
+    "Must be TRUE or FALSE (one value, not NA)",
+    class = "pknca_error_check_invalid",
+    call = call
+  )
+  invisible(check)
+}
+
+assert_auc_lambdaz <- function(lambda.z, call = rlang::caller_env()) {
+  is_na_val <-
+    !is.null(lambda.z) && is.atomic(lambda.z) && !is.object(lambda.z) &&
+    all(is.na(lambda.z))
+  abort_invalid(
+    is.null(lambda.z) || !is.atomic(lambda.z) ||
+      !(is.numeric(lambda.z) || is_na_val),
+    "lambda.z",
+    "Must be numeric (or NA)",
+    class = "pknca_error_lambdaz_invalid",
+    call = call
+  )
+  abort_invalid(
+    length(lambda.z) != 1L,
+    "lambda.z",
+    sprintf("Must have length 1, but has length %d", length(lambda.z)),
+    class = "pknca_error_lambdaz_invalid",
+    call = call
+  )
+  lambda.z <- if (is.na(lambda.z)) NA_real_ else as.numeric(lambda.z)
+  assert_lambdaz(lambda.z, .var.name = "lambda.z")
+  invisible(lambda.z)
+}
+
+assert_auc_clast <- function(clast, clast_name = "clast",
+                             call = rlang::caller_env()) {
+  is_na_val <-
+    !is.null(clast) && is.atomic(clast) && !is.object(clast) &&
+    length(clast) == 1L && isTRUE(is.na(clast))
+  invalid <-
+    is.null(clast) ||
+    !is.atomic(clast) ||
+    length(clast) != 1L ||
+    (!is.numeric(clast) && !is_na_val)
+  abort_invalid(
+    invalid,
+    clast_name,
+    "Must be one number (or NA)",
+    class = "pknca_error_clast_invalid",
+    call = call
+  )
+  clast <- if (is.na(clast)) NA_real_ else as.numeric(clast)
+  invisible(clast)
+}
+
 # Closest candidate name(s) in `choices` for a misspelled argument or method.
 suggest_closest_arg <- function(name, choices) {
   choices <- choices[!is.na(choices)]
