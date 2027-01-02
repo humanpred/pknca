@@ -2792,6 +2792,47 @@ test_that("sparse start imputations handle degenerate profiles", {
   )
 })
 
+sparse_impute_end_zero <- function(conc, time, start, end, ..., options = list()) {
+  if (!(end %in% time)) {
+    conc <- c(conc, 0)
+    time <- c(time, end)
+  }
+  data.frame(conc = conc, time = time)
+}
+
+test_that("sparse imputation accepts a known zero added outside the interval start", {
+  assign(
+    "PKNCA_impute_method_sparse_test_end_zero",
+    sparse_impute_end_zero,
+    envir = globalenv()
+  )
+  withr::defer(
+    rm("PKNCA_impute_method_sparse_test_end_zero", envir = globalenv())
+  )
+  # Means at t = (0, 1, 2) are (0, 5, 3) with s^2/r = (0, 1, 1).
+  # Adding a known 0 at t = 4 gives AUCall weights (0.5, 1, 1.5, 0):
+  #   aucall = 1*5 + 1.5*3 = 9.5, var = 1^2*1 + 1.5^2*1 = 3.25
+  #   aumcall = 1*5 + 1.5*6 = 14, var = 1^2*1 + 1.5^2*4 = 10
+  d_sp <- data.frame(
+    id = 1:6,
+    time = c(0, 0, 1, 1, 2, 2),
+    conc = c(0, 0, 4, 6, 2, 4)
+  )
+  o_data <- PKNCAdata(
+    PKNCAconc(d_sp, conc ~ time | id, sparse = TRUE),
+    intervals = data.frame(start = 0, end = 4, aucall = TRUE, aumcall = TRUE),
+    impute = "sparse_test_end_zero"
+  )
+  res <- as.data.frame(without_sparse_auc_method_note(pk.nca(o_data)))
+  vals <- stats::setNames(res$PPORRES, res$PPTESTCD)
+  expect_equal(vals[["aucall"]], 9.5, tolerance = 1e-12)
+  expect_equal(vals[["aucall_se"]], sqrt(3.25), tolerance = 1e-12)
+  expect_equal(vals[["aucall_df"]], 3.25^2 / (1 + 2.25^2), tolerance = 1e-12)
+  expect_equal(vals[["aumcall"]], 14, tolerance = 1e-12)
+  expect_equal(vals[["aumcall_se"]], sqrt(10), tolerance = 1e-12)
+  expect_equal(vals[["aumcall_df"]], 100 / 82, tolerance = 1e-12)
+})
+
 test_that("start_conc0 with one subject at time 0 contributes zero variance", {
   # One predose animal at t = 0, three animals at each later time (1, 2, 4, 8,
   # 12 with means 8, 6, 4, 2, 1):
@@ -2984,6 +3025,23 @@ test_that("direct sparse AUC and AUMC calls preserve exclude reasons", {
   res_zero_aumc <- pk.calc.sparse_aumc(rep(0, 6), rep(0:2, each = 2), 1:6)
   expect_equal(as.numeric(res_zero_aumc$sparse_aumc), 0)
   expect_equal(attr(res_zero_aumc$sparse_aumc, "exclude"), "DO NOT EXCLUDE")
+
+  # Only t = 0 positive with AUClast gives all-zero trapezoidal weights and
+  # zero variance with NA df via var_sparse_aumc()
+  res_t0_aumc <- pk.calc.sparse_aumc(
+    conc = c(10, 12, 0, 0),
+    time = c(0, 0, 1, 1),
+    subject = 1:4,
+    auc.type = "AUClast"
+  )
+  expect_equal(as.numeric(res_t0_aumc$sparse_aumc), 0)
+  expect_equal(as.numeric(res_t0_aumc$sparse_aumc_se), 0)
+  expect_identical(as.numeric(res_t0_aumc$sparse_aumc_df), NA_real_)
+  sp_zero_w <- sparse_pk_attribute(
+    sparse_mean(as_sparse_pk(conc = c(10, 12), time = c(0, 0), subject = 1:2)),
+    weight = 0
+  )
+  expect_identical(var_sparse_aumc(sp_zero_w), structure(0, df = NA_real_))
 })
 
 test_that("duplicate subject at one time raises a classed error while repeated times work", {
@@ -3094,4 +3152,37 @@ test_that("all-zero variance gives df = NA rather than NaN", {
   expect_equal(as.numeric(res_ov_auc$sparse_auc_se), 0)
   expect_true(is.na(res_ov_auc$sparse_auc_df))
   expect_false(is.nan(res_ov_auc$sparse_auc_df))
+})
+
+test_that("sparse_pk_attribute() rejects values whose length does not match sparse_pk", {
+  sp <- as_sparse_pk(conc = c(0, 2, 1), time = c(0, 1, 2), subject = c(1, 2, 3))
+  expect_error(
+    PKNCA:::sparse_pk_attribute(sp, weight = 1),
+    class = "pknca_error_sparse_pk_attribute_length",
+    regexp = "The length of the argument must match the length of sparse_pk"
+  )
+})
+
+test_that("pk.calc.aucivlast_sparse() returns NA when only a zero mean at time 0 is present", {
+  res <- pk.calc.aucivlast_sparse(conc = c(0, 0), time = c(0, 0), subject = c(1, 2))
+  expect_equal(as.numeric(res$aucivlast), NA_real_)
+  expect_equal(as.numeric(res$aucivlast_se), NA_real_)
+  expect_equal(as.numeric(res$aucivlast_df), NA_real_)
+})
+
+test_that("sparse_c0() falls back to cmin with its gradient when no positive time exists", {
+  sp_pos <- sparse_mean(
+    as_sparse_pk(conc = c(3, 2), time = c(-2, -1), subject = c(1, 2))
+  )
+  expect_equal(
+    PKNCA:::sparse_c0(sp_pos),
+    list(c0 = 2, gradient = c(0, 1), method = "cmin")
+  )
+  sp_zero <- sparse_mean(
+    as_sparse_pk(conc = c(0, 0), time = c(-2, -1), subject = c(1, 2))
+  )
+  expect_equal(
+    PKNCA:::sparse_c0(sp_zero),
+    list(c0 = 0, gradient = c(0, 0), method = "cmin")
+  )
 })

@@ -1223,10 +1223,8 @@ fit_half_life_tobit <- function(data, tlast, optim_control = list()) {
     sigma0 <-
       if (n_viol > 0) {
         sqrt((rss + sum(blq_viol^2)) / (n_above + n_viol))
-      } else if (is.finite(sigma_ols) && sigma_ols > 0) {
-        sigma_ols
       } else {
-        sd_above / 5
+        sigma_ols
       }
     default_control <- list(
       maxit = 500,

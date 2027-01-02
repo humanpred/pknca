@@ -793,3 +793,408 @@ test_that("every rule-built ratio that is NA with a reference present says why",
     rep("The reference is zero or negative", 3)
   )
 })
+
+# Internal rule registration and specification helpers ####
+
+local_parameter_rules <- function(env = parent.frame()) {
+  saved_rules <- get0("parameter_rules", envir = PKNCA:::.PKNCAEnv, inherits = FALSE)
+  withr::defer(
+    {
+      if (is.null(saved_rules)) {
+        if (exists("parameter_rules", envir = PKNCA:::.PKNCAEnv, inherits = FALSE)) {
+          rm("parameter_rules", envir = PKNCA:::.PKNCAEnv)
+        }
+      } else {
+        assign("parameter_rules", saved_rules, envir = PKNCA:::.PKNCAEnv)
+      }
+    },
+    envir = env
+  )
+}
+
+test_rule_eligible_cmax <- function(base, spec) {
+  identical(base, "cmax")
+}
+
+test_rule_make_with_summary <- function(base, spec) {
+  list(
+    FUN = "pk.calc.ratio",
+    values = c(FALSE, TRUE),
+    unit_type = "unitless",
+    pretty_name = sprintf("Test rule of %s", spec$pretty_name),
+    desc = sprintf("Test rule of %s", base),
+    formalsmap = list(test = base, reference = pknca_ref(base)),
+    depends = base,
+    summary = list(
+      description = "arithmetic mean and standard deviation",
+      point = business.mean,
+      spread = business.sd
+    )
+  )
+}
+
+test_rule_make_no_summary <- function(base, spec) {
+  args <- test_rule_make_with_summary(base = base, spec = spec)
+  args$summary <- NULL
+  args
+}
+
+test_rule_refusal <- function(base, spec) {
+  sprintf("'%s' is not cmax", base)
+}
+
+test_rule_wrong_args <- function(x) {
+  TRUE
+}
+
+test_that("add_parameter_rule() validates inputs and registers a rule", {
+  local_parameter_rules()
+
+  expect_error(
+    PKNCA:::add_parameter_rule(
+      prefix = "",
+      eligible = test_rule_eligible_cmax,
+      make = test_rule_make_with_summary,
+      refusal = test_rule_refusal
+    ),
+    regexp = "at least 1 characters"
+  )
+  expect_error(
+    PKNCA:::add_parameter_rule(
+      prefix = "1bad",
+      eligible = test_rule_eligible_cmax,
+      make = test_rule_make_with_summary,
+      refusal = test_rule_refusal
+    ),
+    regexp = "Must comply to pattern"
+  )
+  expect_error(
+    PKNCA:::add_parameter_rule(
+      prefix = "bad-prefix",
+      eligible = test_rule_eligible_cmax,
+      make = test_rule_make_with_summary,
+      refusal = test_rule_refusal
+    ),
+    regexp = "Must comply to pattern"
+  )
+  expect_error(
+    PKNCA:::add_parameter_rule(
+      prefix = NA_character_,
+      eligible = test_rule_eligible_cmax,
+      make = test_rule_make_with_summary,
+      refusal = test_rule_refusal
+    ),
+    regexp = "May not be NA"
+  )
+  expect_error(
+    PKNCA:::add_parameter_rule(
+      prefix = "testrule",
+      eligible = test_rule_wrong_args,
+      make = test_rule_make_with_summary,
+      refusal = test_rule_refusal
+    ),
+    regexp = "base,spec"
+  )
+  expect_error(
+    PKNCA:::add_parameter_rule(
+      prefix = "testrule",
+      eligible = test_rule_eligible_cmax,
+      make = test_rule_wrong_args,
+      refusal = test_rule_refusal
+    ),
+    regexp = "base,spec"
+  )
+  expect_error(
+    PKNCA:::add_parameter_rule(
+      prefix = "testrule",
+      eligible = test_rule_eligible_cmax,
+      make = test_rule_make_with_summary,
+      refusal = test_rule_wrong_args
+    ),
+    regexp = "base,spec"
+  )
+
+  ret <- expect_invisible(
+    PKNCA:::add_parameter_rule(
+      prefix = "testrule",
+      eligible = test_rule_eligible_cmax,
+      make = test_rule_make_with_summary,
+      refusal = test_rule_refusal
+    )
+  )
+  expect_null(ret)
+
+  stored <- get("parameter_rules", envir = PKNCA:::.PKNCAEnv)[["testrule"]]
+  expect_equal(stored$prefix, "testrule")
+  expect_identical(stored$eligible, test_rule_eligible_cmax)
+  expect_identical(stored$make, test_rule_make_with_summary)
+  expect_identical(stored$refusal, test_rule_refusal)
+
+  rules_tbl <- pknca_parameter_rules()
+  expect_true("testrule" %in% rules_tbl$prefix)
+  expect_equal(rules_tbl$bases[rules_tbl$prefix == "testrule"], "")
+})
+
+test_that("register_parameter_rule_members() and register_parameter_rule_member() register eligible members", {
+  local_interval_cols()
+  local_parameter_rules()
+
+  PKNCA:::add_parameter_rule(
+    prefix = "testsum",
+    eligible = test_rule_eligible_cmax,
+    make = test_rule_make_with_summary,
+    refusal = test_rule_refusal
+  )
+  # Registering one rule by prefix with bases = NULL discovers eligible bases
+  ret_prefix <- expect_invisible(
+    PKNCA:::register_parameter_rule_members(prefix = "testsum")
+  )
+  expect_null(ret_prefix)
+  expect_true("testsum.cmax" %in% names(get.interval.cols()))
+  spec_sum <- get.interval.cols()[["testsum.cmax"]]
+  expect_equal(spec_sum$FUN, "pk.calc.ratio")
+  expect_equal(spec_sum$depends, "cmax")
+  expect_equal(spec_sum$desc, "Test rule of cmax")
+  expect_equal(spec_sum$unit_type, "unitless")
+  expect_equal(
+    PKNCA.set.summary()[["testsum.cmax"]]$description,
+    "arithmetic mean and standard deviation"
+  )
+  rules_tbl <- pknca_parameter_rules()
+  expect_equal(rules_tbl$bases[rules_tbl$prefix == "testsum"], "cmax")
+
+  # Re-registering an existing member or passing no bases is a no-op
+  expect_null(expect_invisible(
+    PKNCA:::register_parameter_rule_members(prefix = "testsum", bases = "cmax")
+  ))
+  expect_null(expect_invisible(
+    PKNCA:::register_parameter_rule_members(prefix = "testsum", bases = character(0))
+  ))
+
+  # Passing an ineligible or unknown base aborts with the internal rule error
+  expect_error(
+    PKNCA:::register_parameter_rule_members(prefix = "testsum", bases = "tmax"),
+    class = "pknca_error_internal_parameter_rule_base",
+    regexp = "Please report a bug.  'tmax' is not an eligible base of the 'testsum' rule",
+    fixed = TRUE
+  )
+  expect_error(
+    PKNCA:::register_parameter_rule_members(prefix = "ratio", bases = "not_a_param"),
+    class = "pknca_error_internal_parameter_rule_base",
+    regexp = "Please report a bug.  'not_a_param' is not an eligible base of the 'ratio' rule",
+    fixed = TRUE
+  )
+
+  # Registering all rules (prefix = NULL) handles a rule without summary args
+  PKNCA:::add_parameter_rule(
+    prefix = "testnosum",
+    eligible = test_rule_eligible_cmax,
+    make = test_rule_make_no_summary,
+    refusal = test_rule_refusal
+  )
+  expect_null(expect_invisible(PKNCA:::register_parameter_rule_members()))
+  expect_true("testnosum.cmax" %in% names(get.interval.cols()))
+  expect_false("testnosum.cmax" %in% names(PKNCA.set.summary()))
+
+  # Direct registration via register_parameter_rule_member() returns the member name invisibly
+  direct_rule <- list(
+    prefix = "testdirect",
+    eligible = test_rule_eligible_cmax,
+    make = test_rule_make_with_summary,
+    refusal = test_rule_refusal
+  )
+  member_name <- expect_invisible(
+    PKNCA:::register_parameter_rule_member(
+      rule = direct_rule,
+      base = "cmax",
+      spec = get.interval.cols()[["cmax"]]
+    )
+  )
+  expect_equal(member_name, "testdirect.cmax")
+  expect_true("testdirect.cmax" %in% names(get.interval.cols()))
+  expect_equal(
+    PKNCA.set.summary()[["testdirect.cmax"]]$description,
+    "arithmetic mean and standard deviation"
+  )
+})
+
+test_that("rule_member_selection() sets concept and preserves inherited selection fields", {
+  all_intervals <- get.interval.cols()
+  expect_equal(
+    PKNCA:::rule_member_selection(all_intervals[["ceoi"]], concept = "parameter_ratio"),
+    list(concept = "parameter_ratio", route = "iv_infusion")
+  )
+  expect_equal(
+    PKNCA:::rule_member_selection(all_intervals[["cmax"]], concept = "metabolite_ratio"),
+    list(concept = "metabolite_ratio")
+  )
+  expect_equal(
+    PKNCA:::rule_member_selection(list(selection = NULL), concept = "parameter_ratio"),
+    list(concept = "parameter_ratio")
+  )
+  expect_equal(
+    PKNCA:::rule_member_selection(list(), concept = "parameter_ratio"),
+    list(concept = "parameter_ratio")
+  )
+})
+
+test_that("rule_desc_fit() and ratio_rule_desc() select the first description within 40 characters", {
+  exact_40 <- paste(rep("a", 40), collapse = "")
+  over_40 <- paste(rep("b", 41), collapse = "")
+  over_42 <- paste(rep("c", 42), collapse = "")
+
+  expect_equal(PKNCA:::rule_desc_fit(c(exact_40, "short")), exact_40)
+  expect_equal(PKNCA:::rule_desc_fit(c(over_40, exact_40, "short")), exact_40)
+  expect_equal(PKNCA:::rule_desc_fit(c(over_40, over_42)), over_42)
+  expect_equal(PKNCA:::rule_desc_fit("short"), "short")
+  expect_equal(PKNCA:::rule_desc_fit(over_40), over_40)
+
+  expect_equal(
+    PKNCA:::ratio_rule_desc(base = "cmax", label = "Cmax"),
+    "Ratio of Cmax to reference"
+  )
+  expect_equal(
+    PKNCA:::ratio_rule_desc(base = "c0", label = "Initial back-extrapolated conc"),
+    "Ratio of c0 to reference"
+  )
+  expect_equal(
+    PKNCA:::ratio_rule_desc(
+      base = "aucabove.predose.all",
+      label = "Area under the curve above predose"
+    ),
+    "Ratio of aucabove.predose.all to ref"
+  )
+  expect_equal(
+    PKNCA:::ratio_rule_desc(
+      base = "very.long.parameter.name.exceeding.limit",
+      label = "Very long parameter description exceeding limit"
+    ),
+    "Ratio of very.long.parameter.name.exceeding.limit to ref"
+  )
+})
+
+test_that("ratio_overrides() and ratio_rule_make() build ratio specifications", {
+  overrides <- PKNCA:::ratio_overrides()
+  expect_equal(names(overrides), ratio_six_expected$base)
+  for (i in seq_len(nrow(ratio_six_expected))) {
+    base <- ratio_six_expected$base[i]
+    expect_equal(
+      overrides[[base]],
+      list(label = ratio_six_expected$label[i], pptestcd = ratio_six_expected$pptestcd[i]),
+      info = base
+    )
+  }
+
+  all_intervals <- get.interval.cols()
+  made_cmax <- PKNCA:::ratio_rule_make(base = "cmax", spec = all_intervals[["cmax"]])
+  expect_equal(made_cmax$FUN, "pk.calc.ratio")
+  expect_equal(made_cmax$values, c(FALSE, TRUE))
+  expect_equal(made_cmax$unit_type, "unitless")
+  expect_equal(made_cmax$pretty_name, "Ratio of Cmax to reference")
+  expect_equal(made_cmax$desc, "Ratio of Cmax to reference")
+  expect_equal(made_cmax$formalsmap, list(test = "cmax", reference = pknca_ref("cmax")))
+  expect_equal(made_cmax$depends, "cmax")
+  expect_equal(made_cmax$pptestcd_cdisc, "RCMAX")
+  expect_equal(made_cmax$pptest_cdisc, "Ratio of Cmax to Reference")
+  expect_equal(made_cmax$selection, list(concept = "parameter_ratio"))
+  expect_equal(
+    made_cmax$summary,
+    list(
+      description = "geometric mean and geometric coefficient of variation",
+      point = business.geomean,
+      spread = business.geocv
+    )
+  )
+
+  made_ceoi <- PKNCA:::ratio_rule_make(base = "ceoi", spec = all_intervals[["ceoi"]])
+  expect_equal(made_ceoi$pretty_name, "Ratio of Ceoi to reference")
+  expect_equal(made_ceoi$desc, "Ratio of Ceoi to reference")
+  expect_equal(made_ceoi$pptestcd_cdisc, "ratio.ceoi")
+  expect_equal(made_ceoi$pptest_cdisc, "Ratio of Ceoi to Reference")
+  expect_equal(made_ceoi$selection, list(concept = "parameter_ratio", route = "iv_infusion"))
+
+  made_long <- PKNCA:::ratio_rule_make(
+    base = "aucabove.predose.all",
+    spec = list(
+      pretty_name = "Area under the curve above predose",
+      selection = list(concept = "auc")
+    )
+  )
+  expect_equal(made_long$desc, "Ratio of aucabove.predose.all to ref")
+  expect_equal(made_long$pptest_cdisc, "Ratio of aucabove.predose.all to Ref")
+})
+
+test_that("mr_rule_eligible(), ratio_rule_refusal(), and mr_rule_refusal() classify and explain bases", {
+  all_intervals <- get.interval.cols()
+  for (base in c("cmax", "auclast", "ae")) {
+    expect_true(PKNCA:::mr_rule_eligible(base = base, spec = all_intervals[[base]]), info = base)
+  }
+  for (base in c("tmax", "aumclast", "cmax.dn", "ratio.cmax", "cav", "auclast_se")) {
+    expect_false(PKNCA:::mr_rule_eligible(base = base, spec = all_intervals[[base]]), info = base)
+  }
+  expect_false(PKNCA:::mr_rule_eligible(base = "x", spec = list(FUN = NULL, unit_type = "conc")))
+  expect_false(PKNCA:::mr_rule_eligible(base = "x", spec = list(FUN = NA_character_, unit_type = "conc")))
+
+  expect_equal(
+    PKNCA:::ratio_rule_refusal(base = "cav", spec = all_intervals[["cav"]]),
+    "'cav' is an earlier name of 'cav.last', and a ratio is made only of the current name ('ratio.cav.last')"
+  )
+  expect_equal(
+    PKNCA:::mr_rule_refusal(base = "cav", spec = all_intervals[["cav"]]),
+    "'cav' is an earlier name of 'cav.last', and a ratio is made only of the current name ('mr.cav.last')"
+  )
+  expect_equal(
+    PKNCA:::ratio_rule_refusal(base = "ratio.cmax", spec = all_intervals[["ratio.cmax"]]),
+    "'ratio.cmax' is calculated with a value from a reference interval, and a ratio is not made of it"
+  )
+  expect_equal(
+    PKNCA:::mr_rule_refusal(base = "cmax.dn", spec = all_intervals[["cmax.dn"]]),
+    "'cmax.dn' is dose-normalized, and a ratio is made of the parameter before dose normalization"
+  )
+  expect_equal(
+    PKNCA:::ratio_rule_refusal(base = "aumclast", spec = all_intervals[["aumclast"]]),
+    "'aumclast' is an AUMC, and a ratio is made only of a concentration, an AUC, or an amount"
+  )
+  expect_equal(
+    PKNCA:::mr_rule_refusal(base = "auclast_se", spec = all_intervals[["auclast_se"]]),
+    "'auclast_se' is not calculated by a function of its own, and a ratio is not made of it"
+  )
+  expect_equal(
+    PKNCA:::ratio_rule_refusal(base = "tmax", spec = all_intervals[["tmax"]]),
+    "'tmax' is not a concentration, an AUC, or an amount (its unit type is 'time'), and a ratio is made only of those"
+  )
+})
+
+test_that("mr_rule_make() builds metabolite ratio specifications", {
+  all_intervals <- get.interval.cols()
+  made_auclast <- PKNCA:::mr_rule_make(base = "auclast", spec = all_intervals[["auclast"]])
+  expect_equal(made_auclast$FUN, "pk.calc.ratio")
+  expect_equal(made_auclast$values, c(FALSE, TRUE))
+  expect_equal(made_auclast$unit_type, "unitless")
+  expect_equal(made_auclast$pretty_name, "Metabolite to parent ratio of AUClast")
+  expect_equal(made_auclast$desc, "Metabolite to parent ratio of AUClast")
+  expect_equal(made_auclast$formalsmap, list(test = "auclast", reference = pknca_ref("auclast")))
+  expect_equal(made_auclast$depends, "auclast")
+  expect_equal(made_auclast$pptestcd_cdisc, "mr.auclast")
+  expect_equal(made_auclast$pptest_cdisc, "Metabolite to parent ratio of AUClast")
+  expect_equal(made_auclast$selection, list(concept = "metabolite_ratio"))
+  expect_equal(
+    made_auclast$summary,
+    list(
+      description = "geometric mean and geometric coefficient of variation",
+      point = business.geomean,
+      spread = business.geocv
+    )
+  )
+
+  made_ceoi <- PKNCA:::mr_rule_make(base = "ceoi", spec = all_intervals[["ceoi"]])
+  expect_equal(made_ceoi$selection, list(concept = "metabolite_ratio", route = "iv_infusion"))
+
+  made_long <- PKNCA:::mr_rule_make(
+    base = "aucabove.predose.all",
+    spec = all_intervals[["aucabove.predose.all"]]
+  )
+  expect_equal(made_long$pretty_name, "Metabolite to parent ratio of AUC above predose")
+  expect_equal(made_long$desc, "Met/parent ratio of aucabove.predose.all")
+  expect_equal(made_long$pptest_cdisc, "Met/parent ratio of aucabove.predose.all")
+})

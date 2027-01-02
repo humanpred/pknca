@@ -914,6 +914,33 @@ test_that("pknca_register_impute_method checks what it registers", {
   expect_error(pknca_register_impute_method(fun = "PKNCA_impute_method_x", description = "x", details = ""))
 })
 
+test_that("pknca_register_impute_method stores a valid registration in .PKNCAEnv", {
+  saved <- get("impute_methods", envir = PKNCA:::.PKNCAEnv)
+  withr::defer(assign("impute_methods", saved, envir = PKNCA:::.PKNCAEnv))
+
+  ret <- withVisible(
+    pknca_register_impute_method(
+      fun = "PKNCA_impute_method_test_reg",
+      description = "Test method description.",
+      details = "Test method details.",
+      drop_missing_start = TRUE
+    )
+  )
+  expect_false(ret$visible)
+  expect_null(ret$value)
+
+  entry <- get("impute_methods", envir = PKNCA:::.PKNCAEnv)[["PKNCA_impute_method_test_reg"]]
+  expect_identical(
+    entry,
+    list(
+      description = "Test method description.",
+      details = "Test method details.",
+      drop_missing_start = TRUE
+    )
+  )
+  expect_true(impute_method_drops_missing_start("PKNCA_impute_method_test_reg"))
+})
+
 test_that("an unregistered user-defined imputation method still works by name", {
   # Registration describes PKNCA's own methods; a user's method is found by
   # its function name, as before, wherever PKNCA can see it (here, the global
@@ -2154,5 +2181,13 @@ test_that("impute_method_split() splits specifications and honors empty_na", {
   expect_error(
     impute_method_split("m0", empty_na = NA),
     regexp = "empty_na"
+  )
+})
+
+test_that("is_impute_empty treats NULL, NA, and empty string as empty", {
+  expect_true(PKNCA:::is_impute_empty(NULL))
+  expect_identical(
+    PKNCA:::is_impute_empty(c(NA_character_, "", "start_conc0")),
+    c(TRUE, TRUE, FALSE)
   )
 })
