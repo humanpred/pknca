@@ -38,14 +38,16 @@ the dosing including dose amount and route.
   interval (returning `0` for intervals with infusions only, and `NA` with an
   exclusion reason for several doses with a bolus or a bolus after the start).
 
-* Descriptions (`desc`), LaTeX formulas (`formula`), and the CDISC test names
-  (`PPTEST`) of PKNCA's own codes for the combinatorial parameter families
-  (`thalf.eff.*`, `kel.*`, `cl.*`, `f.*`, `mrt.*`, `vz.*`, `vss.*`, and
-  `cav.*`) now follow one uniform pattern (`<label> (<context>, <AUC basis>)`,
-  for example `CL (IV, AUCint,last)`), and every parameter in these families
-  now has a formula.  Parameter names, CDISC `PPTESTCD` codes, published CDISC
-  `PPTEST` texts, and calculated results do not change; code that matched the
-  previous descriptions or sponsor-defined `PPTEST` text needs an update.
+* Descriptions (`desc`), LaTeX formulas (`formula`), formula notes
+  (`formula_note`), and sponsor-defined CDISC `PPTEST` texts for the
+  combinatorial parameter families (`thalf.eff`, `kel`, `cl`, `clr`, `f`,
+  `mrt`, `vz`, `vss`, `cav`) and the plain, interval, and IV AUC and AUMC
+  parameters (`last`, `all`, `inf.obs`, `inf.pred`, and their sparse
+  `_se`/`_df` companions) are now generated from uniform patterns, and every
+  parameter in these families has a formula.  Parameter names, `PPTESTCD`
+  codes, published CDISC `PPTEST` texts, and calculated values are unchanged;
+  code matching previous descriptions or sponsor-defined `PPTEST` texts needs
+  an update.
 
 * Arguments that were previously accepted and silently ignored now signal
   classed errors or warnings:

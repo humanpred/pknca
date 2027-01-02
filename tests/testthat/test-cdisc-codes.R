@@ -476,3 +476,27 @@ test_that("every CT code in simple_param_registry keeps a published PPTEST text"
     unname(simple_cdisc_texts[simple_ct$pptestcd_cdisc])
   )
 })
+
+test_that("every CT code in auc_param_registry keeps a published PPTEST text", {
+  skip_if_not_installed("cdiscdata")
+
+  codes <- pknca_cdisc_codes()
+  auc_ct <- codes[
+    codes$parameter %in% auc_param_registry$name & codes$in_ct,
+  ]
+  expect_gt(nrow(auc_ct), 0L)
+  expect_true(
+    all(auc_ct$pptestcd_cdisc %in% names(auc_cdisc_texts)),
+    info = paste(
+      "CT codes missing from auc_cdisc_texts:",
+      paste(
+        setdiff(auc_ct$pptestcd_cdisc, names(auc_cdisc_texts)),
+        collapse = ", "
+      )
+    )
+  )
+  expect_equal(
+    auc_ct$pptest_cdisc,
+    unname(auc_cdisc_texts[auc_ct$pptestcd_cdisc])
+  )
+})

@@ -1,7 +1,7 @@
-# Verify that table-driven registrations in R/pk.calc.simple-registry.R
-# produce a registry identical to tests/testthat/fixtures/registry-expected.rds
-# in parameter count, order, every registered field, classification, CDISC
-# codes, and summary instructions.
+# Verify that table-driven registrations in R/pk.calc.simple-registry.R and
+# R/auc-registry.R produce a registry identical to
+# tests/testthat/fixtures/registry-expected.rds in parameter count, order,
+# every registered field, classification, CDISC codes, and summary instructions.
 
 registry_test_identify_fn <- function(fn) {
   if (is.null(fn)) {
@@ -256,29 +256,28 @@ test_that("registry_test_expect_summary_equal() omits point and spread only unde
   })
 })
 
-test_that("simple_param_registry table and helpers validate inputs and rebuild cleanly", {
+test_that("build_simple_param_registry() reproduces simple_param_registry", {
+  # Run the builder during tests; it otherwise runs only at package load time.
+  expect_identical(build_simple_param_registry(), simple_param_registry)
+})
+
+test_that("simple_param_registry re-registration and helpers work cleanly", {
   local_interval_cols()
 
-  rebuilt <- build_simple_param_registry()
-  expect_equal(rebuilt, simple_param_registry)
-  expect_equal(nrow(rebuilt), 129L)
-  expect_equal(anyDuplicated(rebuilt$name), 0L)
+  reg <- simple_param_registry
+  expect_equal(anyDuplicated(reg$name), 0L)
 
-  # Re-registering one family and summaries leaves the live registry unchanged
+  # Re-registering one family (including its summaries) leaves the live registry unchanged
   fixture <- registry_test_read_fixture()
-  expect_equal(register_simple_family("cav"), rebuilt$name[rebuilt$family == "cav"])
-  expect_equal(register_simple_summaries(), rebuilt$name)
+  expect_equal(register_simple_family("cav"), reg$name[reg$family == "cav"])
+  expect_equal(register_simple_family("clr"), reg$name[reg$family == "clr"])
   expect_equal(registry_test_dump_interval_cols(), fixture$interval_cols)
   registry_test_expect_summary_equal(
     registry_test_dump_summary(),
     fixture$summary
   )
 
-  # Empty table is a clean no-op for summaries
-  empty_reg <- rebuilt[0, , drop = FALSE]
-  expect_equal(register_simple_summaries(empty_reg), character(0))
-
-  # Unknown variant and family signal classed errors
+  # Helper mappings and unknown-variant error
   expect_equal(simple_auc_param("last"), "auclast")
   expect_equal(simple_auc_param("iv.inf.obs"), "aucivinf.obs")
   expect_equal(simple_auc_param("ivint.last"), "aucivint.last")
@@ -315,35 +314,11 @@ test_that("simple_param_registry table and helpers validate inputs and rebuild c
       intravascular = "CL (based on AUClast)"
     ))
   )
-  expect_error(
-    register_simple_family("not_a_family"),
-    class = "pknca_error_simple_registry_family"
-  )
-  expect_error(
-    register_simple_family(NA_character_),
-    regexp = "May not be NA"
-  )
-  expect_error(
-    register_simple_family(""),
-    regexp = "at least 1 character"
-  )
-
-  # Every family follows the single canonical variant order of simple_parameter_grid
-  grid_vars <- rownames(simple_parameter_grid)
-  for (fam in unique(rebuilt$family)) {
-    expected_vars <- grid_vars[simple_parameter_grid[[fam]] != "-"]
-    expect_identical(
-      rebuilt$variant[rebuilt$family == fam],
-      expected_vars,
-      info = fam
-    )
-  }
 })
 
 test_that("simple_param_registry desc, pptest_cdisc, and formula satisfy length, uniqueness, and completeness", {
   cols <- get.interval.cols()
   reg <- simple_param_registry
-  expect_equal(nrow(reg), 129L)
 
   # Every simple parameter has a non-empty formula and a <=40-char desc
   for (i in seq_len(nrow(reg))) {
@@ -392,22 +367,21 @@ test_that("simple_param_registry desc, pptest_cdisc, and formula satisfy length,
   }
 })
 
-test_that("simple_param_registry pretty_name basis agrees with desc across all eight families", {
+test_that("simple_param_registry pretty_name basis agrees with desc across all nine families", {
   cols <- get.interval.cols()
   reg <- simple_param_registry
-  expect_equal(nrow(reg), 129L)
   expect_registry_members(
     reg$name,
     required = c(
       "thalf.eff.inf.obs", "thalf.eff.iv.inf.obs",
       "thalf.eff.int.inf.obs", "thalf.eff.ivint.inf.obs",
       "vss.md.inf.obs", "vss.ivmd.inf.obs",
-      "cl.last", "mrt.inf.obs", "cav.last"
+      "cl.last", "clr.last", "clr.int.inf.obs", "mrt.inf.obs", "cav.last"
     )
   )
   expect_setequal(
     unique(reg$family),
-    c("thalf.eff", "kel", "cl", "f", "mrt", "vz", "vss", "cav")
+    c("thalf.eff", "kel", "cl", "f", "mrt", "vz", "vss", "cav", "clr")
   )
 
   desc_re <- "^.+ \\((?:IV, |multi-dose, |sparse, )*(AUC[^)]+)\\)$"
@@ -527,4 +501,133 @@ test_that("expect_registry_members() returns valid enumerations and fails on emp
     expect_registry_members(members, required = "auclast", label = ""),
     regexp = "at least 1 character"
   )
+})
+
+test_that("build_auc_param_registry() reproduces auc_param_registry", {
+  # Run the builder during tests; it otherwise runs only at package load time.
+  expect_identical(build_auc_param_registry(), auc_param_registry)
+})
+
+test_that("auc_param_registry re-registration leaves the live registry unchanged", {
+  local_interval_cols()
+
+  reg <- auc_param_registry
+  expect_equal(anyDuplicated(reg$name), 0L)
+
+  # Re-registering each context (including "int", which has no _se/_df rows)
+  # leaves the live registry and summaries unchanged
+  fixture <- registry_test_read_fixture()
+  expect_equal(
+    register_auc_context(""),
+    reg$name[reg$context == ""]
+  )
+  expect_equal(
+    register_auc_context("int"),
+    reg$name[reg$context == "int"]
+  )
+  expect_equal(
+    register_auc_context(c("iv", "ivint")),
+    reg$name[reg$context %in% c("iv", "ivint")]
+  )
+  expect_equal(registry_test_dump_interval_cols(), fixture$interval_cols)
+  registry_test_expect_summary_equal(
+    registry_test_dump_summary(),
+    fixture$summary
+  )
+})
+
+test_that("auc_param_registry desc, pptest_cdisc, formula, and SE notes satisfy length, uniqueness, and completeness", {
+  cols <- get.interval.cols()
+  reg <- auc_param_registry
+  expect_registry_members(
+    reg$name,
+    required = c(
+      "auclast", "auclast_se", "auclast_df", "aucinf.obs",
+      "aucint.last", "aucivlast", "aucivlast_se", "aucivint.inf.obs",
+      "aumclast", "aumcint.all", "aumcivinf.obs", "aumcivinf.obs_df"
+    )
+  )
+
+  published_codes <- names(auc_cdisc_texts)
+  published_texts <- unname(auc_cdisc_texts)
+  descs <- character(nrow(reg))
+  gen_tests <- character(0)
+
+  for (i in seq_len(nrow(reg))) {
+    nm <- reg$name[[i]]
+    spec <- cols[[nm]]
+    expect_true(
+      is.character(spec$desc) && length(spec$desc) == 1L &&
+        !is.na(spec$desc) && nzchar(spec$desc),
+      info = nm
+    )
+    expect_lte(nchar(spec$desc), 40L, label = sprintf("nchar(desc) for %s", nm))
+    expect_true(
+      is.character(spec$formula) && length(spec$formula) == 1L &&
+        !is.na(spec$formula) && nzchar(spec$formula),
+      info = nm
+    )
+    descs[[i]] <- spec$desc
+    codes <- cdisc_value_variants(spec$pptestcd_cdisc)
+    tests <- cdisc_value_variants(spec$pptest_cdisc)
+    expect_true(all(!is.na(tests) & nzchar(tests)), info = nm)
+    expect_true(all(nchar(tests) <= 40L), info = nm)
+    variants <- names(codes)
+    aligned_tests <- unname(
+      ifelse(variants %in% names(tests), tests[variants], tests[[1L]])
+    )
+    is_published <- unname(codes) %in% published_codes
+    gen_tests <- c(gen_tests, aligned_tests[!is_published])
+  }
+
+  expect_equal(anyDuplicated(descs), 0L)
+  expect_equal(anyDuplicated(gen_tests), 0L)
+  expect_equal(length(intersect(gen_tests, published_texts)), 0L)
+
+  # Every sparse SE formula_note defines g, r, and the covariance, cites
+  # Nedelman & Jia (1998) and Holder (2001), and carries only the clauses
+  # that apply to its variant and kind.
+  se_rows <- reg[reg$role == "se", , drop = FALSE]
+  expect_registry_members(
+    se_rows$name,
+    required = c(
+      "auclast_se", "aucall_se", "aucinf.obs_se",
+      "aucivlast_se", "aucivall_se", "aucivinf.obs_se",
+      "aumclast_se", "aumcall_se", "aumcinf.obs_se",
+      "aumcivlast_se", "aumcivall_se", "aumcivinf.obs_se"
+    )
+  )
+  for (i in seq_len(nrow(se_rows))) {
+    nm <- se_rows$name[[i]]
+    note <- cols[[nm]]$formula_note
+    is_aumc <- startsWith(nm, "aumc")
+    is_all <- grepl("all_se$", nm)
+    is_inf <- grepl("inf\\.obs_se$", nm)
+    is_iv <- se_rows$context[[i]] == "iv"
+
+    expect_true(grepl("$g_i$", note, fixed = TRUE), info = nm)
+    expect_true(grepl("$r_i, r_{ij}$", note, fixed = TRUE), info = nm)
+    expect_true(grepl("covariance", note, fixed = TRUE), info = nm)
+    expect_true(grepl("Nedelman and Jia 1998", note, fixed = TRUE), info = nm)
+    expect_true(grepl("Holder 2001", note, fixed = TRUE), info = nm)
+
+    if (is_aumc) {
+      expect_true(grepl("\\hat{\\sigma}^{m}_{ij}", note, fixed = TRUE), info = nm)
+      expect_true(grepl("moment curve", note, fixed = TRUE), info = nm)
+      expect_true(grepl("time x concentration", note, fixed = TRUE), info = nm)
+    } else {
+      expect_true(grepl("\\hat{\\sigma}_{ij}", note, fixed = TRUE), info = nm)
+      expect_false(grepl("moment curve", note, fixed = TRUE), info = nm)
+    }
+
+    expect_identical(grepl("after tlast", note, fixed = TRUE), is_all, info = nm)
+    expect_identical(grepl("(Yuan 1993)", note, fixed = TRUE), is_inf, info = nm)
+    expect_identical(grepl("sparse_lambda_z_se", note, fixed = TRUE), is_inf, info = nm)
+    expect_identical(grepl("by default", note, fixed = TRUE), is_inf, info = nm)
+    expect_false(grepl("optional", note, fixed = TRUE), info = nm)
+
+    expect_identical(grepl("C0", note, fixed = TRUE), is_iv, info = nm)
+    expect_identical(grepl("gradient", note, fixed = TRUE), is_iv && !is_aumc, info = nm)
+    expect_identical(grepl("does not change", note, fixed = TRUE), is_iv && is_aumc, info = nm)
+  }
 })

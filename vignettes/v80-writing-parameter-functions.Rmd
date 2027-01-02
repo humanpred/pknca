@@ -109,7 +109,7 @@ A few parameters cannot be calculated from one interval of one profile.  Renal c
                      pretty_name="Renal clearance (based on AUClast)",
                      formalsmap=list(auc=pknca_ref("auclast")),
                      depends="ae",
-                     desc="Renal clearance, AUClast",
+                     desc="Renal clearance (AUClast)",
                      selection = list(secondary = TRUE))
 
 A `pknca_ref` anywhere in the `formalsmap` makes the parameter *secondary*, whether or not `selection` says so.  `pknca_parameter_table` reports which parameters are secondary, and the vignette "Secondary Parameters" (`vignette("v09-secondary-parameters", package="PKNCA")`) covers requesting and linking them.

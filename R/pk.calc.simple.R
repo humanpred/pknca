@@ -1377,8 +1377,8 @@ add.interval.col(
 # =============================================================================
 # SET SUMMARY STATISTICS
 # =============================================================================
-# Explicit (non-table) parameter summaries; combinatorial families are
-# registered from simple_param_registry via register_simple_summaries().
+# Explicit (non-table) parameter summaries; combinatorial families register
+# their summaries inside register_simple_family().
 PKNCA.set.summary(
   name = c(
     "cmax", "cmin", "clast.obs",
@@ -1415,5 +1415,3 @@ PKNCA.set.summary(
   point = business.median,
   spread = business.range
 )
-
-register_simple_summaries()
