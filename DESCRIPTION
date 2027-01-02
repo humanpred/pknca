@@ -40,7 +40,7 @@ Suggests:
     pander,
     rmarkdown,
     spelling,
-    testthat (>= 3.0.0),
+    testthat (>= 3.1.5),
     tools,
     units (>= 1.1-0)
 Description: Compute standard Non-Compartmental Analysis (NCA) parameters for
