@@ -96,7 +96,11 @@ and 'AUCall'.}
 \item{interp.method, extrap.method}{deprecated in favor of method and auc.type}
 
 \item{...}{Additional arguments passed to \code{interpolate.conc()} or
-\code{extrapolate.conc()}.}
+\code{extrapolate.conc()} (\code{conc.origin} for \code{interp.extrap.conc()}, and
+\code{method}, \code{auc.type}, \code{lambda.z}, \code{clast}, and \code{conc.origin} for
+\code{interp.extrap.conc.dose()}).  Must be empty for \code{interpolate.conc()} and
+\code{extrapolate.conc()}; unknown arguments signal
+\code{pknca_error_unknown_argument}.}
 
 \item{conc.blq}{How to handle a BLQ value that is between above LOQ values?
 See details for description.}

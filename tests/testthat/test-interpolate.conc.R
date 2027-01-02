@@ -1643,3 +1643,346 @@ test_that("interp.extrap.conc.dose produces only the reachable event labels", {
     c("conc", "conc_dose", "dose", "dose_iv_bolus_after", "none", "output_only")
   )
 })
+
+test_that("interp.extrap.conc forwards conc.origin including on all-zero profiles", {
+  expect_identical(
+    interp.extrap.conc(c(1, 2, 1), 1:3, time.out = 0.5),
+    0
+  )
+  expect_identical(
+    interp.extrap.conc(c(1, 2, 1), 1:3, time.out = 0.5, conc.origin = NA),
+    NA_real_
+  )
+  expect_equal(
+    interp.extrap.conc(c(1, 2, 1), 1:3, time.out = 0.5, conc.origin = 5),
+    5
+  )
+  # Mixed interpolation and extrapolation with conc.origin
+  expect_equal(
+    interp.extrap.conc(
+      c(1, 2, 1), 1:3,
+      time.out = c(0.5, 1.5, 4),
+      lambda.z = log(2),
+      conc.origin = NA
+    ),
+    c(NA_real_, 1.5, 0.5),
+    tolerance = 1e-12
+  )
+  # Extrapolation-only time.out still accepts valid conc.origin
+  expect_equal(
+    interp.extrap.conc(
+      c(1, 2, 1), 1:3,
+      time.out = 4,
+      lambda.z = log(2),
+      conc.origin = NA
+    ),
+    0.5,
+    tolerance = 1e-12
+  )
+  # Single-point profile before and after the observation
+  expect_equal(
+    interp.extrap.conc(
+      2, 1,
+      time.out = c(0.5, 1, 2),
+      lambda.z = log(2),
+      conc.origin = 5
+    ),
+    c(5, 2, 1),
+    tolerance = 1e-12
+  )
+  # All-zero profile honors conc.origin before the first measurement and warns
+  # on NA time.out
+  expect_identical(
+    interp.extrap.conc(
+      c(0, 0), 1:2,
+      time.out = c(0.5, 1.5, 2.5),
+      conc.origin = NA
+    ),
+    c(NA_real_, 0, 0)
+  )
+  expect_equal(
+    interp.extrap.conc(
+      c(0, 0), 1:2,
+      time.out = c(0.5, 1.5, 2.5),
+      conc.origin = 5
+    ),
+    c(5, 0, 0)
+  )
+  expect_warning(
+    res_zero_na <- interp.extrap.conc(
+      c(0, 0), 1:2,
+      time.out = c(0.5, NA, 1.5),
+      conc.origin = 5
+    ),
+    class = "pknca_warning_timeout_na"
+  )
+  expect_equal(res_zero_na, c(5, NA_real_, 0))
+})
+
+test_that("interpolation and extrapolation functions honor options by argument and globally", {
+  saved_opts <- PKNCA.options()
+  withr::defer(do.call(PKNCA.options, saved_opts))
+  PKNCA.options(default = TRUE)
+
+  cc <- c(1, 5, 3, 5, 1)
+  tt <- 1:5
+
+  # Default first.tmax = TRUE gives tmax = 2, so [2, 3] is log under lin-log
+  expect_equal(
+    interp.extrap.conc(cc, tt, time.out = 2.5, method = "lin-log"),
+    sqrt(15),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    interpolate.conc(cc, tt, time.out = 2.5, method = "lin-log"),
+    sqrt(15),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    as.numeric(
+      interp.extrap.conc.dose(
+        cc, tt, time.dose = 0, time.out = 2.5, method = "lin-log"
+      )
+    ),
+    sqrt(15),
+    tolerance = 1e-12
+  )
+
+  # Per-call options = list(first.tmax = FALSE) gives tmax = 4, so [2, 3] is
+  # linear (4) across interpolate.conc, interp.extrap.conc, and
+  # interp.extrap.conc.dose
+  opt_last_tmax <- list(first.tmax = FALSE)
+  expect_equal(
+    interpolate.conc(
+      cc, tt, time.out = 2.5, method = "lin-log", options = opt_last_tmax
+    ),
+    4
+  )
+  expect_equal(
+    interp.extrap.conc(
+      cc, tt, time.out = 2.5, method = "lin-log", options = opt_last_tmax
+    ),
+    4
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      cc, tt, time.dose = 0, time.out = 2.5,
+      method = "lin-log", options = opt_last_tmax
+    ),
+    structure(4, Method = "Interpolation")
+  )
+  # Per-call auc.method in options (without method argument) also reaches
+  # after-IV-bolus and dose-before-conc paths
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = c(5, 3, 5, 1), time = 1:4, time.dose = 0,
+      route.dose = "intravascular", duration.dose = 0,
+      time.out = 0.5, options = list(auc.method = "linear")
+    ),
+    structure((25 / 3 + 5) / 2, Method = "After an IV bolus with a concentration next"),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      conc = c(10, 2), time = c(0, 2), time.dose = 1,
+      time.out = 1.5, lambda.z = 0.1, options = list(auc.method = "linear")
+    ),
+    structure(
+      (10 * exp(-0.1) + 2) / 2,
+      Method = "Dose before, concentration after without a dose"
+    ),
+    tolerance = 1e-12
+  )
+
+  # Boundary interpolation in pk.calc.auc.last() uses C(2.5) = 4 (linear) under
+  # options = list(first.tmax = FALSE) with lin-log:
+  # [1, 2.5]: [1, 2] linear (3) + [2, 2.5] log from 5 to 4 (0.5 / log(5/4))
+  # [2.5, 5]: [2.5, 3] linear (1.75) + [3, 4] linear (4) + [4, 5] log (4 / log(5))
+  auc_whole <- as.numeric(
+    pk.calc.auc.last(
+      cc, tt, interval = c(1, 5), method = "lin-log", options = opt_last_tmax
+    )
+  )
+  auc_left <- as.numeric(
+    pk.calc.auc.last(
+      cc, tt, interval = c(1, 2.5), method = "lin-log", options = opt_last_tmax
+    )
+  )
+  auc_right <- as.numeric(
+    pk.calc.auc.last(
+      cc, tt, interval = c(2.5, 5), method = "lin-log", options = opt_last_tmax
+    )
+  )
+  expect_equal(auc_whole, 3 + 4 + 4 + 4 / log(5), tolerance = 1e-12)
+  expect_equal(auc_left, 3 + 0.5 / log(5 / 4), tolerance = 1e-12)
+  expect_equal(auc_right, 1.75 + 4 + 4 / log(5), tolerance = 1e-12)
+
+  # Global PKNCA.options(first.tmax = FALSE) applies when options is omitted,
+  # and per-call options = list(first.tmax = TRUE) overrides it
+  PKNCA.options(first.tmax = FALSE)
+  expect_equal(
+    interp.extrap.conc(cc, tt, time.out = 2.5, method = "lin-log"),
+    4
+  )
+  expect_equal(
+    interp.extrap.conc.dose(
+      cc, tt, time.dose = 0, time.out = 2.5, method = "lin-log"
+    ),
+    structure(4, Method = "Interpolation")
+  )
+  expect_equal(
+    interp.extrap.conc(
+      cc, tt, time.out = 2.5, method = "lin-log",
+      options = list(first.tmax = TRUE)
+    ),
+    sqrt(15),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    as.numeric(
+      interp.extrap.conc.dose(
+        cc, tt, time.dose = 0, time.out = 2.5,
+        method = "lin-log", options = list(first.tmax = TRUE)
+      )
+    ),
+    sqrt(15),
+    tolerance = 1e-12
+  )
+
+  # extrapolate.conc() honors conc.blq given in options and globally
+  PKNCA.options(default = TRUE)
+  blq_last <- list(first = "keep", middle = "drop", last = 0.5)
+  expect_equal(
+    extrapolate.conc(
+      c(0, 5, 2, 0), 0:3, time.out = 5, lambda.z = 0.1,
+      options = list(conc.blq = blq_last)
+    ),
+    0.5 * exp(-0.2),
+    tolerance = 1e-12
+  )
+  PKNCA.options(conc.blq = blq_last)
+  expect_equal(
+    extrapolate.conc(c(0, 5, 2, 0), 0:3, time.out = 5, lambda.z = 0.1),
+    0.5 * exp(-0.2),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    extrapolate.conc(
+      c(0, 5, 2, 0), 0:3, time.out = 5, lambda.z = 0.1,
+      options = list(conc.blq = "drop")
+    ),
+    2 * exp(-0.3),
+    tolerance = 1e-12
+  )
+})
+
+test_that("interpolation and extrapolation functions reject unknown arguments and invalid conc.origin", {
+  # Misspelled, cross-function, and partial-match arguments abort
+  expect_error(
+    interp.extrap.conc(c(1, 2, 1), 1:3, time.out = 0.5, conc.orign = NA),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interp.extrap.conc(c(1, 2, 1), 1:3, time.out = 0.5, conc.or = NA),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interp.extrap.conc(
+      c(1, 2, 1), 1:3, time.out = 4, lambda.z = 0.5, conc.orign = NA
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interpolate.conc(c(1, 2, 1), 1:3, time.out = 0.5, conc.orign = NA),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interpolate.conc(c(1, 2, 1), 1:3, time.out = 0.5, auc.type = "AUClast"),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    extrapolate.conc(
+      c(1, 2, 1), 1:3, time.out = 4, lambda.z = 0.5, lambdaz = 0.1
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    extrapolate.conc(
+      c(1, 2, 1), 1:3, time.out = 4, lambda.z = 0.5, method = "linear"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interp.extrap.conc.dose(
+      c(1, 2, 1), 1:3, time.dose = 0, time.out = 1, conc.orign = NA
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+
+  # Unnamed and duplicate arguments in `...` abort too
+  expect_error(
+    interp.extrap.conc.dose(
+      conc = c(1, 2, 1), time = 1:3, time.dose = 0,
+      route.dose = "extravascular", duration.dose = NA,
+      time.out = 1, out.after = FALSE, options = list(),
+      conc.blq = NULL, conc.na = NULL, 99
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    assert_allowed_dots(99),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    assert_allowed_dots(conc.origin = 1, 99, allowed = "conc.origin"),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interp.extrap.conc(
+      c(1, 2, 1), 1:3, time.out = 0.5, conc.origin = 1, conc.origin = 2
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+
+  # Degenerate inputs (empty, all-NA, all-zero) still reject unknown arguments
+  expect_error(
+    interp.extrap.conc(numeric(0), numeric(0), time.out = 0.5, bad_arg = 1),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interp.extrap.conc(c(NA_real_, NA_real_), 1:2, time.out = 0.5, bad_arg = 1),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interp.extrap.conc(c(0, 0), 1:2, time.out = 0.5, bad_arg = 1),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_error(
+    interp.extrap.conc.dose(
+      numeric(0), numeric(0), time.dose = 0, time.out = 0.5, bad_arg = 1
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+
+  # Invalid conc.origin aborts with pknca_error_conc_origin_invalid
+  expect_error(
+    interpolate.conc(c(1, 2), 1:2, time.out = 0.5, conc.origin = "A"),
+    class = "pknca_error_conc_origin_invalid"
+  )
+  expect_error(
+    interp.extrap.conc(c(1, 2), 1:2, time.out = 0.5, conc.origin = "A"),
+    class = "pknca_error_conc_origin_invalid"
+  )
+  expect_error(
+    interp.extrap.conc(
+      c(1, 2), 1:2, time.out = 3, lambda.z = 0.5, conc.origin = 1:2
+    ),
+    class = "pknca_error_conc_origin_invalid"
+  )
+  expect_error(
+    interp.extrap.conc.dose(
+      c(1, 2), 1:2, time.dose = 0, time.out = 0.5, conc.origin = "A"
+    ),
+    class = "pknca_error_conc_origin_invalid"
+  )
+})

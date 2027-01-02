@@ -581,6 +581,40 @@ abort_invalid <- function(invalid, arg, requirement, class, call = rlang::caller
   abort_check(if (isTRUE(invalid)) requirement else TRUE, arg, class = class, call = call)
 }
 
+# Validate `...` against `allowed` argument names and return the matched
+# arguments as a named list.  Unnamed, unknown, or duplicate arguments abort
+# with `pknca_error_unknown_argument`.
+assert_allowed_dots <- function(..., allowed = character(),
+                                call = rlang::caller_env()) {
+  if (...length() == 0L) {
+    return(list())
+  }
+  dots <- list(...)
+  dot_names <- names(dots)
+  if (is.null(dot_names)) {
+    dot_names <- rep("", length(dots))
+  }
+  unnamed <- !nzchar(dot_names)
+  unknown <- dot_names[!unnamed & !(dot_names %in% allowed)]
+  bad <- unique(c(unknown, if (any(unnamed)) "(unnamed)"))
+  if (length(bad) > 0L) {
+    rlang::abort(
+      sprintf("Unknown argument(s): %s.", paste(bad, collapse = ", ")),
+      class = "pknca_error_unknown_argument",
+      call = call
+    )
+  }
+  dups <- unique(dot_names[duplicated(dot_names)])
+  if (length(dups) > 0L) {
+    rlang::abort(
+      sprintf("Duplicate argument(s): %s.", paste(dups, collapse = ", ")),
+      class = "pknca_error_unknown_argument",
+      call = call
+    )
+  }
+  dots
+}
+
 # Is `x` one value that the code using it can take as a condition:  `if (x)`,
 # `if (!x)`, or `x && y` (`uses`)?  The rules are written out from what R does
 # with one value, which is the same from R 4.1 on, so the values refused are

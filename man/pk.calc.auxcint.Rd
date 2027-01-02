@@ -197,8 +197,13 @@ See details for description.}
 \item{fun_linear, fun_log, fun_inf}{Integration functions for linear,
 logarithmic, and infinite extrapolation methods.}
 
-\item{...}{Additional arguments passed to \code{pk.calc.auxc} and
-\code{interp.extrap.conc}}
+\item{...}{For \code{pk.calc.auxcint()}, only \code{conc.origin} (passed to
+\code{\link[=interp.extrap.conc]{interp.extrap.conc()}} or \code{\link[=interp.extrap.conc.dose]{interp.extrap.conc.dose()}}) is accepted; any
+other argument (including unnamed or duplicate arguments) signals
+\code{pknca_error_unknown_argument}.  For the other functions documented here,
+arguments passed to \code{pk.calc.auxcint()} (including \code{conc.origin}); any
+argument not accepted by \code{pk.calc.auxcint()} signals
+\code{pknca_error_unknown_argument}.}
 
 \item{.clast_name}{The name of \code{clast} in an error message:  the argument
 as the calling function names it (such as \code{clast.obs})}

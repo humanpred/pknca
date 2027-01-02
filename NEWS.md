@@ -2526,6 +2526,17 @@ analysis that relied on the generated intervals:
   `auto.interval.method = "legacy"`, and `difftime` duration conversions now
   use the column's original time unit instead of `timeu_pref`.
 
+* `interp.extrap.conc()` now forwards `options` and `conc.origin` to
+  `interpolate.conc()` (and `options` to `extrapolate.conc()`), and honors
+  `conc.origin` before the first measurement on all-zero profiles.  Previously,
+  `conc.origin` and per-call options such as `first.tmax` under `"lin-log"`
+  were dropped, affecting `interp.extrap.conc()`, `interp.extrap.conc.dose()`,
+  `pk.calc.auc()`, and `pk.calc.aucint()`.  `interp.extrap.conc()`,
+  `interpolate.conc()`, `extrapolate.conc()`, `interp.extrap.conc.dose()`, and
+  `pk.calc.auxcint()` also now reject unknown, unnamed, or duplicate arguments
+  in `...` with `pknca_error_unknown_argument` instead of silently ignoring
+  them, and validate `conc.origin` with `pknca_error_conc_origin_invalid`.
+
 * `superposition()` with `auc.type = "AUClast"` or `"AUCall"` no longer fits a
   half-life or returns all `NA` when `lambda.z` is not estimable and
   `tau * n.tau > tlast`, because neither extrapolation type uses `lambda.z`.
