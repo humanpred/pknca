@@ -1104,23 +1104,16 @@ interval_check_input <- function(x, n_expected, name, description, class_stem) {
 }
 
 # Do nominal sample times restart, falling back to the start of the schedule
-# while the actual times increase, as times since the latest dose do?  This is
-# the rule of pknca_nominal_restart_keys() in the missing-samples code, for the
-# samples of one group.
+# while the actual times increase, as times since the latest dose do?
 interval_nominal_restarts <- function(actual, nominal) {
-  keep <- !is.na(actual) & !is.na(nominal)
-  actual <- actual[keep]
-  nominal <- nominal[keep]
-  n_time <- length(nominal)
-  if (n_time < 2) {
-    return(FALSE)
-  }
-  # Ties in actual time are ordered by nominal time, so that they never look
-  # like a decrease
-  nominal <- nominal[order(actual, nominal)]
-  positive <- nominal[nominal > 0]
-  schedule_start <- if (length(positive) > 0) positive[1] else 0
-  any(nominal[-1] < nominal[-n_time] & nominal[-1] <= schedule_start)
+  restarts <-
+    pknca_nominal_restart_keys(
+      data = data.frame(actual = actual, nominal = nominal),
+      id_cols = character(),
+      actual_col = "actual",
+      nominal_col = "nominal"
+    )
+  length(restarts) > 0L
 }
 
 # Do nominal dose times fail to increase while the actual dose times do?  Each

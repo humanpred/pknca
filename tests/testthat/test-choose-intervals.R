@@ -2278,6 +2278,84 @@ test_that("restarting nominal times fall back to the actual times", {
   ))
 })
 
+test_that("interval_nominal_restarts shares the pknca_nominal_restart_keys rule", {
+  # Degenerate inputs
+  expect_false(interval_nominal_restarts(numeric(), numeric()))
+  expect_false(interval_nominal_restarts(0, 0))
+  expect_false(interval_nominal_restarts(c(0, 1, 2), c(NA_real_, NA_real_, NA_real_)))
+  expect_false(interval_nominal_restarts(c(0, 1, 2), c(NA_real_, 1, NA_real_)))
+  expect_false(interval_nominal_restarts(c(0, NA, 2), c(0, 5, NA)))
+
+  # Single dose, ties, and out-of-order late samples
+  expect_false(interval_nominal_restarts(c(0, 0.5, 1, 2, 4), c(0, 0.5, 1, 2, 4)))
+  expect_false(interval_nominal_restarts(c(0, 1, 1, 2), c(0, 2, 1, 3)))
+  expect_false(interval_nominal_restarts(c(0, 1, 1.1, 2), c(0, 1, 1, 2)))
+  expect_false(interval_nominal_restarts(c(0, 0.5, 1, 1.95, 2.05), c(0, 0.5, 1, 2, 1)))
+
+  # Unequal intervals: cumulative vs restarting
+  expect_false(interval_nominal_restarts(c(0, 1, 2, 12, 13, 36, 37), c(0, 1, 2, 12, 13, 36, 37)))
+  expect_true(interval_nominal_restarts(c(0, 1, 2, 12, 13, 36, 37), c(0, 1, 2, 0, 1, 0, 1)))
+
+  # All non-positive nominal times: schedule start is min(nominal), not 0
+  expect_false(interval_nominal_restarts(c(1, 2, 3), c(-3, -1, -2)))
+  expect_false(interval_nominal_restarts(c(1, 2, 3), c(-2, 0, -1)))
+  expect_true(interval_nominal_restarts(c(1, 2, 3), c(-3, -1, -3)))
+  expect_true(interval_nominal_restarts(c(1, 2), c(0, -1)))
+})
+
+test_that("choose.auc.intervals does not flag out-of-order non-positive nominal times as a restart", {
+  dense <- c(0.5, 1, 2, 4, 8)
+  doses <- c(0, 24, 48, 72, 84, 96, 108, 120)
+  conc <- sort(unique(c(doses, dense, 96 + c(1, 2, 4), 120 + c(dense, 12))))
+  # Shift nominal times so all are non-positive, swap two middle samples, and
+  # collapse the 100h sample onto the 98h nominal time so nominal times give
+  # only 2 distinct samples after 96 (not dense) while actual times give 3
+  conc_nom <- conc - 200
+  idx_swap <- match(c(97, 98), conc)
+  conc_nom[idx_swap] <- conc_nom[rev(idx_swap)]
+  conc_nom[conc == 100] <- -102
+  dose_nom <- doses - 200
+
+  # Out-of-order middle samples on an all-negative nominal scale are not a
+  # restart, so only the segment warning is emitted and nominal times are used
+  expect_no_warning(
+    expect_warning(
+      res_swapped <-
+        choose.auc.intervals(
+          conc,
+          doses,
+          time.conc.nominal = conc_nom,
+          time.dosing.nominal = dose_nom
+        ),
+      class = "pknca_warning_intervals_by_segment"
+    ),
+    class = "pknca_warning_intervals_nominal_restart"
+  )
+  expect_equal(
+    res_swapped[, c("start", "end")],
+    data.frame(start = c(0, 48, 120), end = c(24, 72, 132))
+  )
+
+  # Falling back to the earliest non-positive nominal time is a restart, so
+  # actual times are used and the 96-108 interval is included
+  conc_nom_restart <- conc_nom
+  conc_nom_restart[conc == 98] <- min(conc_nom)
+  expect_warning(
+    res_restart <-
+      segment_bounds(
+        conc,
+        doses,
+        time.conc.nominal = conc_nom_restart,
+        time.dosing.nominal = dose_nom
+      ),
+    class = "pknca_warning_intervals_nominal_restart"
+  )
+  expect_equal(
+    res_restart,
+    data.frame(start = c(0, 48, 96, 120), end = c(24, 72, 108, 132))
+  )
+})
+
 test_that("nominal times are checked only when they are used", {
   doses <- c(0, 24, 48, 72, 84, 96, 108, 120)
   conc <- sort(unique(c(doses, 0.5, 1, 2, 120 + c(0.5, 1, 2, 12))))

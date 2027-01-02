@@ -229,21 +229,23 @@ pknca_nominal_restart_keys <- function(data, id_cols, actual_col, nominal_col) {
   key <- key[keep]
   actual <- actual[keep]
   nominal <- nominal[keep]
-  # Ties in actual time are ordered by nominal time, so that they never look
-  # like a decrease
-  ord <- order(key, actual, nominal)
-  key <- key[ord]
-  nominal <- nominal[ord]
   n <- length(key)
   if (n < 2) {
     return(character())
   }
-  schedule_starts <- tapply(nominal, key, FUN = pknca_first_positive)
-  # match(), since indexing by name cannot find the empty key of data without
-  # subject columns
-  schedule_start <- as.vector(schedule_starts)[match(key, names(schedule_starts))]
+  # Integer group ids keep distinct keys together regardless of locale
+  # collation (for example, NA's "\001NA\001" key vs literal "NA")
+  key_id <- match(key, unique(key))
+  # Ties in actual time are ordered by nominal time, so that they never look
+  # like a decrease
+  ord <- order(key_id, actual, nominal)
+  key <- key[ord]
+  key_id <- key_id[ord]
+  nominal <- nominal[ord]
+  schedule_starts <- tapply(nominal, key_id, FUN = pknca_first_positive)
+  schedule_start <- as.vector(schedule_starts)[key_id]
   restart <-
-    key[-1] == key[-n] &
+    key_id[-1] == key_id[-n] &
     nominal[-1] < nominal[-n] &
     nominal[-1] <= schedule_start[-1]
   unique(key[-1][restart])

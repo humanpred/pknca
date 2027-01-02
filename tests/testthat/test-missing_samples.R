@@ -175,6 +175,57 @@ test_that("pknca_nominal_restart_keys finds decreasing nominal times and allows 
     pknca_nominal_restart_keys(d_conc[d_conc$subject == 2, ], id_cols = character(), actual_col = "time", nominal_col = "time_nominal"),
     ""
   )
+  # Empty and all-NA nominal inputs
+  expect_equal(
+    pknca_nominal_restart_keys(d_conc[0, ], id_cols = "subject", actual_col = "time", nominal_col = "time_nominal"),
+    character()
+  )
+  expect_equal(
+    pknca_nominal_restart_keys(
+      data.frame(subject = 1, time = c(0, 1), time_nominal = c(NA_real_, NA_real_)),
+      id_cols = "subject", actual_col = "time", nominal_col = "time_nominal"
+    ),
+    character()
+  )
+  # All non-positive nominal times use min(nominal) as schedule start
+  d_nonpos <-
+    rbind(
+      data.frame(subject = 1, time = c(1, 2, 3), time_nominal = c(-3, -1, -2)),
+      data.frame(subject = 2, time = c(1, 2, 3), time_nominal = c(-3, -1, -3))
+    )
+  expect_equal(
+    pknca_nominal_restart_keys(d_nonpos, id_cols = "subject", actual_col = "time", nominal_col = "time_nominal"),
+    pknca_interval_group_key(data.frame(subject = 2), "subject")
+  )
+  # Factor id_cols with unused levels, literal "NA", and missing NA stay
+  # separate regardless of locale collation
+  d_fac <-
+    rbind(
+      data.frame(subject = factor(c("S1", "S1", "S1"), levels = c("S1", "S2", "NA", "Unused")),
+                 time = c(0, 1, 2), time_nominal = c(0, 1, 2)),
+      data.frame(subject = factor(c("S2", "S2", "S2"), levels = c("S1", "S2", "NA", "Unused")),
+                 time = c(0, 1, 24), time_nominal = c(0, 1, 0)),
+      data.frame(subject = factor(c("NA", "NA", "NA"), levels = c("S1", "S2", "NA", "Unused")),
+                 time = c(0, 1, 2), time_nominal = c(0, 1, 2)),
+      data.frame(subject = factor(c(NA, NA, NA), levels = c("S1", "S2", "NA", "Unused")),
+                 time = c(0, 1, 24), time_nominal = c(0, 1, 0))
+    )
+  expect_equal(
+    pknca_nominal_restart_keys(d_fac, id_cols = "subject", actual_col = "time", nominal_col = "time_nominal"),
+    pknca_interval_group_key(data.frame(subject = c("S2", NA)), "subject")
+  )
+  # More than 10 groups verify numeric integer key_id indexing in tapply
+  d_many <-
+    data.frame(
+      subject = rep(seq_len(12L), each = 3L),
+      time = rep(c(0, 1, 24), times = 12L),
+      time_nominal = rep(c(0, 1, 24), times = 12L)
+    )
+  d_many$time_nominal[d_many$subject %in% c(2L, 11L) & d_many$time == 24] <- 0
+  expect_equal(
+    pknca_nominal_restart_keys(d_many, id_cols = "subject", actual_col = "time", nominal_col = "time_nominal"),
+    pknca_interval_group_key(data.frame(subject = c(2L, 11L)), "subject")
+  )
 })
 
 test_that("pknca_missing_samples nominal restart warning carries one empty group row when there are no non-subject group columns", {
