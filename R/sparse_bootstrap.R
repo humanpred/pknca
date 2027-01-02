@@ -352,6 +352,7 @@ be_dataset.PKNCAresults_sparse_bootstrap <- function(object, reference_col, refe
                                                      endpoints = c("cmax", "aucinf.obs", "aucinf.pred", "auclast"),
                                                      subject = NULL, sequence = NULL, period = NULL,
                                                      covariates = NULL, ...) {
+  assert_unknown_dots("be_dataset", ...)
   conc <- as_PKNCAconc(object)
   bootstrap <- conc$bootstrap
   given <- c(subject = !is.null(subject), sequence = !is.null(sequence), period = !is.null(period), covariates = !is.null(covariates))
@@ -523,6 +524,7 @@ be_assess.PKNCAresults_sparse_bootstrap <- function(
     min_replicates = NULL,
     comparison = c("pairwise", "all_arms"),
     ...) {
+  assert_unknown_dots("be_assess", ...)
   comparison <- .be_check_comparison(comparison)
   .be_check_bootstrap_comparison(comparison)
   assert_numeric_between(alpha, lower = 0, upper = 1)

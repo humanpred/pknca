@@ -1095,6 +1095,128 @@ test_that("be_assess() on a sparse bootstrap labels surviving replicates by endp
   )
 })
 
+test_that("be_assess() and be_dataset() on sparse bootstraps reject unknown arguments", {
+  d_two <- rbind(
+    data.frame(d_boot_serial, treatment = "R"),
+    data.frame(
+      time = d_boot_serial$time,
+      conc = d_boot_serial$conc * 1.05,
+      animal = d_boot_serial$animal + 100L,
+      treatment = "T"
+    )
+  )
+  o_conc <- PKNCAconc(
+    d_two, conc ~ time | treatment + animal,
+    sparse = TRUE, concu = "ng/mL", timeu = "hr"
+  )
+  o_boot <- sparse_bootstrap(o_conc, n_boot = 5, seed = 3)
+  o_nca <- suppressMessages(
+    pk.nca(PKNCAdata(
+      o_boot,
+      intervals = data.frame(start = 0, end = 24, auclast = TRUE),
+      options = list(progress = FALSE)
+    ))
+  )
+
+  # be_assess.PKNCAresults_sparse_bootstrap()
+  err_reg <- expect_error(
+    be_assess(o_nca, "treatment", "R", endpoints = "auclast", regulatr = "ABE"),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_reg),
+    "Unknown argument(s) to be_assess(): `regulatr` (did you mean `regulator`?)."
+  )
+
+  err_minrep <- expect_error(
+    be_assess(
+      o_nca, "treatment", "R", endpoints = "auclast", min_replcates = 4
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_minrep),
+    paste0(
+      "Unknown argument(s) to be_assess(): ",
+      "`min_replcates` (did you mean `min_replicates`?)."
+    )
+  )
+
+  err_unrelated <- expect_error(
+    be_assess(o_nca, "treatment", "R", endpoints = "auclast", foo_unused = 1),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_unrelated),
+    "Unknown argument(s) to be_assess(): `foo_unused`."
+  )
+
+  err_unnamed <- expect_error(
+    be_assess(
+      o_nca, "treatment", "R", "auclast", "ABE", NULL, 0.10, NULL, NULL, NULL,
+      NULL, NULL, FALSE, NULL, TRUE, NULL, "pairwise", "extra_unnamed"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_unnamed),
+    "Unknown argument(s) to be_assess(): (unnamed)."
+  )
+
+  err_cache <- expect_error(
+    be_assess(
+      o_nca, "treatment", "R", endpoints = "auclast",
+      .lmer_cache = new.env(parent = emptyenv())
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_cache),
+    "Unknown argument(s) to be_assess(): `.lmer_cache`."
+  )
+
+  # be_compare() on sparse bootstrap keeps working without passing `.lmer_cache`
+  cmp <- be_compare(
+    o_nca, "treatment", "R", endpoints = "auclast",
+    regulators = c("ABE", "descriptive")
+  )
+  expect_s3_class(cmp, "be_compare")
+  expect_identical(as.character(cmp$regulator), c("ABE", "descriptive"))
+
+  # be_dataset.PKNCAresults_sparse_bootstrap()
+  err_ds_ep <- expect_error(
+    be_dataset(o_nca, "treatment", "R", endponts = "auclast"),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_ds_ep),
+    "Unknown argument(s) to be_dataset(): `endponts` (did you mean `endpoints`?)."
+  )
+
+  err_ds_unrelated <- expect_error(
+    be_dataset(o_nca, "treatment", "R", endpoints = "auclast", foo_unused = 1),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_ds_unrelated),
+    "Unknown argument(s) to be_dataset(): `foo_unused`."
+  )
+
+  err_ds_unnamed <- expect_error(
+    be_dataset(
+      o_nca, "treatment", "R", "auclast", NULL, NULL, NULL, NULL, "extra_unnamed"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_ds_unnamed),
+    "Unknown argument(s) to be_dataset(): (unnamed)."
+  )
+
+  ds_boot <- be_dataset(o_nca, "treatment", "R", endpoints = "auclast")
+  expect_s3_class(ds_boot, "be_dataset_sparse_bootstrap")
+})
+
 test_that("be_dataset() on a sparse bootstrap works when reference_col is the only group column", {
   o_sparse <- PKNCAconc(
     d_boot_crossover, conc ~ time | treatment + animal,

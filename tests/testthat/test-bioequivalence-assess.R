@@ -5836,3 +5836,243 @@ test_that("be_assess ignores unusable placebo arm for NTID, HVNTID, and heterosc
   )
   expect_identical(res_cmax_ntid, res_ntid_base)
 })
+
+# Top-level helper checking whether a function formal list contains `...`
+be_has_dots_formal <- function(fn_name, ns) {
+  "..." %in% names(formals(get(fn_name, envir = ns)))
+}
+
+test_that("all exported be_*() functions reject unknown arguments", {
+  ns <- asNamespace("PKNCA")
+  be_exports <- sort(grep("^be_", getNamespaceExports("PKNCA"), value = TRUE))
+  expect_gt(length(be_exports), 0L)
+
+  has_dots <- vapply(
+    X = be_exports,
+    FUN = be_has_dots_formal,
+    FUN.VALUE = logical(1L),
+    ns = ns
+  )
+  expect_identical(be_exports[has_dots], c("be_assess", "be_dataset"))
+
+  # Every exported be_*() without `...` rejects an unexpected named argument
+  for (fn_name in be_exports[!has_dots]) {
+    fn <- get(fn_name, envir = ns)
+    expect_error(
+      do.call(fn, list(foo_unused = 1)),
+      regexp = "unused argument",
+      info = fn_name
+    )
+  }
+
+  d <- be_replicate_long(
+    generate_be_replicate(nsub = 24, seed = 20240501, design = "full"),
+    endpoint = "cmax"
+  )
+
+  # be_assess.default(): misspelled, ambiguous prefix, unrelated, and unnamed
+  err_regulatr <- expect_error(
+    be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", regulatr = "FDA"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_regulatr),
+    "Unknown argument(s) to be_assess(): `regulatr` (did you mean `regulator`?)."
+  )
+
+  err_regulators <- expect_error(
+    be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", regulators = "EMA"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_regulators),
+    "Unknown argument(s) to be_assess(): `regulators` (did you mean `regulator`?)."
+  )
+
+  err_alhpa <- expect_error(
+    be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", alhpa = 0.05
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_alhpa),
+    "Unknown argument(s) to be_assess(): `alhpa` (did you mean `alpha`?)."
+  )
+
+  err_widen <- expect_error(
+    be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", Widen = "cmax"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_widen),
+    paste0(
+      "Unknown argument(s) to be_assess(): ",
+      "`Widen` (did you mean `widen_endpoints` or `widen_default`?)."
+    )
+  )
+
+  err_unrelated <- expect_error(
+    be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", foo_unused = 1
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_unrelated),
+    "Unknown argument(s) to be_assess(): `foo_unused`."
+  )
+
+  err_unnamed <- expect_error(
+    be_assess(
+      d, "treatment", "R", "cmax", "ABE", "anova", 0.10, NULL, NULL, NULL,
+      NULL, NULL, FALSE, NULL, TRUE, NULL, "pairwise", "extra_unnamed"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_unnamed),
+    "Unknown argument(s) to be_assess(): (unnamed)."
+  )
+
+  err_multi <- expect_error(
+    be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", regulatr = "FDA", alhpa = 0.05, zzz = 1
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_multi),
+    paste0(
+      "Unknown argument(s) to be_assess(): ",
+      "`regulatr` (did you mean `regulator`?), ",
+      "`alhpa` (did you mean `alpha`?), `zzz`."
+    )
+  )
+
+  # Misspelled internal cache name is rejected without suggesting `.lmer_cache`
+  err_cache_typo <- expect_error(
+    be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", lmer_cache = new.env(parent = emptyenv())
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_cache_typo),
+    "Unknown argument(s) to be_assess(): `lmer_cache`."
+  )
+
+  # Internal `.lmer_cache` used by be_compare() keeps working in be_assess.default(),
+  # and an unknown argument alongside `.lmer_cache` still errors.
+  err_cache_plus_typo <- expect_error(
+    be_assess(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", .lmer_cache = new.env(parent = emptyenv()),
+      regulatr = "FDA"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_cache_plus_typo),
+    "Unknown argument(s) to be_assess(): `regulatr` (did you mean `regulator`?)."
+  )
+
+  # Real arguments keep working
+  d_par <- generate_be_parallel()
+  d_par <- d_par[d_par$treatment %in% c("R", "T1"), , drop = FALSE]
+  res_no_cache <- suppressWarnings(
+    be_assess(
+      d_par, reference_col = "treatment", reference_value = "R",
+      endpoints = "auclast", regulator = "ABE", model_type = "anova"
+    )
+  )
+  res_with_cache <- suppressWarnings(
+    be_assess(
+      d_par, reference_col = "treatment", reference_value = "R",
+      endpoints = "auclast", regulator = "ABE", model_type = "anova",
+      .lmer_cache = new.env(parent = emptyenv())
+    )
+  )
+  expect_identical(res_with_cache, res_no_cache)
+
+  # be_dataset.default(): misspelled, unrelated, unnamed, and `.lmer_cache`
+  err_ds_subjct <- expect_error(
+    be_dataset(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", subjct = "subject"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_ds_subjct),
+    "Unknown argument(s) to be_dataset(): `subjct` (did you mean `subject`?)."
+  )
+
+  err_ds_endponts <- expect_error(
+    be_dataset(
+      d, reference_col = "treatment", reference_value = "R",
+      endponts = "cmax"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_ds_endponts),
+    "Unknown argument(s) to be_dataset(): `endponts` (did you mean `endpoints`?)."
+  )
+
+  err_ds_unrelated <- expect_error(
+    be_dataset(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", foo_unused = 1
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_ds_unrelated),
+    "Unknown argument(s) to be_dataset(): `foo_unused`."
+  )
+
+  err_ds_unnamed <- expect_error(
+    be_dataset(
+      d, "treatment", "R", "cmax", NULL, NULL, NULL, NULL, "extra_unnamed"
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_ds_unnamed),
+    "Unknown argument(s) to be_dataset(): (unnamed)."
+  )
+
+  err_ds_cache <- expect_error(
+    be_dataset(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", .lmer_cache = new.env(parent = emptyenv())
+    ),
+    class = "pknca_error_unknown_argument"
+  )
+  expect_identical(
+    conditionMessage(err_ds_cache),
+    "Unknown argument(s) to be_dataset(): `.lmer_cache`."
+  )
+
+  ds_ok <- suppressWarnings(
+    be_dataset(
+      d, reference_col = "treatment", reference_value = "R",
+      endpoints = "cmax", subject = "subject"
+    )
+  )
+  expect_s3_class(ds_ok, "be_dataset")
+})

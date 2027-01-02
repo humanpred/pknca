@@ -2599,6 +2599,7 @@ be_dataset <- function(object, ...) {
 be_dataset.default <- function(object, reference_col, reference_value,
                                endpoints = c("cmax", "aucinf.obs", "aucinf.pred", "auclast"),
                                subject = NULL, sequence = NULL, period = NULL, covariates = NULL, ...) {
+  assert_unknown_dots("be_dataset", ...)
   if (inherits(object, "PKNCAresults")) {
     assert_PKNCAresults(object)
     data <- as.data.frame(as.data.frame(object, filter_excluded = TRUE))
@@ -5497,7 +5498,8 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   sparse bootstrap (from a `PKNCAconc` object made by [sparse_bootstrap()])
 #'   are compared with the percentile intervals of the bootstrap replicates
 #'   (Shen and Machado 2017); see Details.
-#' @param ... Arguments passed to the methods
+#' @param ... Arguments passed to the methods.  Any unused argument (named or
+#'   unnamed) stops with `pknca_error_unknown_argument`.
 #' @param reference_col The column identifying the formulation/treatment.
 #' @param reference_value The value of `reference_col` that is the reference
 #'   formulation.
@@ -5649,6 +5651,7 @@ be_assess.default <- function(object, reference_col, reference_value,
                               heteroscedastic = FALSE, widen_endpoints = NULL,
                               widen_default = TRUE, min_replicates = NULL,
                               comparison = c("pairwise", "all_arms"), ...) {
+  assert_unknown_dots("be_assess", ..., allowed = ".lmer_cache")
   .be_assert_no_min_replicates(min_replicates)
   comparison <- .be_check_comparison(comparison)
   dots <- list(...)
@@ -5896,7 +5899,8 @@ be_compare <- function(object, reference_col, reference_value,
   assert_numeric_between(alpha, lower = 0, upper = 1)
   checkmate::assert_flag(heteroscedastic)
   comparison <- .be_check_comparison(comparison)
-  if (inherits(object, "PKNCAresults_sparse_bootstrap")) {
+  is_boot <- inherits(object, "PKNCAresults_sparse_bootstrap")
+  if (is_boot) {
     .be_check_bootstrap_comparison(comparison)
     sparse_bootstrap_min_replicates(
       min_replicates,
@@ -5926,22 +5930,22 @@ be_compare <- function(object, reference_col, reference_value,
       # Only the expanding-limits frameworks widen; each adds `widen_endpoints`
       # to its own choice of endpoints.
       abel <- identical(be_regulator(rg)$scaling, "abel")
-      res <- try(
-        be_assess(
-          object, reference_col = reference_col,
-          reference_value = reference_value, endpoints = endpoints,
-          regulator = rg, model_type = model_type, alpha = alpha,
-          subject = subject, sequence = sequence, period = period,
-          design = design, covariates = covariates,
-          heteroscedastic = heteroscedastic,
-          widen_endpoints = if (abel) widen_endpoints,
-          widen_default = if (abel) widen_default else TRUE,
-          min_replicates = min_replicates,
-          comparison = comparison,
-          .lmer_cache = lmer_cache
-        ),
-        silent = TRUE
+      assess_args <- list(
+        object = object, reference_col = reference_col,
+        reference_value = reference_value, endpoints = endpoints,
+        regulator = rg, model_type = model_type, alpha = alpha,
+        subject = subject, sequence = sequence, period = period,
+        design = design, covariates = covariates,
+        heteroscedastic = heteroscedastic,
+        widen_endpoints = if (abel) widen_endpoints,
+        widen_default = if (abel) widen_default else TRUE,
+        min_replicates = min_replicates,
+        comparison = comparison
       )
+      if (!is_boot) {
+        assess_args[[".lmer_cache"]] <- lmer_cache
+      }
+      res <- try(do.call(be_assess, assess_args, quote = TRUE), silent = TRUE)
       if (inherits(res, "try-error")) {
         failures[[rg]] <- attr(res, "condition")
         rlang::warn(

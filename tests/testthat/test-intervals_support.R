@@ -777,22 +777,22 @@ describe("interval editing helpers", {
       expect_error(
         interval_add_param(current_data, param = "auclast", start = 0, end = 12),
         class = "pknca_error_unknown_argument",
-        regexp = "Unknown argument\\(s\\) to interval_add_param\\(\\): start, end\\..*target_groups = data.frame\\(start = 0, end = 24\\)"
+        regexp = "Unknown argument\\(s\\) to interval_add_param\\(\\): `start`, `end`\\..*target_groups = data.frame\\(start = 0, end = 24\\)"
       )
       expect_error(
         interval_remove_param(current_data, param = "cmax", start = 0),
         class = "pknca_error_unknown_argument",
-        regexp = "interval_remove_param\\(\\): start\\..*target_groups"
+        regexp = "interval_remove_param\\(\\): `start`\\..*target_groups"
       )
       expect_error(
         interval_add_impute(current_data, target_impute = "start_conc0", end = 12),
         class = "pknca_error_unknown_argument",
-        regexp = "interval_add_impute\\(\\): end\\..*target_groups"
+        regexp = "interval_add_impute\\(\\): `end`\\..*target_groups"
       )
       expect_error(
         interval_remove_impute(current_data, target_impute = "start_conc0", start = 0),
         class = "pknca_error_unknown_argument",
-        regexp = "interval_remove_impute\\(\\): start\\..*target_groups"
+        regexp = "interval_remove_impute\\(\\): `start`\\..*target_groups"
       )
     }
   })
@@ -800,7 +800,12 @@ describe("interval editing helpers", {
     expect_error(
       interval_add_param(intervals_two, param = "auclast", target_param = "cmax"),
       class = "pknca_error_unknown_argument",
-      regexp = "^Unknown argument\\(s\\) to interval_add_param\\(\\): target_param\\.$"
+      regexp = "^Unknown argument\\(s\\) to interval_add_param\\(\\): `target_param`\\.$"
+    )
+    expect_error(
+      interval_add_param(intervals_two, params = "auclast"),
+      class = "pknca_error_unknown_argument",
+      regexp = "^Unknown argument\\(s\\) to interval_add_param\\(\\): `params` \\(did you mean `param`\\?\\)\\.$"
     )
     expect_error(
       interval_add_impute(intervals_two, "start_conc0", Inf, NULL, NULL, "extra"),

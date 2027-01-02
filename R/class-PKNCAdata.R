@@ -200,12 +200,13 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
                               impute = NA_character_,
                               intervals, units, options=list(), group_ref = NULL,
                               ref_vary = NULL, grpid_cols = NULL, grpid_numeric = NULL) {
-  if (length(list(...))) {
-    rlang::abort(
-      "Unknown argument provided to PKNCAdata.  All arguments other than `data.conc` and `data.dose` must be named.",
-      class = "pknca_error_unknown_argument"
+  assert_unknown_dots(
+    "PKNCAdata", ...,
+    unnamed_hint = paste(
+      "  All arguments other than `data.conc` and `data.dose`",
+      "must be named."
     )
-  }
+  )
   ret <- list()
   # Generate the conc element
   if (inherits(data.conc, "PKNCAconc")) {

@@ -2675,6 +2675,12 @@ analysis that relied on the generated intervals:
   comes from a start time at which only a subset of treatments remains,
   `message` in `attr(result, "estimates")` names those treatment(s).
 
+* `be_assess()`, `be_dataset()`, and `PKNCAdata()` now abort with
+  `pknca_error_unknown_argument` on unused `...` arguments (named or unnamed),
+  suggesting the closest valid argument name when one is close (as do the
+  interval editing helpers).  `PKNCAdata()` notes that arguments other than
+  `data.conc` and `data.dose` must be named only when an argument is unnamed.
+
 * `pk.calc.cav()` (and `cav.*` parameters in `pk.nca()`) over an infinite
   interval (such as `end = Inf`) with a finite `auc` still returns `0`, and now
   signals `pknca_warning_cav_infinite_interval` and attaches `"The interval has

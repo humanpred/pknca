@@ -58,7 +58,8 @@ sparse bootstrap (from a \code{PKNCAconc} object made by \code{\link[=sparse_boo
 are compared with the percentile intervals of the bootstrap replicates
 (Shen and Machado 2017); see Details.}
 
-\item{...}{Arguments passed to the methods}
+\item{...}{Arguments passed to the methods.  Any unused argument (named or
+unnamed) stops with \code{pknca_error_unknown_argument}.}
 
 \item{reference_col}{The column identifying the formulation/treatment.}
 

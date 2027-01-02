@@ -3773,7 +3773,7 @@ test_that("interval_add_secondary() rejects arguments it does not take", {
       start = 0
     ),
     class = "pknca_error_unknown_argument",
-    regexp = "interval_add_secondary\\(\\): start\\..*target_groups"
+    regexp = "interval_add_secondary\\(\\): `start`\\..*target_groups"
   )
   o_data_bare <- PKNCAdata(o_conc_sec, intervals = intervals_sec_bare)
   expect_error(
@@ -3782,7 +3782,15 @@ test_that("interval_add_secondary() rejects arguments it does not take", {
       refid = "plasma"
     ),
     class = "pknca_error_unknown_argument",
-    regexp = "^Unknown argument\\(s\\) to interval_add_secondary\\(\\): refid\\.$"
+    regexp = "^Unknown argument\\(s\\) to interval_add_secondary\\(\\): `refid` \\(did you mean `ref_id`\\?\\)\\.$"
+  )
+  expect_error(
+    interval_add_secondary(
+      o_data_bare, param = "clr.last", reference = data.frame(PCSPEC = "plasma"),
+      foo_unused = "plasma"
+    ),
+    class = "pknca_error_unknown_argument",
+    regexp = "^Unknown argument\\(s\\) to interval_add_secondary\\(\\): `foo_unused`\\.$"
   )
 })
 
