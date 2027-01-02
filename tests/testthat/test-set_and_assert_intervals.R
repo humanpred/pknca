@@ -1107,3 +1107,112 @@ test_that("NA and NA_real_ start/end give NA error classes with data supplied", 
   expect_identical(assert_intervals(iv_empty, o_data), iv_empty)
   expect_identical(set_intervals(o_data, iv_empty)$intervals, iv_empty)
 })
+
+test_that("interval end-after-start errors carry both classes across entry points", {
+  d_conc <- data.frame(id = 1, time = c(0, 1, 2, 4), conc = c(0, 6, 4, 2))
+  d_dose <- data.frame(id = 1, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id)
+  o_data <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = 4, cmax = TRUE)
+  )
+  iv_bad <- data.frame(start = 4, end = 2, cmax = TRUE)
+
+  err_assert <- expect_error(
+    assert_intervals(iv_bad, o_data),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "Interval `end` must be after `start`; rows: 1"
+  )
+  expect_s3_class(err_assert, "pknca_error_interval_start_gte_end")
+
+  err_set <- expect_error(
+    set_intervals(o_data, iv_bad),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "Interval `end` must be after `start`; rows: 1"
+  )
+  expect_s3_class(err_set, "pknca_error_interval_start_gte_end")
+
+  err_data <- expect_error(
+    PKNCAdata(o_conc, o_dose, intervals = iv_bad),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "Interval `end` must be after `start`; rows: 1"
+  )
+  expect_s3_class(err_data, "pknca_error_interval_start_gte_end")
+
+  # -Inf end carries both pknca_error_interval_end_invalid and
+  # pknca_error_interval_start_gte_end across entry points
+  iv_neg_inf <- data.frame(start = 0, end = -Inf, cmax = TRUE)
+  err_ni_assert <- expect_error(
+    assert_intervals(iv_neg_inf, o_data),
+    class = "pknca_error_interval_end_invalid",
+    regexp = "rows: 1"
+  )
+  expect_s3_class(err_ni_assert, "pknca_error_interval_start_gte_end")
+
+  err_ni_set <- expect_error(
+    set_intervals(o_data, iv_neg_inf),
+    class = "pknca_error_interval_end_invalid",
+    regexp = "rows: 1"
+  )
+  expect_s3_class(err_ni_set, "pknca_error_interval_start_gte_end")
+
+  err_ni_data <- expect_error(
+    PKNCAdata(o_conc, o_dose, intervals = iv_neg_inf),
+    class = "pknca_error_interval_end_invalid",
+    regexp = "rows: 1"
+  )
+  expect_s3_class(err_ni_data, "pknca_error_interval_start_gte_end")
+
+  # difftime bounds in different units compare on a common scale across
+  # assert_intervals(), set_intervals(), and PKNCAdata()
+  iv_difftime_ok <- data.frame(
+    start = as.difftime(30, units = "mins"),
+    end = as.difftime(1, units = "hours"),
+    cmax = TRUE
+  )
+  expect_identical(assert_intervals(iv_difftime_ok, o_data), iv_difftime_ok)
+  set_dt_ok <- set_intervals(o_data, iv_difftime_ok)
+  expect_identical(set_dt_ok$intervals$start, iv_difftime_ok$start)
+  expect_identical(set_dt_ok$intervals$end, iv_difftime_ok$end)
+  data_dt_ok <- PKNCAdata(o_conc, o_dose, intervals = iv_difftime_ok)
+  expect_identical(data_dt_ok$intervals$start, iv_difftime_ok$start)
+  expect_identical(data_dt_ok$intervals$end, iv_difftime_ok$end)
+
+  iv_difftime_bad <- data.frame(
+    start = as.difftime(1, units = "hours"),
+    end = as.difftime(30, units = "mins"),
+    cmax = TRUE
+  )
+  err_dt_assert <- expect_error(
+    assert_intervals(iv_difftime_bad, o_data),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "Interval `end` must be after `start`; rows: 1"
+  )
+  expect_s3_class(err_dt_assert, "pknca_error_interval_start_gte_end")
+
+  err_dt_set <- expect_error(
+    set_intervals(o_data, iv_difftime_bad),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "Interval `end` must be after `start`; rows: 1"
+  )
+  expect_s3_class(err_dt_set, "pknca_error_interval_start_gte_end")
+
+  err_dt_data <- expect_error(
+    PKNCAdata(o_conc, o_dose, intervals = iv_difftime_bad),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "Interval `end` must be after `start`; rows: 1"
+  )
+  expect_s3_class(err_dt_data, "pknca_error_interval_start_gte_end")
+
+  # Non-UTC POSIXct start with a same-day Date end (08:00 in data tz) is
+  # checked once against data tz rather than rechecked in UTC.
+  t0 <- as.POSIXct("2024-03-01 07:30:00", tz = "Etc/GMT+5")
+  d_dt <- data.frame(id = 1, time = t0 + c(0, 1, 2) * 3600, conc = c(1, 2, 1))
+  o_dt_conc <- PKNCAconc(d_dt, conc ~ time | id)
+  iv_tz <- data.frame(start = t0, end = as.Date("2024-03-01"), cmax = TRUE)
+  o_dt_data <- PKNCAdata(o_dt_conc, intervals = iv_tz)
+  expect_identical(assert_intervals(iv_tz, o_dt_data), iv_tz)
+  expect_identical(nrow(set_intervals(o_dt_data, iv_tz)$intervals), 1L)
+})

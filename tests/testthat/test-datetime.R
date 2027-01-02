@@ -1615,3 +1615,140 @@ test_that("Date-time default hr handles no units, dose-only, sparse, and single-
   expect_identical(u_sparse$PPORRESU[u_sparse$PPTESTCD == "auclast"], "hr*mg/L")
   expect_identical(u_sparse$PPORRESU[u_sparse$PPTESTCD == "tmax"], "hr")
 })
+
+test_that("assert_interval_end_after_start() inherits from both error classes", {
+  # Degenerate empty and single-row valid inputs return NULL invisibly
+  expect_null(assert_interval_end_after_start(numeric(0), numeric(0)))
+  expect_null(assert_interval_end_after_start(0, 1))
+  expect_null(assert_interval_end_after_start(0, Inf))
+
+  # Invalid end values (NA, NaN, -Inf) signal pknca_error_interval_end_invalid;
+  # -Inf also inherits from pknca_error_interval_start_gte_end
+  err_na <- expect_error(
+    assert_interval_end_after_start(c(0, 0), c(NA_real_, NaN)),
+    class = "pknca_error_interval_end_invalid",
+    regexp = "rows: 1, 2"
+  )
+  expect_false(inherits(err_na, "pknca_error_interval_start_gte_end"))
+
+  err_neg_inf <- expect_error(
+    assert_interval_end_after_start(c(0, 0, 0), c(NA_real_, NaN, -Inf)),
+    class = "pknca_error_interval_end_invalid",
+    regexp = "rows: 1, 2, 3"
+  )
+  expect_s3_class(err_neg_inf, "pknca_error_interval_start_gte_end")
+
+  err_neg_inf_only <- expect_error(
+    assert_interval_end_after_start(0, -Inf),
+    class = "pknca_error_interval_end_invalid",
+    regexp = "rows: 1"
+  )
+  expect_s3_class(err_neg_inf_only, "pknca_error_interval_start_gte_end")
+
+  # difftime bounds compare in a common unit (seconds)
+  expect_null(
+    assert_interval_end_after_start(
+      as.difftime(numeric(0), units = "mins"),
+      as.difftime(numeric(0), units = "hours")
+    )
+  )
+  expect_null(
+    assert_interval_end_after_start(
+      as.difftime(30, units = "mins"),
+      as.difftime(1, units = "hours")
+    )
+  )
+  expect_null(
+    assert_interval_end_after_start(
+      as.difftime(30, units = "mins"),
+      as.difftime(Inf, units = "hours")
+    )
+  )
+  expect_null(
+    assert_interval_end_after_start(as.difftime(30, units = "mins"), Inf)
+  )
+  expect_null(
+    assert_interval_end_after_start(as.difftime(30, units = "mins"), 60)
+  )
+  expect_null(
+    assert_interval_end_after_start(0, as.difftime(1, units = "hours"))
+  )
+
+  err_dt_rev <- expect_error(
+    assert_interval_end_after_start(
+      as.difftime(1, units = "hours"),
+      as.difftime(30, units = "mins")
+    ),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "rows: 1"
+  )
+  expect_s3_class(err_dt_rev, "pknca_error_interval_start_gte_end")
+
+  err_dt_eq <- expect_error(
+    assert_interval_end_after_start(
+      as.difftime(60, units = "mins"),
+      as.difftime(1, units = "hours")
+    ),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "rows: 1"
+  )
+  expect_s3_class(err_dt_eq, "pknca_error_interval_start_gte_end")
+
+  err_dt_neg_inf <- expect_error(
+    assert_interval_end_after_start(
+      as.difftime(30, units = "mins"),
+      as.difftime(-Inf, units = "hours")
+    ),
+    class = "pknca_error_interval_end_invalid",
+    regexp = "rows: 1"
+  )
+  expect_s3_class(err_dt_neg_inf, "pknca_error_interval_start_gte_end")
+
+  err_dt_na <- expect_error(
+    assert_interval_end_after_start(
+      as.difftime(30, units = "mins"),
+      as.difftime(NA_real_, units = "hours")
+    ),
+    class = "pknca_error_interval_end_invalid",
+    regexp = "rows: 1"
+  )
+  expect_false(inherits(err_dt_na, "pknca_error_interval_start_gte_end"))
+
+  err_mixed_rev <- expect_error(
+    assert_interval_end_after_start(2, as.difftime(1, units = "hours")),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "rows: 1"
+  )
+  expect_s3_class(err_mixed_rev, "pknca_error_interval_start_gte_end")
+
+  # Out-of-order and equal bounds inherit from both classes
+  err_eq <- expect_error(
+    assert_interval_end_after_start(1, 1),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "Interval `end` must be after `start`; rows: 1"
+  )
+  expect_s3_class(err_eq, "pknca_error_interval_start_gte_end")
+
+  err_lt <- expect_error(
+    assert_interval_end_after_start(c(0, 2, 5), c(1, 2, 3)),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "Interval `end` must be after `start`; rows: 2, 3"
+  )
+  expect_s3_class(err_lt, "pknca_error_interval_start_gte_end")
+
+  # Date-time path via assert_intervals() carries both classes too
+  d <- datetime_interval_data()
+  o_data <- PKNCAdata(
+    d$o_conc,
+    intervals = data.frame(start = d$t0, end = d$t0 + 3600, cmax = TRUE)
+  )
+  err_dt <- expect_error(
+    assert_intervals(
+      data.frame(start = d$t0 + 3600, end = d$t0, cmax = TRUE),
+      o_data
+    ),
+    class = "pknca_error_interval_end_not_after_start",
+    regexp = "rows: 1"
+  )
+  expect_s3_class(err_dt, "pknca_error_interval_start_gte_end")
+})
