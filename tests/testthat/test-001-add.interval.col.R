@@ -1111,11 +1111,6 @@ sort_interval_cols_counting <- function() {
   sort_interval_cols_orig()
 }
 
-# Helper returning no cycle so sort_interval_cols() exercises its unplaced guard
-find_dependency_cycle_empty <- function(specs, roots = names(specs)) {
-  character(0)
-}
-
 test_that("add.interval.col() rejects circular dependencies with a classed error", {
   local_interval_cols()
   cols_before <- get.interval.cols()
@@ -1352,6 +1347,47 @@ test_that("add.interval.col() rejects circular dependencies with a classed error
     get("interval.cols", envir = PKNCA:::.PKNCAEnv)[["cl.obs"]]$historical_of,
     "cl.inf.obs"
   )
+
+  # A cycle through an earlier name (alias) is found when searching from the
+  # parameter name, because the alias copies the parameter's dependencies
+  expect_no_error(
+    add.interval.col(
+      name = "pknca_cycle_alias_dep",
+      FUN = "pk.calc.cmax",
+      values = c(FALSE, TRUE),
+      unit_type = "conc",
+      pretty_name = "Cycle alias dep",
+      desc = "Cycle alias dep",
+      depends = "pknca_cycle_alias_old"
+    )
+  )
+  err_hist <- expect_error(
+    add.interval.col(
+      name = "pknca_cycle_alias",
+      FUN = "pk.calc.cmax",
+      values = c(FALSE, TRUE),
+      unit_type = "conc",
+      pretty_name = "Cycle alias",
+      desc = "Cycle alias",
+      depends = "pknca_cycle_alias_dep",
+      historical_names = "pknca_cycle_alias_old"
+    ),
+    class = "pknca_error_interval_cols_dependency_cycle"
+  )
+  expect_identical(
+    conditionMessage(err_hist),
+    paste0(
+      "Circular dependency detected in interval columns: ",
+      "pknca_cycle_alias_dep -> pknca_cycle_alias_old -> ",
+      "pknca_cycle_alias_dep"
+    )
+  )
+  expect_false(
+    any(
+      c("pknca_cycle_alias", "pknca_cycle_alias_old") %in%
+        names(get("interval.cols", envir = PKNCA:::.PKNCAEnv))
+    )
+  )
 })
 
 test_that("sort_interval_cols() aborts on a dependency cycle and names cycle members", {
@@ -1447,55 +1483,24 @@ test_that("sort_interval_cols() aborts on a dependency cycle and names cycle mem
       "pknca_direct_r4 -> pknca_direct_r1"
     )
   )
-
-  # When parameters remain unplaced and no cycle is found, abort names the
-  # unplaced parameters under the same error class instead of an empty cycle
-  testthat::local_mocked_bindings(
-    find_dependency_cycle = find_dependency_cycle_empty
-  )
-  assign("interval.cols", cols_cycle, envir = PKNCA:::.PKNCAEnv)
-  err_unplaced <- expect_error(
-    get.interval.cols(),
-    class = "pknca_error_interval_cols_dependency_cycle"
-  )
-  expect_identical(
-    conditionMessage(err_unplaced),
-    paste0(
-      "Circular dependency detected in interval columns; ",
-      "unplaced parameters: pknca_direct_bystander, pknca_direct_p1, ",
-      "pknca_direct_p2"
-    )
-  )
 })
 
 test_that("find_dependency_cycle() and sort_interval_cols() handle degenerate graphs", {
   local_interval_cols()
-  expect_identical(PKNCA:::find_dependency_cycle(list()), character(0))
   expect_identical(
-    PKNCA:::find_dependency_cycle(list(a = list(depends = NULL))),
+    PKNCA:::find_dependency_cycle(list(a = list(depends = NULL)), "a"),
     character(0)
   )
   expect_identical(
-    PKNCA:::find_dependency_cycle(list(a = list(depends = NA_character_))),
+    PKNCA:::find_dependency_cycle(
+      list(a = list(depends = NA_character_)),
+      "a"
+    ),
     character(0)
   )
   expect_identical(
-    PKNCA:::find_dependency_cycle(list(a = list(depends = "a"))),
+    PKNCA:::find_dependency_cycle(list(a = list(depends = "a")), "a"),
     c("a", "a")
-  )
-  expect_identical(
-    PKNCA:::find_dependency_cycle(
-      list(a = list(depends = "a")),
-      roots = character(0)
-    ),
-    character(0)
-  )
-  expect_identical(
-    PKNCA:::find_dependency_cycle(
-      list(a = list(depends = "a")),
-      roots = "missing"
-    ),
-    character(0)
   )
   # Diamond DAG has shared dependencies but no cycle
   diamond <- list(
@@ -1504,7 +1509,22 @@ test_that("find_dependency_cycle() and sort_interval_cols() handle degenerate gr
     c = list(depends = "a"),
     a = list(depends = NULL)
   )
-  expect_identical(PKNCA:::find_dependency_cycle(diamond), character(0))
+  expect_identical(
+    PKNCA:::find_dependency_cycle(diamond, "d"),
+    character(0)
+  )
+  # A cycle reached through the first dependency returns immediately rather
+  # than continuing to an acyclic sibling
+  branch_cycle <- list(
+    z = list(depends = c("a", "q")),
+    a = list(depends = "b"),
+    b = list(depends = "a"),
+    q = list(depends = NULL)
+  )
+  expect_identical(
+    PKNCA:::find_dependency_cycle(branch_cycle, "z"),
+    c("a", "b", "a")
+  )
 
   # Direct sort_interval_cols() on an already-sorted registry returns early
   cols_ready <- get.interval.cols()

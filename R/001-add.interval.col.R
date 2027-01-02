@@ -1039,7 +1039,7 @@ add.interval.col <- function(name,
     current[[name]]$historical_names <- historical_names
   }
   current <- interval_cols_refresh_aliases(current)
-  cycle <- find_dependency_cycle(current, roots = c(name, historical_names))
+  cycle <- find_dependency_cycle(current, name)
   if (length(cycle) > 0L) {
     abort_dependency_cycle(cycle)
   }
@@ -1162,63 +1162,18 @@ interval_cols_cache_set <- function(cache_name, value, all_intervals,
   invisible(value)
 }
 
-# Find a dependency cycle reachable from `roots` in `specs`.  Returns the
-# parameter names in the cycle in dependency order, closed by repeating the
-# starting parameter (e.g. c("p1", "p2", "p1")), or character(0) when no cycle
-# is reachable.
-find_dependency_cycle <- function(specs, roots = names(specs)) {
-  spec_names <- names(specs)
-  if (length(spec_names) == 0L || length(roots) == 0L) {
-    return(character(0))
+# Find a dependency cycle reachable from the parameter `current` by a
+# depth-first search.  `path` holds the parameters from the start of the search
+# to `current`.  Returns the cycle in dependency order, closed by repeating its
+# first parameter (e.g. c("p1", "p2", "p1")), or character(0) without a cycle.
+find_dependency_cycle <- function(specs, current, path = character(0)) {
+  if (current %in% path) {
+    return(c(path[seq.int(match(current, path), length(path))], current))
   }
-  roots <- intersect(roots, spec_names)
-  if (length(roots) == 0L) {
-    return(character(0))
-  }
-  # 1L = on the active DFS path, 2L = fully explored without a cycle
-  state <- new.env(hash = TRUE, parent = emptyenv())
-  for (root in roots) {
-    if (!is.null(state[[root]])) {
-      next
-    }
-    raw_deps <- spec_all_depends(specs[[root]])
-    root_deps <- raw_deps[raw_deps %in% spec_names]
-    if (length(root_deps) == 0L) {
-      state[[root]] <- 2L
-      next
-    }
-    path <- root
-    deps_stack <- list(root_deps)
-    idx <- 1L
-    state[[root]] <- 1L
-    while (length(path) > 0L) {
-      top <- length(path)
-      node_deps <- deps_stack[[top]]
-      if (idx[[top]] <= length(node_deps)) {
-        nxt <- node_deps[[idx[[top]]]]
-        idx[[top]] <- idx[[top]] + 1L
-        nxt_state <- state[[nxt]]
-        if (identical(nxt_state, 1L)) {
-          cycle_start <- match(nxt, path)
-          return(c(path[seq.int(cycle_start, top)], nxt))
-        } else if (is.null(nxt_state)) {
-          raw_nxt <- spec_all_depends(specs[[nxt]])
-          nxt_deps <- raw_nxt[raw_nxt %in% spec_names]
-          if (length(nxt_deps) == 0L) {
-            state[[nxt]] <- 2L
-          } else {
-            state[[nxt]] <- 1L
-            path <- c(path, nxt)
-            deps_stack[[top + 1L]] <- nxt_deps
-            idx <- c(idx, 1L)
-          }
-        }
-      } else {
-        state[[path[[top]]]] <- 2L
-        path <- path[-top]
-        deps_stack <- deps_stack[-top]
-        idx <- idx[-top]
-      }
+  for (dep in intersect(spec_all_depends(specs[[current]]), names(specs))) {
+    cycle <- find_dependency_cycle(specs, dep, path = c(path, current))
+    if (length(cycle) > 0L) {
+      return(cycle)
     }
   }
   character(0)
@@ -1285,20 +1240,7 @@ sort_interval_cols <- function() {
     }
     if (nextnum == placed_before) {
       unplaced <- names(myorder)[is.na(myorder)]
-      cycle <- find_dependency_cycle(current, roots = unplaced)
-      if (length(cycle) > 0L) {
-        abort_dependency_cycle(cycle)
-      }
-      rlang::abort(
-        sprintf(
-          paste0(
-            "Circular dependency detected in interval columns; ",
-            "unplaced parameters: %s"
-          ),
-          paste(unplaced, collapse = ", ")
-        ),
-        class = "pknca_error_interval_cols_dependency_cycle"
-      )
+      abort_dependency_cycle(find_dependency_cycle(current, unplaced[1]))
     }
   }
   new_names <- names(sort(myorder))
