@@ -2564,11 +2564,15 @@ print.be_within_var <- function(x, ...) {
 #'
 #' Non-positive (`<= 0`) values in the requested endpoints are dropped with a
 #' `pknca_warning_be_nonpositive_dropped` warning naming the number dropped.
-#' If no usable (positive, non-missing) values remain for the reference
-#' formulation, `be_dataset()` stops with `pknca_error_be_reference_unusable`;
-#' if no test formulations with usable values remain, it stops with
-#' `pknca_error_be_no_test_levels` (both inherit from
-#' `pknca_error_be_not_estimable`).
+#' Non-reference treatment arms with no usable (positive, non-missing) values
+#' across the requested endpoints are omitted from both `data` and
+#' `design_rows` with a `pknca_warning_be_unusable_arms_dropped` warning
+#' (combined into one warning inheriting both classes when non-positive values
+#' are also dropped).  If no usable (positive, non-missing) values remain for
+#' the reference formulation, `be_dataset()` stops with
+#' `pknca_error_be_reference_unusable`; if no test formulations with usable
+#' values remain, it stops with `pknca_error_be_no_test_levels` (both inherit
+#' from `pknca_error_be_not_estimable`).
 #'
 #' @inheritParams be_assess
 #' @returns An object of class `be_dataset`: a list with `data` (the
@@ -2577,8 +2581,10 @@ print.be_within_var <- function(x, ...) {
 #'   resolved column names, including `units` and `covariates`),
 #'   `reference_value`, `test_levels`, `endpoints` (those present), and
 #'   `design_rows` (the distinct subject, sequence, period, and treatment
-#'   combinations of the requested endpoints, including those whose value is
-#'   missing, from which [be_design()] classifies the study).
+#'   combinations of the requested endpoints for treatments with at least one
+#'   usable value among the requested endpoints, including administrations of
+#'   those treatments whose value is missing or non-positive, from which
+#'   [be_design()] classifies the study).
 #'   For the results of a sparse bootstrap (see
 #'   [sparse_bootstrap()]), `data` has one row per bootstrap replicate, group,
 #'   and endpoint instead of one per subject and period.
@@ -2647,11 +2653,15 @@ be_dataset.default <- function(object, reference_col, reference_value,
   }
 
   data <- .be_filter_endpoints(data, endpoints)
-  has_value <- .be_positive_mask(data, value_col, endpoints)
+  has_value <- .be_positive_mask(
+    data, value_col, endpoints,
+    reference_col = reference_col, reference_value = reference_value
+  )
   design_rows <- .be_design_rows(
     data,
     has_value = has_value,
-    cols = c(subject, if (!is.na(sequence)) sequence, period, reference_col)
+    cols = c(subject, if (!is.na(sequence)) sequence, period, reference_col),
+    treatment = reference_col
   )
   data <- data[has_value, , drop = FALSE]
   rownames(data) <- NULL
@@ -2769,12 +2779,17 @@ be_dataset.default <- function(object, reference_col, reference_value,
 
 # The rows that define the study design: the distinct subject, sequence,
 # period, and treatment combinations (`cols`) of the requested endpoints'
-# rows, `data`.  Rows whose value is missing (`has_value` is FALSE) still
-# count when their design columns are complete, so an endpoint that could not
-# be calculated for an administration does not change the design.
-.be_design_rows <- function(data, has_value, cols) {
-  keep <- has_value | stats::complete.cases(data[cols])
-  rows <- unique(data[keep, cols, drop = FALSE])
+# rows, `data`, restricted to treatments that have at least one usable
+# (`has_value`) value among the requested endpoints.  A row of an analyzed
+# treatment whose value is missing or non-positive (`has_value` is FALSE)
+# still counts when its design columns are complete, so an unestimable
+# administration inside an analyzed arm does not change the design.
+.be_design_rows <- function(data, has_value, cols, treatment) {
+  trt <- as.character(data[[treatment]])
+  usable_trts <- unique(trt[has_value & !is.na(trt)])
+  keep <- has_value |
+    (stats::complete.cases(data[cols]) & trt %in% usable_trts)
+  rows <- droplevels(unique(data[keep, cols, drop = FALSE]))
   rownames(rows) <- NULL
   rows
 }
@@ -2857,19 +2872,77 @@ be_dataset.default <- function(object, reference_col, reference_value,
   list(value = value_col, units = unit_col)
 }
 
+# Non-reference treatment arms in `data` that have no usable (`has_value`)
+# values, when the reference and at least one test arm still have usable
+# values (otherwise `.be_check_usable_treatments()` aborts).
+.be_omitted_arms <- function(data, has_value, reference_col, reference_value) {
+  trt <- as.character(data[[reference_col]])
+  all_trts <- unique(trt[!is.na(trt)])
+  usable_trts <- unique(trt[has_value & !is.na(trt)])
+  has_usable_comparison <-
+    reference_value %in% usable_trts &&
+    length(setdiff(usable_trts, reference_value)) > 0L
+  if (!has_usable_comparison) {
+    return(character())
+  }
+  sort(setdiff(all_trts, usable_trts))
+}
+
 # Logical mask of rows with a positive, non-missing value in `value_col`.
 # None of the requested `endpoints` in the data is the endpoints error.
 # Signals `pknca_warning_be_nonpositive_dropped` when any rows of the
-# requested `endpoints` have non-positive (<= 0) values that are dropped.
-.be_positive_mask <- function(data, value_col, endpoints) {
+# requested `endpoints` have non-positive (<= 0) values that are dropped, and
+# `pknca_warning_be_unusable_arms_dropped` when whole non-reference treatment
+# arms have no usable values and are omitted (combined into one warning with
+# both classes when both occur).
+.be_positive_mask <- function(data, value_col, endpoints,
+                              reference_col, reference_value) {
   if (!any(endpoints %in% as.character(data$PPTESTCD))) {
     .be_check_endpoints(data[0, , drop = FALSE], endpoints)
   }
+  in_ep <- as.character(data$PPTESTCD) %in% endpoints
   val <- data[[value_col]]
-  nonpositive <-
-    as.character(data$PPTESTCD) %in% endpoints & !is.na(val) & val <= 0
+  has_value <- !is.na(val) & val > 0
+  nonpositive <- in_ep & !is.na(val) & val <= 0
   n_dropped <- sum(nonpositive)
-  if (n_dropped > 0L) {
+  omitted_arms <- .be_omitted_arms(
+    data[in_ep, , drop = FALSE], has_value[in_ep],
+    reference_col, reference_value
+  )
+  n_omitted <- length(omitted_arms)
+  if (n_omitted > 0L) {
+    arms_str <- paste(encodeString(omitted_arms, quote = "'"), collapse = ", ")
+    arm_clause <- sprintf(
+      ngettext(
+        n_omitted,
+        "treatment arm %s has no usable values and was omitted",
+        "treatment arms %s have no usable values and were omitted"
+      ),
+      arms_str
+    )
+  }
+  if (n_dropped > 0L && n_omitted > 0L) {
+    rlang::warn(
+      sprintf(
+        ngettext(
+          n_dropped,
+          paste(
+            "Dropped %d non-positive (<= 0) value from the bioequivalence",
+            "dataset; %s."
+          ),
+          paste(
+            "Dropped %d non-positive (<= 0) values from the bioequivalence",
+            "dataset; %s."
+          )
+        ),
+        n_dropped, arm_clause
+      ),
+      class = c(
+        "pknca_warning_be_nonpositive_dropped",
+        "pknca_warning_be_unusable_arms_dropped"
+      )
+    )
+  } else if (n_dropped > 0L) {
     rlang::warn(
       sprintf(
         ngettext(
@@ -2887,8 +2960,28 @@ be_dataset.default <- function(object, reference_col, reference_value,
       ),
       class = "pknca_warning_be_nonpositive_dropped"
     )
+  } else if (n_omitted > 0L) {
+    rlang::warn(
+      sprintf(
+        ngettext(
+          n_omitted,
+          paste(
+            "Treatment arm %s has no usable (positive, non-missing) values",
+            "for the requested endpoints and was omitted from the",
+            "bioequivalence dataset."
+          ),
+          paste(
+            "Treatment arms %s have no usable (positive, non-missing) values",
+            "for the requested endpoints and were omitted from the",
+            "bioequivalence dataset."
+          )
+        ),
+        arms_str
+      ),
+      class = "pknca_warning_be_unusable_arms_dropped"
+    )
   }
-  !is.na(val) & val > 0
+  has_value
 }
 
 # Stop when, after filtering to positive, non-missing rows of the requested
@@ -5427,7 +5520,8 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   endpoint (a parallel design), and the data are then a single period.
 #' @param design An optional [be_design()] object.  When `NULL`, the design is
 #'   classified from the subjects, periods, and treatments of the requested
-#'   endpoints, including administrations where an endpoint's value is missing.
+#'   endpoints that have at least one usable value, including administrations
+#'   of those treatments where an endpoint's value is missing or non-positive.
 #' @param covariates An optional character vector of column names added to
 #'   every model as additive fixed effects (numeric columns as linear terms,
 #'   character or factor columns as factors).  They must not be missing in any
@@ -5731,6 +5825,7 @@ print.summary_be_assess <- function(x, ...) {
   "pknca_warning_be_units_missing",
   "pknca_warning_be_few_replicated_subjects",
   "pknca_warning_be_nonpositive_dropped",
+  "pknca_warning_be_unusable_arms_dropped",
   "pknca_warning_be_trt_aliased_period",
   "pknca_warning_be_no_within_df",
   "pknca_warning_be_isc_period_unbalanced"

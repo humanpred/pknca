@@ -4820,3 +4820,230 @@ test_that("be_fit_model_single() matches single-endpoint input and rejects multi
     tolerance = 1e-12
   )
 })
+
+test_that("be_dataset omits unusable arms from design_rows while keeping missed periods", {
+  d_base <- be_replicate_long(
+    generate_be_replicate(
+      nsub = 24, seed = 20240501, design = "full", cv_wr = 0.08, cv_wt = 0.08
+    ),
+    endpoint = "cmax"
+  )
+  d_placebo_zero <- data.frame(
+    subject = factor(25:30),
+    sequence = factor("P"),
+    period = factor(1L),
+    treatment = factor("Placebo"),
+    PPTESTCD = "cmax",
+    PPORRES = 0,
+    PPORRESU = "ng/mL"
+  )
+  d_placebo_na <- d_placebo_zero
+  d_placebo_na$PPORRES <- NA_real_
+
+  ds_base <- be_dataset(d_base, "treatment", "R", endpoints = "cmax")
+  des_base <- be_design(
+    ds_base$design_rows, "subject", "sequence", "period", "treatment", "R"
+  )
+  expect_identical(des_base$design, "full_replicate")
+  expect_identical(nrow(ds_base$design_rows), 96L)
+
+  # All-zero Placebo arm: one warning with both classes naming the arm,
+  # design_rows and classified design match base identically.
+  w_zero <- expect_warning(
+    ds_zero <- be_dataset(
+      rbind(d_base, d_placebo_zero), "treatment", "R", endpoints = "cmax"
+    ),
+    class = "pknca_warning_be_nonpositive_dropped",
+    regexp = "6 non-positive.*'Placebo'"
+  )
+  expect_s3_class(w_zero, "pknca_warning_be_unusable_arms_dropped")
+  expect_identical(ds_zero$test_levels, "T")
+  expect_identical(ds_zero$design_rows, ds_base$design_rows)
+  expect_identical(
+    be_design(
+      ds_zero$design_rows, "subject", "sequence", "period", "treatment", "R"
+    )$design,
+    "full_replicate"
+  )
+
+  # All-NA Placebo arm: warns with pknca_warning_be_unusable_arms_dropped only,
+  # design_rows and classified design match base identically.
+  w_na <- expect_warning(
+    ds_na <- be_dataset(
+      rbind(d_base, d_placebo_na), "treatment", "R", endpoints = "cmax"
+    ),
+    class = "pknca_warning_be_unusable_arms_dropped",
+    regexp = "Treatment arm 'Placebo'"
+  )
+  expect_false(inherits(w_na, "pknca_warning_be_nonpositive_dropped"))
+  expect_identical(ds_na$test_levels, "T")
+  expect_identical(ds_na$design_rows, ds_base$design_rows)
+  expect_identical(
+    be_design(
+      ds_na$design_rows, "subject", "sequence", "period", "treatment", "R"
+    )$design,
+    "full_replicate"
+  )
+
+  # Two unusable arms (one all-zero, one all-NA; and two all-NA) use plural wording.
+  d_p1 <- d_placebo_zero
+  d_p1$treatment <- factor("Placebo1")
+  d_p2 <- d_placebo_na
+  d_p2$subject <- factor(31:36)
+  d_p2$treatment <- factor("Placebo2")
+  w_two_mix <- expect_warning(
+    ds_two_mix <- be_dataset(
+      rbind(d_base, d_p1, d_p2), "treatment", "R", endpoints = "cmax"
+    ),
+    class = "pknca_warning_be_nonpositive_dropped",
+    regexp = "treatment arms 'Placebo1', 'Placebo2' have no usable values"
+  )
+  expect_s3_class(w_two_mix, "pknca_warning_be_unusable_arms_dropped")
+  expect_identical(ds_two_mix$design_rows, ds_base$design_rows)
+
+  d_p1_na <- d_p1
+  d_p1_na$PPORRES <- NA_real_
+  w_two_na <- expect_warning(
+    be_dataset(
+      rbind(d_base, d_p1_na, d_p2), "treatment", "R", endpoints = "cmax"
+    ),
+    class = "pknca_warning_be_unusable_arms_dropped",
+    regexp = "Treatment arms 'Placebo1', 'Placebo2' have no usable"
+  )
+  expect_false(inherits(w_two_na, "pknca_warning_be_nonpositive_dropped"))
+
+  # A missed or non-positive period inside an analyzed arm still counts in design_rows.
+  d_miss_na <- d_base
+  d_miss_na$PPORRES[d_miss_na$subject == "1" & d_miss_na$period == "4"] <- NA_real_
+  expect_no_warning(
+    ds_miss_na <- be_dataset(d_miss_na, "treatment", "R", endpoints = "cmax")
+  )
+  expect_identical(ds_miss_na$design_rows, ds_base$design_rows)
+  expect_identical(nrow(ds_miss_na$data), 95L)
+  des_miss_na <- be_design(
+    ds_miss_na$design_rows, "subject", "sequence", "period", "treatment", "R"
+  )
+  expect_identical(des_miss_na$design, "full_replicate")
+  expect_identical(des_miss_na$n_replicated_reference, 24L)
+  expect_true(des_miss_na$balanced)
+
+  d_miss_zero <- d_base
+  d_miss_zero$PPORRES[d_miss_zero$subject == "1" & d_miss_zero$period == "4"] <- 0
+  w_miss_zero <- expect_warning(
+    ds_miss_zero <- be_dataset(d_miss_zero, "treatment", "R", endpoints = "cmax"),
+    class = "pknca_warning_be_nonpositive_dropped",
+    regexp = "Dropped 1 non-positive"
+  )
+  expect_false(inherits(w_miss_zero, "pknca_warning_be_unusable_arms_dropped"))
+  expect_identical(ds_miss_zero$design_rows, ds_base$design_rows)
+
+  # Two endpoints where an extra arm is usable for only one endpoint:
+  # over all requested endpoints the arm is kept in design_rows when both are
+  # requested, and omitted when only the unusable endpoint is requested.
+  d_auc <- d_base
+  d_auc$PPTESTCD <- "auclast"
+  d_auc$PPORRESU <- "h*ng/mL"
+  d_t2_auc <- d_placebo_zero
+  d_t2_auc$treatment <- factor("T2")
+  d_t2_auc$PPTESTCD <- "auclast"
+  d_t2_auc$PPORRES <- c(85, 90, 95, 88, 92, 97)
+  d_t2_auc$PPORRESU <- "h*ng/mL"
+  d_t2_cmax_zero <- d_t2_auc
+  d_t2_cmax_zero$PPTESTCD <- "cmax"
+  d_t2_cmax_zero$PPORRES <- 0
+  d_t2_cmax_zero$PPORRESU <- "ng/mL"
+  d_t2_cmax_na <- d_t2_cmax_zero
+  d_t2_cmax_na$PPORRES <- NA_real_
+
+  d_two_zero <- rbind(d_base, d_auc, d_t2_cmax_zero, d_t2_auc)
+  w_ep_zero <- expect_warning(
+    ds_two_zero <- be_dataset(
+      d_two_zero, "treatment", "R", endpoints = c("cmax", "auclast")
+    ),
+    class = "pknca_warning_be_nonpositive_dropped",
+    regexp = "Dropped 6 non-positive"
+  )
+  expect_false(inherits(w_ep_zero, "pknca_warning_be_unusable_arms_dropped"))
+  expect_identical(sort(ds_two_zero$test_levels), c("T", "T2"))
+  expect_identical(nrow(ds_two_zero$design_rows), 102L)
+  expect_identical(
+    be_design(
+      ds_two_zero$design_rows, "subject", "sequence", "period", "treatment", "R"
+    )$design,
+    "other"
+  )
+
+  d_two_na <- rbind(d_base, d_auc, d_t2_cmax_na, d_t2_auc)
+  expect_no_warning(
+    ds_two_na <- be_dataset(
+      d_two_na, "treatment", "R", endpoints = c("cmax", "auclast")
+    )
+  )
+  expect_identical(sort(ds_two_na$test_levels), c("T", "T2"))
+  expect_identical(nrow(ds_two_na$design_rows), 102L)
+
+  expect_warning(
+    ds_cmax_only <- be_dataset(
+      d_two_zero, "treatment", "R", endpoints = "cmax"
+    ),
+    class = "pknca_warning_be_unusable_arms_dropped",
+    regexp = "'T2'"
+  )
+  expect_identical(ds_cmax_only$test_levels, "T")
+  expect_identical(ds_cmax_only$design_rows, ds_base$design_rows)
+
+  # A reference arm with no usable value still aborts with pknca_error_be_reference_unusable
+  # even when an unusable non-reference arm is present.
+  d_ref_zero_p <- rbind(d_base, d_placebo_zero)
+  d_ref_zero_p$PPORRES[d_ref_zero_p$treatment == "R"] <- 0
+  expect_error(
+    expect_warning(
+      be_dataset(d_ref_zero_p, "treatment", "R", endpoints = "cmax"),
+      class = "pknca_warning_be_nonpositive_dropped"
+    ),
+    class = "pknca_error_be_reference_unusable"
+  )
+  d_ref_na_p <- rbind(d_base, d_placebo_na)
+  d_ref_na_p$PPORRES[d_ref_na_p$treatment == "R"] <- NA_real_
+  expect_no_warning(
+    expect_error(
+      be_dataset(d_ref_na_p, "treatment", "R", endpoints = "cmax"),
+      class = "pknca_error_be_reference_unusable"
+    )
+  )
+
+  # Degenerate inputs to .be_design_rows() and .be_omitted_arms()
+  cols <- c("subject", "sequence", "period", "treatment")
+  empty_df <- d_base[0L, , drop = FALSE]
+  expect_identical(
+    nrow(.be_design_rows(empty_df, logical(0), cols, "treatment")),
+    0L
+  )
+  expect_identical(
+    .be_omitted_arms(empty_df, logical(0), "treatment", "R"),
+    character()
+  )
+  one_row <- d_base[1L, , drop = FALSE]
+  expect_identical(
+    nrow(.be_design_rows(one_row, TRUE, cols, "treatment")),
+    1L
+  )
+  expect_identical(
+    nrow(.be_design_rows(one_row, FALSE, cols, "treatment")),
+    0L
+  )
+  expect_identical(
+    .be_omitted_arms(one_row, TRUE, "treatment", "R"),
+    character()
+  )
+  na_trt <- d_base[1:2, , drop = FALSE]
+  na_trt$treatment <- factor(NA_character_)
+  expect_identical(
+    nrow(.be_design_rows(na_trt, c(FALSE, FALSE), cols, "treatment")),
+    0L
+  )
+  expect_identical(
+    .be_omitted_arms(na_trt, c(FALSE, FALSE), "treatment", "R"),
+    character()
+  )
+})

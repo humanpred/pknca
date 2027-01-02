@@ -71,8 +71,10 @@ column and one \verb{.cov_<name>} column per covariate), \code{columns} (the
 resolved column names, including \code{units} and \code{covariates}),
 \code{reference_value}, \code{test_levels}, \code{endpoints} (those present), and
 \code{design_rows} (the distinct subject, sequence, period, and treatment
-combinations of the requested endpoints, including those whose value is
-missing, from which \code{\link[=be_design]{be_design()}} classifies the study).
+combinations of the requested endpoints for treatments with at least one
+usable value among the requested endpoints, including administrations of
+those treatments whose value is missing or non-positive, from which
+\code{\link[=be_design]{be_design()}} classifies the study).
 For the results of a sparse bootstrap (see
 \code{\link[=sparse_bootstrap]{sparse_bootstrap()}}), \code{data} has one row per bootstrap replicate, group,
 and endpoint instead of one per subject and period.
@@ -119,11 +121,15 @@ analyzed (\code{pknca_error_be_covariate_missing}, with subclass
 
 Non-positive (\verb{<= 0}) values in the requested endpoints are dropped with a
 \code{pknca_warning_be_nonpositive_dropped} warning naming the number dropped.
-If no usable (positive, non-missing) values remain for the reference
-formulation, \code{be_dataset()} stops with \code{pknca_error_be_reference_unusable};
-if no test formulations with usable values remain, it stops with
-\code{pknca_error_be_no_test_levels} (both inherit from
-\code{pknca_error_be_not_estimable}).
+Non-reference treatment arms with no usable (positive, non-missing) values
+across the requested endpoints are omitted from both \code{data} and
+\code{design_rows} with a \code{pknca_warning_be_unusable_arms_dropped} warning
+(combined into one warning inheriting both classes when non-positive values
+are also dropped).  If no usable (positive, non-missing) values remain for
+the reference formulation, \code{be_dataset()} stops with
+\code{pknca_error_be_reference_unusable}; if no test formulations with usable
+values remain, it stops with \code{pknca_error_be_no_test_levels} (both inherit
+from \code{pknca_error_be_not_estimable}).
 }
 \section{Methods (by class)}{
 \itemize{

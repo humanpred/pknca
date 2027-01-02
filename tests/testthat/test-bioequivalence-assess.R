@@ -5645,3 +5645,194 @@ test_that("be_within_var handles mixed replication and degenerate multi-arm inpu
     class = "pknca_error_be_within_var_nlme_not_replicated"
   )
 })
+
+test_that("be_assess ignores unusable placebo arm for NTID, HVNTID, and heteroscedastic EMA", {
+  skip_if_no_be_mixed()
+
+  d_base <- be_replicate_long(
+    generate_be_replicate(
+      nsub = 24, seed = 20240501, design = "full", cv_wr = 0.08, cv_wt = 0.08
+    ),
+    endpoint = "cmax"
+  )
+  d_placebo_zero <- data.frame(
+    subject = factor(25:30),
+    sequence = factor("P"),
+    period = factor(1L),
+    treatment = factor("Placebo"),
+    PPTESTCD = "cmax",
+    PPORRES = 0,
+    PPORRESU = "ng/mL"
+  )
+  d_placebo_na <- d_placebo_zero
+  d_placebo_na$PPORRES <- NA_real_
+
+  d_with_zero <- rbind(d_base, d_placebo_zero)
+  d_with_na <- rbind(d_base, d_placebo_na)
+
+  # NTID: results and reported design match with and without Placebo (zero and NA)
+  res_ntid_base <- be_assess(
+    d_base, "treatment", "R", endpoints = "cmax", regulator = "NTID"
+  )
+  expect_identical(res_ntid_base$design, "full_replicate")
+  expect_identical(attr(res_ntid_base, "design"), "full_replicate")
+
+  expect_warning(
+    res_ntid_zero <- be_assess(
+      d_with_zero, "treatment", "R", endpoints = "cmax", regulator = "NTID"
+    ),
+    class = "pknca_warning_be_nonpositive_dropped",
+    regexp = "'Placebo'"
+  )
+  expect_identical(res_ntid_zero, res_ntid_base)
+
+  expect_warning(
+    res_ntid_na <- be_assess(
+      d_with_na, "treatment", "R", endpoints = "cmax", regulator = "NTID"
+    ),
+    class = "pknca_warning_be_unusable_arms_dropped",
+    regexp = "'Placebo'"
+  )
+  expect_identical(res_ntid_na, res_ntid_base)
+
+  # HVNTID: results and reported design match with and without Placebo (zero and NA)
+  res_hv_base <- be_assess(
+    d_base, "treatment", "R", endpoints = "cmax", regulator = "HVNTID"
+  )
+  expect_identical(res_hv_base$design, "full_replicate")
+
+  expect_warning(
+    res_hv_zero <- be_assess(
+      d_with_zero, "treatment", "R", endpoints = "cmax", regulator = "HVNTID"
+    ),
+    class = "pknca_warning_be_nonpositive_dropped"
+  )
+  expect_identical(res_hv_zero, res_hv_base)
+
+  expect_warning(
+    res_hv_na <- be_assess(
+      d_with_na, "treatment", "R", endpoints = "cmax", regulator = "HVNTID"
+    ),
+    class = "pknca_warning_be_unusable_arms_dropped"
+  )
+  expect_identical(res_hv_na, res_hv_base)
+
+  # Heteroscedastic EMA (nlme): results and reported design match (zero and NA)
+  if (requireNamespace("nlme", quietly = TRUE)) {
+    res_ema_base <- be_assess(
+      d_base, "treatment", "R", endpoints = "cmax",
+      regulator = "EMA", heteroscedastic = TRUE
+    )
+    expect_identical(res_ema_base$design, "full_replicate")
+    expect_identical(res_ema_base$model_type, "nlme")
+
+    expect_warning(
+      res_ema_zero <- be_assess(
+        d_with_zero, "treatment", "R", endpoints = "cmax",
+        regulator = "EMA", heteroscedastic = TRUE
+      ),
+      class = "pknca_warning_be_nonpositive_dropped"
+    )
+    expect_identical(res_ema_zero, res_ema_base)
+
+    expect_warning(
+      res_ema_na <- be_assess(
+        d_with_na, "treatment", "R", endpoints = "cmax",
+        regulator = "EMA", heteroscedastic = TRUE
+      ),
+      class = "pknca_warning_be_unusable_arms_dropped"
+    )
+    expect_identical(res_ema_na, res_ema_base)
+  }
+
+  # be_compare() collapses omitted-arm warnings across frameworks (zero and NA)
+  cmp_base <- be_compare(
+    d_base, "treatment", "R", endpoints = "cmax",
+    regulators = c("ABE", "EMA", "NTID", "HVNTID")
+  )
+  warns_zero <- testthat::capture_warnings(
+    cmp_zero <- be_compare(
+      d_with_zero, "treatment", "R", endpoints = "cmax",
+      regulators = c("ABE", "EMA", "NTID", "HVNTID")
+    )
+  )
+  expect_length(warns_zero, 1L)
+  expect_match(warns_zero, "'Placebo'", fixed = TRUE)
+  expect_identical(cmp_zero, cmp_base)
+
+  warns_na <- testthat::capture_warnings(
+    cmp_na <- be_compare(
+      d_with_na, "treatment", "R", endpoints = "cmax",
+      regulators = c("ABE", "EMA", "NTID", "HVNTID")
+    )
+  )
+  expect_length(warns_na, 1L)
+  expect_match(warns_na, "'Placebo'", fixed = TRUE)
+  expect_identical(cmp_na, cmp_base)
+
+  # A missed period in an analyzed arm still counts toward the design:
+  # with 12 subjects and one missing R period, n_replicated_reference stays 12
+  # (no pknca_warning_be_few_replicated_subjects warning) and NTID runs.
+  d_12 <- be_replicate_long(
+    generate_be_replicate(
+      nsub = 12, seed = 20240501, design = "full", cv_wr = 0.08, cv_wt = 0.08
+    ),
+    endpoint = "cmax"
+  )
+  d_12_miss <- d_12
+  d_12_miss$PPORRES[d_12_miss$subject == "1" & d_12_miss$period == "4"] <- NA_real_
+  expect_no_warning(
+    res_12_miss <- be_assess(
+      d_12_miss, "treatment", "R", endpoints = "cmax", regulator = "NTID"
+    )
+  )
+  expect_identical(res_12_miss$design, "full_replicate")
+  expect_identical(res_12_miss$n, 12L)
+  expect_equal(round(res_12_miss$cvwr_percent, 2), 8.36)
+
+  # Two endpoints where an extra arm is usable for only one endpoint:
+  # requesting both keeps the arm in the study design (blocking NTID, analyzed
+  # in ABE for the usable endpoint); requesting only the unusable endpoint omits it.
+  d_auc <- d_base
+  d_auc$PPTESTCD <- "auclast"
+  d_auc$PPORRESU <- "h*ng/mL"
+  d_t2_auc <- d_placebo_zero
+  d_t2_auc$treatment <- factor("T2")
+  d_t2_auc$PPTESTCD <- "auclast"
+  d_t2_auc$PPORRES <- c(85, 90, 95, 88, 92, 97)
+  d_t2_auc$PPORRESU <- "h*ng/mL"
+  d_t2_cmax <- d_t2_auc
+  d_t2_cmax$PPTESTCD <- "cmax"
+  d_t2_cmax$PPORRES <- 0
+  d_t2_cmax$PPORRESU <- "ng/mL"
+  d_two <- rbind(d_base, d_auc, d_t2_cmax, d_t2_auc)
+
+  expect_error(
+    expect_warning(
+      be_assess(
+        d_two, "treatment", "R",
+        endpoints = c("cmax", "auclast"), regulator = "NTID"
+      ),
+      class = "pknca_warning_be_nonpositive_dropped"
+    ),
+    class = "pknca_error_be_infeasible_design"
+  )
+  expect_warning(
+    res_two_abe <- be_assess(
+      d_two, "treatment", "R",
+      endpoints = c("cmax", "auclast"), regulator = "ABE"
+    ),
+    class = "pknca_warning_be_nonpositive_dropped"
+  )
+  expect_identical(res_two_abe$endpoint, c("cmax", "auclast", "auclast"))
+  expect_identical(res_two_abe$test, c("T", "T", "T2"))
+  expect_identical(res_two_abe$design, c("full_replicate", "full_replicate", "parallel"))
+
+  expect_warning(
+    res_cmax_ntid <- be_assess(
+      d_two, "treatment", "R", endpoints = "cmax", regulator = "NTID"
+    ),
+    class = "pknca_warning_be_unusable_arms_dropped"
+  )
+  expect_identical(res_cmax_ntid, res_ntid_base)
+})

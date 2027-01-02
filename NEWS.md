@@ -2501,6 +2501,20 @@ analysis that relied on the generated intervals:
   character, while columns of other non-character types (such as numeric) keep
   the existing fallback to a unit value.
 
+* `be_dataset()` (and so `be_assess()`, `be_fit_models()`, and `be_compare()`)
+  now builds `design_rows` only from treatment arms that have at least one
+  usable (positive, non-missing) value across the requested endpoints, so an
+  all-zero or all-missing arm (such as a placebo arm) no longer alters the
+  classified study design or blocks replicated-design frameworks (`"NTID"`,
+  `"HVNTID"`, and heteroscedastic `"EMA"`).  A missed or unusable period inside
+  an analyzed arm still counts toward the design, and a reference arm with no
+  usable values still aborts with `pknca_error_be_reference_unusable`.
+  Omitting one or more non-reference arms with no usable values now signals
+  `pknca_warning_be_unusable_arms_dropped` naming the omitted arm(s) (combined
+  with `pknca_warning_be_nonpositive_dropped` into a single warning when
+  non-positive values were also dropped, and collapsed across frameworks in
+  `be_compare()`).
+
 * `be_dataset()` now filters `data` to the requested `endpoints` before
   building factor levels, treatment levels (`test_levels`), covariate columns,
   and `design_rows` (matching the sparse-bootstrap method), so unrequested
