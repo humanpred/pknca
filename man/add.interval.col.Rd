@@ -53,7 +53,8 @@ tables with units.  (If an analysis does not include units, then the normal
 name is used.)}
 
 \item{depends}{Character vector of columns that must be run before this
-column.}
+column.  Circular dependencies (including a parameter depending on itself)
+raise \code{pknca_error_interval_cols_dependency_cycle}.}
 
 \item{desc}{A human-readable description of the parameter.  SDTM requires
 <=40 characters; a longer description is accepted with a warning.}

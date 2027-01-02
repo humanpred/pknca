@@ -662,7 +662,8 @@ interval_cols_aliases_last <- function(current) {
 #'   tables with units.  (If an analysis does not include units, then the normal
 #'   name is used.)
 #' @param depends Character vector of columns that must be run before this
-#'   column.
+#'   column.  Circular dependencies (including a parameter depending on itself)
+#'   raise `pknca_error_interval_cols_dependency_cycle`.
 #' @param desc A human-readable description of the parameter.  SDTM requires
 #'   <=40 characters; a longer description is accepted with a warning.
 #' @param sparse Retired.  `TRUE` is an error:  register a sparse-only
@@ -1009,13 +1010,6 @@ add.interval.col <- function(name,
       current[[replaced_alias_of]]$historical_names <- NULL
     }
     current[[name]]$historical_of <- NULL
-    rlang::inform(
-      sprintf(
-        "'%s' was an earlier name of '%s'; it is now the parameter being registered, and it no longer gives the value of '%s' in this session",
-        name, replaced_alias_of, replaced_alias_of
-      ),
-      class = "pknca_message_historical_name_replaced"
-    )
   }
   if (is.null(historical_names)) {
     historical_names <- current[[name]]$historical_names
@@ -1045,6 +1039,23 @@ add.interval.col <- function(name,
     current[[name]]$historical_names <- historical_names
   }
   current <- interval_cols_refresh_aliases(current)
+  cycle <- find_dependency_cycle(current, name)
+  if (length(cycle) > 0L) {
+    abort_dependency_cycle(cycle)
+  }
+  if (!is.null(replaced_alias_of)) {
+    rlang::inform(
+      sprintf(
+        paste0(
+          "'%s' was an earlier name of '%s'; it is now the parameter being ",
+          "registered, and it no longer gives the value of '%s' in this ",
+          "session"
+        ),
+        name, replaced_alias_of, replaced_alias_of
+      ),
+      class = "pknca_message_historical_name_replaced"
+    )
+  }
   assign("interval.cols", current, envir=.PKNCAEnv)
   # The classification and the values cached per parameter are derived from
   # the whole registry (what a parameter requires depends on everything
@@ -1053,11 +1064,10 @@ add.interval.col <- function(name,
 }
 
 # The values cached from the registry, which every registration can change.
-# The dependency sort order ("interval.cols_sorted") is not among them:
-# sort_interval_cols() uses it only while it names the registry's entries in
-# their current order, so a registration that adds or moves an entry makes it
-# stale by itself, and keeping it saves a re-sort when a parameter is
-# registered again in place.
+# The dependency sort marker ("interval.cols_sorted") is validated by
+# get.interval.cols() and sort_interval_cols() through
+# interval_cols_is_sorted() against both the registry version token and the
+# registry object, so any mutation or direct restore triggers a re-sort.
 interval_cols_cache_names <- function() {
   c(
     "parameter_classification", "auc_basis_families",
@@ -1152,22 +1162,66 @@ interval_cols_cache_set <- function(cache_name, value, all_intervals,
   invisible(value)
 }
 
+# Find a dependency cycle reachable from the parameter `current` by a
+# three-color depth-first search:  a parameter is not yet visited, on the
+# current `path`, or `done` (searched without finding a cycle).  `done` is an
+# environment so that all levels of the recursion share it.  Returns the cycle
+# in dependency order, closed by repeating its first parameter
+# (e.g. c("p1", "p2", "p1")), or character(0) without a cycle.
+find_dependency_cycle <- function(specs, current, path = character(0),
+                                  done = new.env(parent = emptyenv())) {
+  if (current %in% path) {
+    return(c(path[seq.int(match(current, path), length(path))], current))
+  }
+  if (!is.null(done[[current]])) {
+    return(character(0))
+  }
+  for (dep in intersect(spec_all_depends(specs[[current]]), names(specs))) {
+    cycle <- find_dependency_cycle(
+      specs, dep, path = c(path, current), done = done
+    )
+    if (length(cycle) > 0L) {
+      return(cycle)
+    }
+  }
+  done[[current]] <- TRUE
+  character(0)
+}
+
+# Signal a circular dependency error naming the parameters in `cycle`.
+abort_dependency_cycle <- function(cycle) {
+  rlang::abort(
+    sprintf(
+      "Circular dependency detected in interval columns: %s",
+      paste(cycle, collapse = " -> ")
+    ),
+    class = "pknca_error_interval_cols_dependency_cycle"
+  )
+}
+
+# Whether the dependency sort marker matches `current` and the current
+# registry version.
+interval_cols_is_sorted <- function(current) {
+  sorted <- get0("interval.cols_sorted", envir = .PKNCAEnv, inherits = FALSE)
+  interval_cols_cache_valid(sorted, current)
+}
+
 # Sort the interval columns by dependencies.
 #
 # Columns are always to the right of columns that they depend on.
 sort_interval_cols <- function() {
-  current <- get("interval.cols", envir=.PKNCAEnv)
-  # Only sort if necessary
-  sort_order <- get0("interval.cols_sorted", envir=.PKNCAEnv)
-  if (identical(sort_order, names(current))) {
-    # It is already sorted
-    return(sort_order)
+  current <- get("interval.cols", envir = .PKNCAEnv)
+  # Only sort when the registry version or object differs from the last sort,
+  # so an in-place re-registration with new dependencies is re-sorted.
+  if (interval_cols_is_sorted(current)) {
+    return(invisible(names(current)))
   }
   # Build a dependency tree
   myorder <- rep(NA, length(current))
   names(myorder) <- names(current)
   nextnum <- 1
   while (anyNA(myorder)) {
+    placed_before <- nextnum
     for (nextorder in seq_along(myorder)[is.na(myorder)]) {
       deps <- spec_all_depends(current[[nextorder]])
       if (length(deps) == 0) {
@@ -1193,10 +1247,21 @@ sort_interval_cols <- function() {
         }
       }
     }
+    if (nextnum == placed_before) {
+      unplaced <- names(myorder)[is.na(myorder)]
+      abort_dependency_cycle(find_dependency_cycle(current, unplaced[1]))
+    }
   }
-  current <- current[names(sort(myorder))]
-  assign("interval.cols_sorted", names(current), envir=.PKNCAEnv)
-  assign("interval.cols", current, envir=.PKNCAEnv)
+  new_names <- names(sort(myorder))
+  if (!identical(new_names, names(current))) {
+    current <- current[new_names]
+    assign("interval.cols", current, envir = .PKNCAEnv)
+  }
+  assign(
+    "interval.cols_sorted",
+    list(version = interval_cols_version(), registry = current),
+    envir = .PKNCAEnv
+  )
   invisible(myorder)
 }
 
@@ -1211,8 +1276,12 @@ sort_interval_cols <- function() {
 #' @family Interval specifications
 #' @export
 get.interval.cols <- function() {
-  sort_interval_cols()
-  get("interval.cols", envir=.PKNCAEnv)
+  current <- get("interval.cols", envir = .PKNCAEnv)
+  if (!interval_cols_is_sorted(current)) {
+    sort_interval_cols()
+    current <- get("interval.cols", envir = .PKNCAEnv)
+  }
+  current
 }
 
 # Values derived from the parameter registry and cached outside it, so that
