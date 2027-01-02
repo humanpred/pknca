@@ -692,6 +692,33 @@ test_that("pknca_unit_conversion reruns on a PKNCAresults object", {
 
   # No units table leaves the object as it is
   expect_identical(pknca_unit_conversion(o_nca, units = NULL), o_nca)
+
+  # Normalized parameters on PKNCAresults convert alongside other parameters
+  o_nca_norm <- normalize_by_col(
+    o_nca,
+    col = "Wt",
+    unit = "kg",
+    parameters = "cmax",
+    suffix = ".wt"
+  )
+  o_nca_norm_ng <- pknca_unit_conversion(o_nca_norm, units = units_ng)
+  d_norm_ng <- o_nca_norm_ng$result
+  d_norm_ng <- d_norm_ng[
+    match(c("cmax", "tmax", "auclast", "cmax.wt"), d_norm_ng$PPTESTCD),
+  ]
+  expect_equal(
+    d_norm_ng$PPORRESU,
+    c("mg/L", "hr", "hr*mg/L", "(mg/L)/kg")
+  )
+  expect_equal(
+    d_norm_ng$PPSTRESU,
+    c("ng/mL", "hr", "hr*ng/mL", "(ng/mL)/kg")
+  )
+  expect_equal(
+    d_norm_ng$PPSTRES,
+    d_norm_ng$PPORRES * c(1000, 1, 1000, 1000),
+    tolerance = 1e-12
+  )
 })
 
 test_that("pknca_unit_conversion on a PKNCAresults object uses its allow_partial_missing_units option", {

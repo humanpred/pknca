@@ -2400,8 +2400,13 @@ analysis that relied on the generated intervals:
   grouping column, sparse PK results, and concentration datasets with groups
   that have no interval rows.
   Normalized parameters added to a `PKNCAresults` object are kept by
-  `as.data.frame(..., filter_requested = TRUE)` and summarized by `summary()`
-  using their base parameter's summary instructions.
+  `as.data.frame(..., filter_requested = TRUE)`, summarized by `summary()`
+  using their base parameter's summary instructions, and converted by
+  `pknca_unit_conversion()` using the units and conversion factor of the
+  nearest parameter in the normalization chain that has a row in the units
+  table, divided by the recorded normalization unit(s) of any remaining
+  step(s) (with no unit, and `pknca_error_units_partial_missing` unless
+  missing units are allowed, when a remaining step had no `unit` column).
 
 * `update()` on a `PKNCAresults` object recalculates the results with new
   concentration or dose data, running only the groups whose data changed, for

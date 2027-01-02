@@ -50,7 +50,15 @@ with \code{\link[=pknca_units_table]{pknca_units_table()}} (for example with its
 The original results (\code{PPORRES}) are never changed.  The units columns
 (\code{PPORRESU}, \code{PPSTRESU}) and the converted results (\code{PPSTRES}) are replaced
 each time, so a conversion is always from the original results and a second
-conversion does not compound the first.
+conversion does not compound the first.  Normalized parameters added to a
+\code{PKNCAresults} object by \code{\link[=normalize]{normalize()}} or \code{\link[=normalize_by_col]{normalize_by_col()}} take the
+units and conversion factor of the nearest parameter in the normalization
+chain that has a row in \code{units} (the normalized parameter itself if \code{units}
+provides a row for it), and divide each unit by the recorded normalization
+unit(s) of any remaining step(s).  A normalization table without a \code{unit}
+column gives no unit for the normalized parameter, so
+\code{pknca_unit_conversion()} stops with \code{pknca_error_units_partial_missing}
+unless missing units are allowed.
 }
 \examples{
 d_conc <- as.data.frame(datasets::Theoph)[datasets::Theoph$Subject == 1, ]
