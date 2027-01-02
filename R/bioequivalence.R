@@ -1631,19 +1631,42 @@ print.be_within_var <- function(x, ...) {
 
 
 # Stop when the confidence interval of the test-versus-reference contrast has
-# no usable degrees of freedom (zero, or not finite, as when an arm or the
-# residual has too few observations); its interval would be NaN.
-.be_check_contrast_df <- function(df, test_level, reference_value, model_desc) {
-  if (length(df) != 1 || !is.finite(df) || df <= 0) {
+# no usable degrees of freedom (not finite, non-positive, or below `min_df`
+# when positive); its interval would be NaN or unidentifiable.
+.be_check_contrast_df <- function(df, test_level, reference_value,
+                                  model_desc, min_df = 0) {
+  if (length(df) != 1L || !is.finite(df)) {
     rlang::abort(
       sprintf(
         paste(
-          "The confidence interval of treatment '%s' versus '%s' cannot be estimated:",
-          "the %s gives %s degrees of freedom (too few observations)."
+          "The confidence interval of treatment '%s' versus '%s' cannot be",
+          "estimated: the %s gives no finite degrees of freedom."
         ),
-        test_level, reference_value, model_desc, if (length(df) == 0) "no" else paste(format(df), collapse = ", ")
+        test_level, reference_value, model_desc
       ),
-      class = c("pknca_error_be_contrast_no_df", "pknca_error_be_no_df", "pknca_error_be_not_estimable")
+      class = c(
+        "pknca_error_be_contrast_no_df",
+        "pknca_error_be_no_df",
+        "pknca_error_be_not_estimable"
+      )
+    )
+  }
+  too_small <- if (min_df > 0) df < min_df else df <= 0
+  if (too_small) {
+    rlang::abort(
+      sprintf(
+        paste(
+          "The confidence interval of treatment '%s' versus '%s' cannot be",
+          "estimated: the %s gives %s degrees of freedom",
+          "(too few observations)."
+        ),
+        test_level, reference_value, model_desc, format(df)
+      ),
+      class = c(
+        "pknca_error_be_contrast_no_df",
+        "pknca_error_be_no_df",
+        "pknca_error_be_not_estimable"
+      )
     )
   }
   invisible(df)
@@ -1842,20 +1865,23 @@ print.be_within_var <- function(x, ...) {
   list(aliased = aliased, ref_level = des$ref_level)
 }
 
+# Format the endpoint and comparison prefix shared by reported-ratio warnings.
+.be_comparison_prefix <- function(arms, ref_level, endpoint = "") {
+  pair_str <- sprintf(
+    "%s vs '%s'",
+    paste(sprintf("'%s'", arms), collapse = ", "),
+    ref_level
+  )
+  if (nzchar(endpoint)) {
+    sprintf("Endpoint '%s' (%s)", endpoint, pair_str)
+  } else {
+    sprintf("Treatment comparison (%s)", pair_str)
+  }
+}
+
 # Signal `pknca_warning_be_trt_aliased_period` naming `endpoint` (when
 # non-empty) and the aliased treatment comparison(s) against `ref_level`.
 .be_warn_trt_aliased_period <- function(aliased, ref_level, endpoint = "") {
-  pair_str <- sprintf(
-    "%s vs '%s'",
-    paste(sprintf("'%s'", aliased), collapse = ", "),
-    ref_level
-  )
-  prefix <-
-    if (nzchar(endpoint)) {
-      sprintf("Endpoint '%s' (%s)", endpoint, pair_str)
-    } else {
-      sprintf("Treatment comparison (%s)", pair_str)
-    }
   rlang::warn(
     sprintf(
       paste(
@@ -1863,19 +1889,34 @@ print.be_within_var <- function(x, ...) {
         "includes any period effect (for example, every subject has the same",
         "sequence)."
       ),
-      prefix
+      .be_comparison_prefix(aliased, ref_level, endpoint = endpoint)
     ),
     class = "pknca_warning_be_trt_aliased_period"
   )
 }
 
-# Signal `pknca_warning_be_trt_aliased_period` for each aliasing record in
-# `aliased_period` whose endpoint and test arm(s) have a finite reported ratio
-# in `tbl`.
-.be_signal_aliased_period <- function(tbl, aliased_period) {
+# Signal `pknca_warning_be_no_within_df` naming `endpoint` (when non-empty)
+# and the treatment comparison(s) against `ref_level`.
+.be_warn_no_within_df <- function(arms, ref_level, endpoint = "") {
+  rlang::warn(
+    sprintf(
+      paste(
+        "%s: the within-subject variance cannot be estimated (0 fixed-effects",
+        "residual degrees of freedom), so the confidence interval rests on",
+        "between-subject information."
+      ),
+      .be_comparison_prefix(arms, ref_level, endpoint = endpoint)
+    ),
+    class = "pknca_warning_be_no_within_df"
+  )
+}
+
+# Signal `warn_fn` for each record in `records` whose endpoint and test arm(s)
+# (under `arm_field`) have a finite reported ratio in `tbl`.
+.be_signal_reported_warnings <- function(tbl, records, arm_field, warn_fn) {
   if (
-    is.null(aliased_period) ||
-      length(aliased_period) == 0L ||
+    is.null(records) ||
+      length(records) == 0L ||
       nrow(tbl) == 0L
   ) {
     return(invisible(NULL))
@@ -1883,10 +1924,11 @@ print.be_within_var <- function(x, ...) {
   tbl_ep <- as.character(tbl$endpoint)
   tbl_test <- as.character(tbl$test)
   tbl_ok <- is.finite(tbl$gmr_percent)
-  for (entry in aliased_period) {
+  for (entry in records) {
+    arms <- entry[[arm_field]]
     ep <- entry$endpoint
     if (is.null(ep) || is.na(ep)) {
-      ep_rows <- tbl_test %in% entry$aliased & tbl_ok
+      ep_rows <- tbl_test %in% arms & tbl_ok
       if (!any(ep_rows)) {
         next
       }
@@ -1897,23 +1939,105 @@ print.be_within_var <- function(x, ...) {
           } else {
             !is.na(tbl_ep) & tbl_ep == e_i & tbl_ok
           }
-        reported <- entry$aliased[entry$aliased %in% tbl_test[mask]]
-        .be_warn_trt_aliased_period(
+        reported <- arms[arms %in% tbl_test[mask]]
+        warn_fn(
           reported, entry$ref_level,
           endpoint = if (is.na(e_i)) "" else e_i
         )
       }
     } else {
       mask <- !is.na(tbl_ep) & tbl_ep == ep & tbl_ok
-      reported <- entry$aliased[entry$aliased %in% tbl_test[mask]]
+      reported <- arms[arms %in% tbl_test[mask]]
       if (length(reported) > 0L) {
-        .be_warn_trt_aliased_period(
-          reported, entry$ref_level, endpoint = ep
-        )
+        warn_fn(reported, entry$ref_level, endpoint = ep)
       }
     }
   }
   invisible(NULL)
+}
+
+# Signal `pknca_warning_be_trt_aliased_period` for each aliasing record in
+# `aliased_period` whose endpoint and test arm(s) have a finite reported ratio
+# in `tbl`.
+.be_signal_aliased_period <- function(tbl, aliased_period) {
+  .be_signal_reported_warnings(
+    tbl, aliased_period, "aliased", .be_warn_trt_aliased_period
+  )
+}
+
+# Signal `pknca_warning_be_no_within_df` for each record in `no_within_df`
+# whose endpoint and test arm(s) have a finite reported ratio in `tbl`.
+.be_signal_no_within_df <- function(tbl, no_within_df) {
+  .be_signal_reported_warnings(
+    tbl, no_within_df, "arms", .be_warn_no_within_df
+  )
+}
+
+# Upper bound on the column count of the fixed-effects ANOVA design matrix for
+# repeated-measures `ds_ep`.  When complete rows exceed this bound, residual
+# degrees of freedom are strictly positive without running `lm()`.
+.be_anova_max_params <- function(ds_ep) {
+  n_subj <- nlevels(droplevels(as.factor(ds_ep$.subject)))
+  n_per <- nlevels(droplevels(as.factor(ds_ep$.period)))
+  n_trt <- nlevels(droplevels(as.factor(ds_ep$.trt)))
+  p <- 1L + max(n_subj - 1L, 0L) + max(n_per - 1L, 0L) + max(n_trt - 1L, 0L)
+  cov_cols <- grep("^\\.cov_", names(ds_ep), value = TRUE)
+  for (nm in cov_cols) {
+    col <- ds_ep[[nm]]
+    if (is.factor(col) || is.character(col)) {
+      p <- p + max(nlevels(droplevels(as.factor(col))) - 1L, 0L)
+    } else {
+      p <- p + NCOL(col)
+    }
+  }
+  p
+}
+
+# Identify repeated-measures contrasts in `ds_ep` whose fixed-effects design
+# with a subject effect leaves zero residual degrees of freedom.  Returns NULL
+# when positive within-subject df remains or on parallel / degenerate data, or
+# list(arms, ref_level).
+.be_no_within_df <- function(ds_ep) {
+  if (
+    nrow(ds_ep) == 0L ||
+      nlevels(droplevels(ds_ep$.trt)) < 2L ||
+      .be_is_parallel(ds_ep)
+  ) {
+    return(NULL)
+  }
+  cov_cols <- grep("^\\.cov_", names(ds_ep), value = TRUE)
+  complete_rows <-
+    all(is.finite(ds_ep$.logval)) &&
+    !anyNA(ds_ep$.subject) &&
+    !anyNA(ds_ep$.trt) &&
+    (nlevels(droplevels(as.factor(ds_ep$.period))) <= 1L ||
+      !anyNA(ds_ep$.period)) &&
+    !any(vapply(ds_ep[cov_cols], anyNA, logical(1)))
+  if (complete_rows && nrow(ds_ep) > .be_anova_max_params(ds_ep)) {
+    return(NULL)
+  }
+  ref_level <- levels(ds_ep$.trt)[1L]
+  test_levels <- setdiff(levels(droplevels(ds_ep$.trt)), ref_level)
+  df <- tryCatch(
+    .be_anova_fit(ds_ep, reference_value = ref_level)$df.residual,
+    pknca_error_be_trt_not_estimable = .be_fda_null
+  )
+  if (is.null(df) || !is.finite(df) || df > 0) {
+    return(NULL)
+  }
+  list(arms = test_levels, ref_level = ref_level)
+}
+
+# Append endpoint-stamped warning records from `entries` onto `records`.
+.be_append_endpoint_records <- function(records, entries, ep) {
+  if (is.null(entries)) {
+    return(records)
+  }
+  for (entry in entries) {
+    entry$endpoint <- ep
+    records[[length(records) + 1L]] <- entry
+  }
+  records
 }
 
 # Extract the log-scale treatment contrast (`test_level` minus
@@ -3102,6 +3226,7 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
   top_units <- .be_endpoint_unit(attr(fit, "units"), ep_label)
   rows <- vector("list", length(split_ep$sets))
   aliased_list <- list()
+  no_within_list <- list()
   for (i in seq_along(split_ep$sets)) {
     tl <- names(split_ep$sets)[i]
     sub_fit <- fit$pairs[[tl]]
@@ -3122,11 +3247,18 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
     if (!is.null(ap)) {
       aliased_list[[length(aliased_list) + 1L]] <- ap
     }
+    nw <- attr(rows[[i]], "no_within_df")
+    if (!is.null(nw)) {
+      no_within_list <- c(no_within_list, nw)
+    }
   }
   out <- do.call(rbind, rows)
   rownames(out) <- NULL
   if (length(aliased_list) > 0L) {
     attr(out, "aliased_period") <- aliased_list
+  }
+  if (length(no_within_list) > 0L) {
+    attr(out, "no_within_df") <- no_within_list
   }
   out
 }
@@ -3191,6 +3323,12 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
   if (!is.null(ap)) {
     attr(out, "aliased_period") <- list(ap)
   }
+  if (identical(fit$model_type, "lmer")) {
+    nw <- .be_no_within_df(ds_ep)
+    if (!is.null(nw)) {
+      attr(out, "no_within_df") <- list(nw)
+    }
+  }
   out
 }
 
@@ -3229,34 +3367,61 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
 # ratio with its confidence interval.  `data` is passed to emmeans for models
 # that do not keep their data (gls), and `emm_mode` is the emmeans
 # degrees-of-freedom `mode` for models that take one (gls).  Contrasts are named
-# by test level, so each test level's row is found by exact name.
+# by test level, so each test level's row is found by exact name.  When
+# `check_contrast_df` is FALSE (arm-mean extraction for fixed-effects ANOVA and
+# ISC), the contrast degrees-of-freedom check is skipped.
 .be_emmeans_part <- function(model, reference_value, test_levels, alpha,
                              lmer_df = NULL, ref_var, test_var,
-                             test_vars = NULL, data = NULL, emm_mode = NULL) {
+                             test_vars = NULL, data = NULL, emm_mode = NULL,
+                             model_desc = sprintf(
+                               "'%s' model", class(model)[1]
+                             ),
+                             min_df = 0, check_contrast_df = TRUE) {
+  checkmate::assert_flag(check_contrast_df)
   emm_args <- list(object = model, specs = ".trt")
-  if (!is.null(lmer_df)) emm_args$lmer.df <- lmer_df
+  if (!is.null(lmer_df)) {
+    n_obs <- nrow(stats::model.frame(model))
+    emm_args$lmer.df <- lmer_df
+    emm_args$lmerTest.limit <- n_obs
+    emm_args$pbkrtest.limit <- n_obs
+  }
   if (!is.null(data)) emm_args$data <- data
   if (!is.null(emm_mode)) emm_args$mode <- emm_mode
   emm <- withCallingHandlers(
     do.call(emmeans::emmeans, emm_args),
     warning = .be_muffle_contrasts_dropped
   )
-  arm <- .be_arm_gm_from_emm(emm, alpha)
+  emm_tbl <- as.data.frame(summary(emm, infer = c(FALSE, FALSE)))
+  lev <- as.character(emm_tbl$.trt)
   ctr_coef <-
     stats::setNames(
-      lapply(test_levels, .be_contrast_coef, lev = names(arm), reference_value = reference_value),
+      lapply(
+        test_levels, .be_contrast_coef,
+        lev = lev, reference_value = reference_value
+      ),
       test_levels
     )
   ctr <- emmeans::contrast(emm, method = ctr_coef, adjust = "none")
+  if (check_contrast_df) {
+    cs_df <- as.data.frame(summary(ctr, infer = c(FALSE, FALSE)))
+    for (tl in test_levels) {
+      crow <- cs_df[as.character(cs_df$contrast) == tl, , drop = FALSE]
+      .be_check_contrast_df(
+        crow$df, tl, reference_value, model_desc, min_df = min_df
+      )
+    }
+  }
+  arm <- .be_arm_gm_from_emm(emm, alpha)
   cs <- as.data.frame(summary(ctr, infer = c(TRUE, TRUE), level = 1 - alpha))
   ref <- arm[[reference_value]]
   contrasts <- list()
   for (tl in test_levels) {
     t_arm <- arm[[tl]]
     crow <- cs[as.character(cs$contrast) == tl, , drop = FALSE]
-    .be_check_contrast_df(crow$df, tl, reference_value, sprintf("'%s' model", class(model)[1]))
     contrasts[[tl]] <- list(
-      gm_test = t_arm$gm, gm_test_lower = t_arm$lower, gm_test_upper = t_arm$upper,
+      gm_test = t_arm$gm,
+      gm_test_lower = t_arm$lower,
+      gm_test_upper = t_arm$upper,
       gmr_percent = exp(crow$estimate) * 100,
       ci_lower = exp(crow$lower.CL) * 100,
       ci_upper = exp(crow$upper.CL) * 100,
@@ -3264,7 +3429,9 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
     )
   }
   list(
-    gm_reference = ref$gm, gm_reference_lower = ref$lower, gm_reference_upper = ref$upper,
+    gm_reference = ref$gm,
+    gm_reference_lower = ref$lower,
+    gm_reference_upper = ref$upper,
     contrasts = contrasts,
     within = list(
       ref_var = ref_var, test_var = test_var, test_vars = test_vars
@@ -3282,15 +3449,22 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
   }
 }
 
-# Internal extractor dispatched by be_extract_param().
-be_extract_param_lmer <- function(fit, alpha = 0.10) {
+# Internal extractor dispatched by be_extract_param().  `check_contrast_df`
+# enforces the mixed-model contrast degrees-of-freedom rule (`min_df = 1`) by
+# default; arm-mean extraction for `"anova"` and `"isc"` disables it.
+be_extract_param_lmer <- function(fit, alpha = 0.10,
+                                  check_contrast_df = TRUE) {
+  checkmate::assert_flag(check_contrast_df)
   .be_require_emmeans("lmer")
   reference_value <- levels(fit$model@frame$.trt)[1]
   test_levels <- setdiff(levels(fit$model@frame$.trt), reference_value)
   .be_emmeans_part(
     fit$model, reference_value, test_levels, alpha,
     lmer_df = "satterthwaite",
-    ref_var = fit$ref_var, test_var = fit$test_var, test_vars = fit$test_vars
+    ref_var = fit$ref_var, test_var = fit$test_var, test_vars = fit$test_vars,
+    model_desc = "mixed model",
+    min_df = 1,
+    check_contrast_df = check_contrast_df
   )
 }
 
@@ -3396,10 +3570,16 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
 
 # Extract emmeans parameters from an lmer fit, reusing the cached extraction
 # inside be_compare() when `lmer_cache` is an environment while keeping the
-# call's own within-formulation variances.
-.be_lmer_part_cached <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
+# call's own within-formulation variances.  `check_contrast_df` is enforced on
+# both fresh and cached extractions so an arm-means call cannot bypass the
+# contrast-df rule for a later `"lmer"` model.
+.be_lmer_part_cached <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL,
+                                 check_contrast_df = TRUE) {
+  checkmate::assert_flag(check_contrast_df)
   if (!is.environment(lmer_cache)) {
-    return(be_extract_param_lmer(fit, alpha))
+    return(be_extract_param_lmer(
+      fit, alpha, check_contrast_df = check_contrast_df
+    ))
   }
   key <- .be_lmer_cache_key(ds_ep)
   entry <-
@@ -3410,13 +3590,25 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
     }
   if (!is.null(entry) && !is.null(entry$lmer_part)) {
     part <- entry$lmer_part
+    if (check_contrast_df) {
+      reference_value <- levels(fit$model@frame$.trt)[1]
+      test_levels <- setdiff(levels(fit$model@frame$.trt), reference_value)
+      for (tl in test_levels) {
+        .be_check_contrast_df(
+          part$contrasts[[tl]]$df, tl, reference_value,
+          "mixed model", min_df = 1
+        )
+      }
+    }
     part$within <- list(
       ref_var = fit$ref_var, test_var = fit$test_var,
       test_vars = fit$test_vars
     )
     return(part)
   }
-  part <- be_extract_param_lmer(fit, alpha)
+  part <- be_extract_param_lmer(
+    fit, alpha, check_contrast_df = check_contrast_df
+  )
   if (!is.null(entry)) {
     entry$lmer_part <- part
     assign(key, entry, envir = lmer_cache)
@@ -3426,7 +3618,8 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
 
 # Arm geometric means and their (1 - alpha) confidence intervals for the
 # fixed-effects ANOVA and ISC paths: lmer for repeated subjects (reusing
-# `lmer_cache` when provided), or the subject-free lm fit for parallel designs.
+# `lmer_cache` when provided, without applying the mixed-model contrast-df
+# rule), or the subject-free lm fit for parallel designs.
 .be_anova_arm_means <- function(fit, ds_ep, reference_value, test_levels,
                                 alpha = 0.10, lmer_cache = NULL) {
   if (!.be_is_parallel(ds_ep)) {
@@ -3434,7 +3627,8 @@ be_extract_param_gls <- function(fit, ds_ep, alpha = 0.10) {
       ds_ep, scaling = FALSE, lmer_cache = lmer_cache
     )
     lmer_part <- .be_lmer_part_cached(
-      lmer_fit, ds_ep, alpha, lmer_cache = lmer_cache
+      lmer_fit, ds_ep, alpha,
+      lmer_cache = lmer_cache, check_contrast_df = FALSE
     )
     test_arms <- stats::setNames(
       vector("list", length(test_levels)),
@@ -3708,6 +3902,7 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
     out <- out[, setdiff(names(out), c("rule", "limit_lower", "limit_upper", "criterion", "pass")), drop = FALSE]
   }
   .be_signal_aliased_period(out, attr(params, "aliased_period"))
+  .be_signal_no_within_df(out, attr(params, "no_within_df"))
   out
 }
 
@@ -3911,6 +4106,7 @@ be_fit_models <- function(object, reference_col, reference_value,
 
   params <- list()
   aliased_period <- list()
+  no_within_df <- list()
   ep_repeated <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
   ep_fda <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
   for (ep in ds$endpoints) {
@@ -3933,18 +4129,20 @@ be_fit_models <- function(object, reference_col, reference_value,
       comparison = comparison, lmer_cache = lmer_cache
     )
     p$endpoint <- ep
-    ap <- attr(p, "aliased_period")
-    if (!is.null(ap)) {
-      for (entry in ap) {
-        entry$endpoint <- ep
-        aliased_period[[length(aliased_period) + 1L]] <- entry
-      }
-    }
+    aliased_period <- .be_append_endpoint_records(
+      aliased_period, attr(p, "aliased_period"), ep
+    )
+    no_within_df <- .be_append_endpoint_records(
+      no_within_df, attr(p, "no_within_df"), ep
+    )
     params[[length(params) + 1]] <- p
   }
   all_params <- do.call(rbind, params)
   if (length(aliased_period) > 0L) {
     attr(all_params, "aliased_period") <- aliased_period
+  }
+  if (length(no_within_df) > 0L) {
+    attr(all_params, "no_within_df") <- no_within_df
   }
   row_design <-
     if (
@@ -4500,6 +4698,23 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' `pknca_warning_be_trt_aliased_period` naming the affected endpoint and
 #' comparison, noting that the reported ratio includes any period effect.
 #'
+#' When a comparison has no usable contrast degrees of freedom -- Satterthwaite
+#' contrast degrees of freedom below 1 or not finite for the default `"lmer"`
+#' mixed model, or non-finite or non-positive contrast degrees of freedom for
+#' `"anova"`, `"isc"`, `"nlme"`, or `"gls"` -- `be_assess()` stops with
+#' `pknca_error_be_contrast_no_df` (inheriting `pknca_error_be_no_df` and
+#' `pknca_error_be_not_estimable`).  For the default `"lmer"` model, when the
+#' fixed-effects design with subject leaves zero residual degrees of freedom
+#' while the mixed model's contrast degrees of freedom are at least 1,
+#' `be_assess()` returns the computed ratio and confidence interval and signals
+#' `pknca_warning_be_no_within_df` naming the affected endpoint and comparison,
+#' noting that the within-subject variance cannot be estimated and the
+#' confidence interval rests on between-subject information.  When a replicated
+#' formulation needed by a reference-scaled decision has zero residual
+#' within-subject degrees of freedom, it stops with
+#' `pknca_error_be_within_var_no_df` (also inheriting `pknca_error_be_no_df`
+#' and `pknca_error_be_not_estimable`).
+#'
 #' For the results of a sparse bootstrap (Shen and Machado 2017; see
 #' [sparse_bootstrap()]), there is one estimate per treatment, from the sparse
 #' data, rather than one per subject.  The ratio of the test and reference
@@ -4795,7 +5010,8 @@ print.summary_be_assess <- function(x, ...) {
   "pknca_warning_be_units_missing",
   "pknca_warning_be_few_replicated_subjects",
   "pknca_warning_be_nonpositive_dropped",
-  "pknca_warning_be_trt_aliased_period"
+  "pknca_warning_be_trt_aliased_period",
+  "pknca_warning_be_no_within_df"
 )
 
 # Keep a warning whose class matches `classes` in `collector` and muffle it.
