@@ -307,13 +307,14 @@ test_that("superposition inputs", {
                              additional.times=c(0, 25)),
                regexp="Element 2 is not <= 24")
   
-  # steady.state.tol has no effect
+  # steady.state.tol has no effect and is deprecated as of 1.0.0
   lifecycle::expect_deprecated(
     v_tol <-
       superposition(
         conc = c(0, 2, 1), time = 0:2, tau = 24,
         lambda.z = 0.1, clast.pred = 1, tlast = 2, steady.state.tol = 0.1
-      )
+      ),
+    regexp = "deprecated as of PKNCA 1\\.0\\.0"
   )
   expect_equal(
     v_tol,
@@ -1677,4 +1678,413 @@ test_that("superposition() skips pk.calc.half.life() for AUClast and AUCall", {
       time = rep(c(0, 1, 2, 4), 2)
     )
   )
+})
+
+test_that("superposition() honors a given tlast and ignores later samples", {
+  # Exact mono-exponential decay from t = 2: C(t) = 10 * exp(-k * (t - 2))
+  # with k = log(2) / 2, so C(2) = 10, C(4) = 5, C(8) = 1.25, C(12) = 0.3125.
+  k <- log(2) / 2
+  tt <- c(0, 2, 4, 8, 12)
+  cc_exact <- c(0, 10, 5, 1.25, 0.3125)
+  # Perturb samples after tlast = 4 so any use of them changes the output
+  # (including making t = 8 the peak for method = "lin-log").
+  cc_deviate <- c(0, 10, 5, 999, 888)
+  cc_other <- c(0, 10, 5, 0.01, 0.001)
+
+  # Finite n.tau = 1 with tau = 6 (> tlast = 4, < max(time) = 12):
+  # only t = 6 extrapolates: 5 * exp(-k * (6 - 4)) = 2.5
+  res_n1 <- superposition(
+    conc = cc_deviate, time = tt, tau = 6, n.tau = 1,
+    lambda.z = k, clast.pred = 5, tlast = 4
+  )
+  expect_equal(
+    res_n1,
+    data.frame(conc = c(0, 10, 5, 2.5), time = c(0, 2, 4, 6)),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    res_n1,
+    superposition(
+      conc = cc_other, time = tt, tau = 6, n.tau = 1,
+      lambda.z = k, clast.pred = 5, tlast = 4
+    ),
+    tolerance = 1e-12
+  )
+
+  # Finite n.tau = 2 with tau = 6: adds f(6) = 2.5, f(8) = 1.25, f(10) = 0.625,
+  # f(12) = 0.3125.
+  res_n2 <- superposition(
+    conc = cc_deviate, time = tt, tau = 6, n.tau = 2,
+    lambda.z = k, clast.pred = 5, tlast = 4
+  )
+  expect_equal(
+    res_n2,
+    data.frame(conc = c(2.5, 11.25, 5.625, 2.8125), time = c(0, 2, 4, 6)),
+    tolerance = 1e-12
+  )
+
+  # Exact steady state (n.tau = Inf) with tau = 6, r = exp(-6 * k) = 1/8:
+  # C_ss(0) = 2.5 / (1 - 1/8) = 20/7
+  # C_ss(2) = 10 + 1.25 / (1 - 1/8) = 80/7
+  # C_ss(4) = 5 + 0.625 / (1 - 1/8) = 40/7
+  # C_ss(6) = 20/7
+  res_ss <- superposition(
+    conc = cc_deviate, time = tt, tau = 6, n.tau = Inf,
+    lambda.z = k, clast.pred = 5, tlast = 4
+  )
+  expect_equal(
+    res_ss,
+    data.frame(conc = c(20, 80, 40, 20) / 7, time = c(0, 2, 4, 6)),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    res_ss,
+    superposition(
+      conc = cc_other, time = tt, tau = 6, n.tau = Inf,
+      lambda.z = k, clast.pred = 5, tlast = 4
+    ),
+    tolerance = 1e-12
+  )
+
+  # Under method = "lin-log", a huge deviating concentration after tlast must
+  # not shift Tmax or change interpolation before tlast (at t = 3, between
+  # (2, 10) and (4, 5), log interpolation gives sqrt(50), not linear 7.5).
+  res_linlog <- superposition(
+    conc = cc_deviate, time = tt, tau = 6, n.tau = 1,
+    additional.times = 3, method = "lin-log",
+    lambda.z = k, clast.pred = 5, tlast = 4
+  )
+  expect_equal(
+    res_linlog,
+    data.frame(conc = c(0, 10, sqrt(50), 5, 2.5), time = c(0, 2, 3, 4, 6)),
+    tolerance = 1e-12
+  )
+
+  # Different tlast values with a custom clast.pred produce distinct profiles.
+  cc_rep <- c(0, 10, 5, 2.5, 1.25)
+  res_tl4 <- superposition(
+    cc_rep, tt, tau = 6, n.tau = Inf,
+    lambda.z = 0.2, clast.pred = 5, tlast = 4
+  )
+  res_tl8 <- superposition(
+    cc_rep, tt, tau = 6, n.tau = Inf,
+    lambda.z = 0.2, clast.pred = 5, tlast = 8
+  )
+  res_tl12 <- superposition(
+    cc_rep, tt, tau = 6, n.tau = Inf,
+    lambda.z = 0.2, clast.pred = 5, tlast = 12
+  )
+  denom <- 1 - exp(-0.2 * 6)
+  expect_equal(
+    res_tl4$conc,
+    c(
+      5 * exp(-0.4) / denom,
+      10 + 5 * exp(-0.8) / denom,
+      5 + 5 * exp(-1.2) / denom,
+      5 * exp(-0.4) / denom
+    ),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    res_tl8$conc[1],
+    sqrt(5 * 2.5) + 5 * exp(-0.8) / denom,
+    tolerance = 1e-12
+  )
+  expect_equal(res_tl8$conc[1], res_tl8$conc[4], tolerance = 1e-12)
+  expect_false(isTRUE(all.equal(res_tl4$conc, res_tl8$conc)))
+  expect_false(isTRUE(all.equal(res_tl8$conc, res_tl12$conc)))
+
+  # Given tlast equal to the data's Tlast matches automatic calculation on the
+  # exact mono-exponential profile.
+  res_auto <- superposition(conc = cc_exact, time = tt, tau = 6, n.tau = Inf)
+  res_tlast_data <- superposition(
+    conc = cc_exact, time = tt, tau = 6, n.tau = Inf,
+    lambda.z = k, clast.pred = 0.3125, tlast = 12
+  )
+  expect_equal(res_tlast_data, res_auto, tolerance = 1e-12)
+})
+
+test_that("superposition() honors a given tlast with AUClast and AUCall", {
+  tt <- c(0, 2, 4, 8, 12)
+  cc_deviate <- c(0, 10, 5, 999, 0)
+
+  # AUClast with tlast = 4 ignores samples at 8 and 12 (extrapolates as 0).
+  res_last_n1 <- superposition(
+    conc = cc_deviate, time = tt, tau = 6, n.tau = 1,
+    auc.type = "AUClast", lambda.z = 0.2, clast.pred = 5, tlast = 4
+  )
+  expect_equal(res_last_n1, data.frame(conc = c(0, 10, 5, 0), time = c(0, 2, 4, 6)))
+
+  expect_warning(
+    res_last_ss <- superposition(
+      conc = cc_deviate, time = tt, tau = 6, n.tau = Inf,
+      auc.type = "AUClast", lambda.z = 0.2, clast.pred = 5, tlast = 4
+    ),
+    regexp = "after tlast \\(4\\) with auc.type=\"AUClast\"",
+    class = "pknca_warning_superposition_zero_conc"
+  )
+  expect_equal(res_last_ss, data.frame(conc = c(0, 10, 5, 0), time = c(0, 2, 4, 6)))
+
+  # AUCall with an earlier tlast = 4 also ignores samples after tlast.
+  res_all_n1 <- superposition(
+    conc = cc_deviate, time = tt, tau = 6, n.tau = 1,
+    auc.type = "AUCall", lambda.z = 0.2, clast.pred = 5, tlast = 4
+  )
+  expect_equal(res_all_n1, data.frame(conc = c(0, 10, 5, 0), time = c(0, 2, 4, 6)))
+
+  expect_warning(
+    res_all_ss <- superposition(
+      conc = cc_deviate, time = tt, tau = 6, n.tau = Inf,
+      auc.type = "AUCall", lambda.z = 0.2, clast.pred = 5, tlast = 4
+    ),
+    regexp = "after tlast \\(4\\) with auc.type=\"AUCall\"",
+    class = "pknca_warning_superposition_zero_conc"
+  )
+  expect_equal(res_all_ss, data.frame(conc = c(0, 10, 5, 0), time = c(0, 2, 4, 6)))
+
+  # AUCall with tlast equal to the observed Tlast keeps the trailing BLQ triangle.
+  res_all_obs <- superposition(
+    conc = d_method_conc, time = d_method_time, tau = 8, n.tau = 1,
+    additional.times = 6.5, auc.type = "AUCall",
+    lambda.z = log(2), clast.pred = 1, tlast = 6
+  )
+  expect_equal(
+    res_all_obs,
+    data.frame(conc = c(0, 4, 2, 8, 4, 2, 1, 0.5, 0, 0), time = c(0:6, 6.5, 7, 8))
+  )
+
+  # A middle BLQ followed by a later positive sample is dropped when tlast is
+  # before it, while trailing BLQ samples after the last positive sample stay.
+  res_mid_blq_early <- superposition(
+    conc = c(0, 10, 0, 5, 0), time = 0:4, tau = 6, n.tau = 1,
+    additional.times = 1.5, auc.type = "AUCall",
+    lambda.z = 0.2, clast.pred = 10, tlast = 1
+  )
+  expect_equal(
+    res_mid_blq_early,
+    data.frame(conc = c(0, 10, 0, 0, 0, 0, 0), time = c(0, 1, 1.5, 2, 3, 4, 6))
+  )
+  res_mid_blq_last <- superposition(
+    conc = c(0, 10, 0, 5, 0), time = 0:4, tau = 6, n.tau = 1,
+    additional.times = 3.5, auc.type = "AUCall",
+    lambda.z = 0.2, clast.pred = 5, tlast = 3
+  )
+  expect_equal(
+    res_mid_blq_last,
+    data.frame(conc = c(0, 10, 0, 5, 2.5, 0, 0), time = c(0, 1, 2, 3, 3.5, 4, 6))
+  )
+})
+
+test_that("superposition() validates tlast against positive samples and clast.pred combinations", {
+  # tlast between samples raises pknca_error_superposition_tlast_invalid for
+  # every auc.type, naming only the supplied value.
+  for (auc_type in c("AUCinf", "AUClast", "AUCall")) {
+    expect_error(
+      superposition(
+        conc = c(0, 10, 5, 2), time = c(0, 1, 2, 4), tau = 12, n.tau = 1,
+        auc.type = auc_type, lambda.z = 0.3, clast.pred = 3, tlast = 3
+      ),
+      regexp = "^`tlast` \\(3\\) must be the time of a sample with a concentration above 0\\.$",
+      class = "pknca_error_superposition_tlast_invalid"
+    )
+  }
+
+  # tlast on a BLQ sample (predose, middle, or trailing) or a dropped NA sample
+  # raises pknca_error_superposition_tlast_invalid.
+  expect_error(
+    superposition(
+      conc = c(0, 10, 5), time = c(0, 1, 2), tau = 4, n.tau = 1,
+      lambda.z = 0.5, clast.pred = 8, tlast = 0
+    ),
+    regexp = "^`tlast` \\(0\\) must be the time of a sample with a concentration above 0\\.$",
+    class = "pknca_error_superposition_tlast_invalid"
+  )
+  expect_error(
+    superposition(
+      conc = c(0, 10, 0, 5), time = c(0, 1, 2, 4), tau = 12, n.tau = 1,
+      lambda.z = 0.2, clast.pred = 1, tlast = 2
+    ),
+    regexp = "^`tlast` \\(2\\) must be the time of a sample with a concentration above 0\\.$",
+    class = "pknca_error_superposition_tlast_invalid"
+  )
+  expect_error(
+    superposition(
+      conc = c(0, 10, 5, 0, 0), time = c(0, 1, 2, 4, 8), tau = 12, n.tau = 1,
+      lambda.z = 0.2, clast.pred = 1, tlast = 4
+    ),
+    regexp = "^`tlast` \\(4\\) must be the time of a sample with a concentration above 0\\.$",
+    class = "pknca_error_superposition_tlast_invalid"
+  )
+  expect_error(
+    superposition(
+      conc = c(0, 10, 5, NA), time = c(0, 1, 2, 4), tau = 12, n.tau = 1,
+      lambda.z = 0.3, clast.pred = 5, tlast = 4
+    ),
+    regexp = "^`tlast` \\(4\\) must be the time of a sample with a concentration above 0\\.$",
+    class = "pknca_error_superposition_tlast_invalid"
+  )
+
+  # tlast outside the sample times or non-finite raises the same error class.
+  expect_error(
+    superposition(
+      conc = c(0, 10, 5), time = c(0, 1, 2), tau = 6,
+      lambda.z = 0.5, clast.pred = 5, tlast = -0.5
+    ),
+    regexp = "^`tlast` \\(-0\\.5\\) must be the time of a sample with a concentration above 0\\.$",
+    class = "pknca_error_superposition_tlast_invalid"
+  )
+  expect_error(
+    superposition(
+      conc = c(0, 10, 5), time = c(0, 1, 2), tau = 6,
+      lambda.z = 0.5, clast.pred = 5, tlast = 3
+    ),
+    regexp = "^`tlast` \\(3\\) must be the time of a sample with a concentration above 0\\.$",
+    class = "pknca_error_superposition_tlast_invalid"
+  )
+  expect_error(
+    superposition(
+      conc = c(0, 10, 5), time = c(0, 1, 2), tau = 6,
+      lambda.z = 0.5, clast.pred = 5, tlast = Inf
+    ),
+    class = "pknca_error_superposition_tlast_invalid"
+  )
+  expect_error(
+    superposition(
+      conc = 10, time = 0, tau = 6, check.blq = FALSE,
+      lambda.z = 0.5, clast.pred = 10, tlast = 1
+    ),
+    class = "pknca_error_superposition_tlast_invalid"
+  )
+
+  # tlast matching a positive sample within floating-point time tolerance is
+  # accepted (both above and below the exact sample time); just outside
+  # tolerance is rejected.
+  tt_fp <- c(0, 0.1, 0.3, 0.5)
+  cc_fp <- c(0, 10, 5, 2)
+  res_fp_exact <- superposition(
+    conc = cc_fp, time = tt_fp, tau = 1, n.tau = 1,
+    lambda.z = 1, clast.pred = 5, tlast = 0.3
+  )
+  expect_equal(
+    superposition(
+      conc = cc_fp, time = tt_fp, tau = 1, n.tau = 1,
+      lambda.z = 1, clast.pred = 5, tlast = 0.1 + 0.2
+    ),
+    res_fp_exact,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    superposition(
+      conc = cc_fp, time = tt_fp, tau = 1, n.tau = 1,
+      lambda.z = 1, clast.pred = 5, tlast = 0.3 - 1e-12
+    ),
+    res_fp_exact,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    superposition(
+      conc = c(0, 10, 5, 0), time = tt_fp, tau = 1, n.tau = 1,
+      additional.times = 0.4, auc.type = "AUCall",
+      lambda.z = 1, clast.pred = 5, tlast = 0.1 + 0.2
+    ),
+    data.frame(conc = c(0, 10, 5, 2.5, 0, 0), time = c(0, 0.1, 0.3, 0.4, 0.5, 1)),
+    tolerance = 1e-12
+  )
+  expect_error(
+    superposition(
+      conc = c(0, 10, 5), time = c(0, 1, 2), tau = 6,
+      lambda.z = 0.5, clast.pred = 5, tlast = 2 + 1e-6
+    ),
+    regexp = "^`tlast` \\(2\\.000001\\) must be the time of a sample with a concentration above 0\\.$",
+    class = "pknca_error_superposition_tlast_invalid"
+  )
+
+  # All-zero profiles still return 0 regardless of the finite numeric tlast,
+  # while non-finite tlast still raises pknca_error_superposition_tlast_invalid.
+  for (tl_zero in c(-1, 0, 1.5, 2, 99)) {
+    expect_equal(
+      superposition(
+        conc = c(0, 0, 0), time = 0:2, tau = 4,
+        lambda.z = 0.3, clast.pred = 1, tlast = tl_zero
+      ),
+      data.frame(conc = c(0, 0, 0, 0), time = c(0, 1, 2, 4))
+    )
+  }
+  expect_error(
+    superposition(
+      conc = c(0, 0, 0), time = 0:2, tau = 4,
+      lambda.z = 0.3, clast.pred = 1, tlast = Inf
+    ),
+    class = "pknca_error_superposition_tlast_invalid"
+  )
+
+  # PKNCAconc propagates pknca_error_superposition_tlast_invalid from workers.
+  o_conc_tlast <- PKNCAconc(
+    data.frame(
+      id = rep(1:2, each = 4),
+      time = rep(c(0, 1, 2, 4), 2),
+      conc = c(0, 10, 5, 2, 0, 20, 10, 4)
+    ),
+    conc ~ time | id
+  )
+  expect_error(
+    superposition(
+      o_conc_tlast, tau = 6, n.tau = 1,
+      lambda.z = 0.3, clast.pred = 5, tlast = 3
+    ),
+    class = "pknca_error_superposition_tlast_invalid"
+  )
+
+  # Logical clast.pred (TRUE, FALSE, NA) cannot be combined with lambda.z.
+  expect_error(
+    superposition(
+      conc = c(0, 10, 5, 2), time = c(0, 1, 2, 4), tau = 12,
+      lambda.z = 0.3, clast.pred = TRUE, tlast = 4
+    ),
+    class = "pknca_error_superposition_lambdaz_clast_tlast_incomplete"
+  )
+  expect_error(
+    superposition(
+      conc = c(0, 10, 5, 2), time = c(0, 1, 2, 4), tau = 12,
+      lambda.z = 0.3, clast.pred = FALSE, tlast = 4
+    ),
+    class = "pknca_error_superposition_lambdaz_clast_tlast_incomplete"
+  )
+  expect_error(
+    superposition(
+      conc = c(0, 10, 5, 2), time = c(0, 1, 2, 4), tau = 12,
+      lambda.z = 0.3, clast.pred = TRUE
+    ),
+    class = "pknca_error_superposition_lambdaz_clast_tlast_incomplete"
+  )
+  expect_error(
+    superposition(
+      conc = c(0, 10, 5, 2), time = c(0, 1, 2, 4), tau = 12,
+      lambda.z = 0.3, clast.pred = NA, tlast = 4
+    ),
+    class = "pknca_error_superposition_lambdaz_clast_tlast_incomplete"
+  )
+
+  # clast.pred = TRUE without lambda.z uses the predicted Clast from half.life,
+  # differing from clast.pred = FALSE (observed Clast) on a noisy tail.
+  cc_noisy <- c(0, 10, 6, 3.2, 2.1, 1.0)
+  tt_noisy <- c(0, 1, 2, 4, 6, 8)
+  hl_noisy <- pk.calc.half.life(cc_noisy, tt_noisy)
+  res_obs <- superposition(
+    conc = cc_noisy, time = tt_noisy, tau = 12, n.tau = 1, clast.pred = FALSE
+  )
+  res_pred <- superposition(
+    conc = cc_noisy, time = tt_noisy, tau = 12, n.tau = 1, clast.pred = TRUE
+  )
+  expect_equal(
+    res_obs$conc[res_obs$time == 12],
+    1.0 * exp(-hl_noisy$lambda.z * 4),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    res_pred$conc[res_pred$time == 12],
+    hl_noisy$clast.pred * exp(-hl_noisy$lambda.z * 4),
+    tolerance = 1e-12
+  )
+  expect_false(isTRUE(all.equal(res_obs$conc[7], res_pred$conc[7])))
 })

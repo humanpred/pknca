@@ -109,6 +109,7 @@ test_that("checkProvenance is defunct", {
   a <- addProvenance("a")
   expect_error(
     checkProvenance(a),
+    regexp = "deprecated in PKNCA 1\\.0\\.0 and is now defunct",
     class = "defunctError"
   )
   expect_error(

@@ -123,6 +123,6 @@ Nothing existing is renamed or removed.
    its limit.
 4. `superposition()` with an `Inf`:  a typed error.
 
-**Release:**  two PRs in 0.13.0.  (a) Sections 1 to 6 with `NC` in
+**Release:**  two PRs in 1.0.0.  (a) Sections 1 to 6 with `NC` in
 `summary()` and the half-life exclusion.  (b) The Tobit right-censoring for
 `summary()` and the half-life.

@@ -13,7 +13,7 @@ check.conc.time <- function(...) {
 #'
 #' `r lifecycle::badge("defunct")`
 #'
-#' `checkProvenance()` is defunct as of version 0.13.0.  Provenance records the
+#' `checkProvenance()` is defunct as of version 1.0.0.  Provenance records the
 #' session that created an object and is no longer hashed, so there is nothing
 #' to check.
 #'
@@ -23,7 +23,7 @@ check.conc.time <- function(...) {
 #' @export
 checkProvenance <- function(object) {
   lifecycle::deprecate_stop(
-    when = "0.13.0",
+    when = "1.0.0",
     what = "checkProvenance()",
     details = paste(
       "Provenance records the session that created an object and is no longer",
