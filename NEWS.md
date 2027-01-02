@@ -2718,6 +2718,28 @@ analysis that relied on the generated intervals:
   `pknca_error_halflife_manual_before_end_of_dose`, or `pk.calc.c0()` to
   misclassify a sample at `time.dose`.
 
+* `get.best.model()` now finds and returns the single model with the lowest AIC
+  across nested lists of any depth (previously it indexed only the top-level
+  list using the flattened `AIC.list()` mask, returning the wrong model, a
+  sublist, or `NULL` when the best model was inside a sublist), treats `NULL`
+  and `"try-error"` elements as failed fits like `NA`, forwards `...` (such as
+  `k`) to `stats::AIC()` at every depth, and signals classed errors
+  (`pknca_error_best_model_not_list` for non-list inputs and
+  `pknca_error_best_model_no_aic` when the list is empty or no model has a
+  non-missing AIC, instead of base subscript or data-frame errors).
+
+* `pk.calc.half.life()`, `pk.calc.c0()`, and `pk.nca()` now compare shifted
+  times against dose times, infusion ends, `min.hl.start.time`, `tmax`,
+  `tlast`, and interval boundaries with floating-point tolerance
+  (`time_same()`), matching `pk.calc.ceoi()`.  Previously, shifting
+  concentration times by a non-zero interval start could leave a sample at the
+  end of an infusion slightly above `duration.dose` (for example,
+  `(0.1 + 0.2) - 0.1 > 0.2`), causing automatic half-life selection to include
+  the end-of-infusion point and manual selection to accept it instead of
+  raising `pknca_error_halflife_manual_before_end_of_dose`, and could drop a
+  sample at `min.hl.start.time` or the interval `end` or misclassify a sample
+  at `time.dose` in `pk.calc.c0()`.
+
 * `pk.calc.half.life()` (and `pk.nca()`) no longer emits per-candidate
   warnings for spans that are not chosen:  with `min.hl.points = 2`,
   `pknca_warning_adjr2_2points` is no longer emitted during automatic

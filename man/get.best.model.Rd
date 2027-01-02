@@ -7,14 +7,18 @@
 get.best.model(object, ...)
 }
 \arguments{
-\item{object}{the list of models}
+\item{object}{A list of models (which may contain nested lists of models).}
 
-\item{\dots}{Passed to \code{AIC()}}
+\item{\dots}{Passed to \code{stats::AIC()} (for example, \code{k}).}
 }
 \value{
-The model which is assessed as best.  If more than one are equal,
-the first is chosen.
+The model which is assessed as best. If more than one are equal,
+the first in depth-first order is chosen. Signals a classed error if
+\code{object} is not a list (\code{pknca_error_best_model_not_list}) or if no model
+has an AIC (\code{pknca_error_best_model_no_aic}).
 }
 \description{
-Extract the best model from a list of models using the AIC.
+Models may be nested in lists to any depth; the single model with the lowest
+AIC across all nesting levels is returned. \code{NA}, \code{NULL}, and \code{"try-error"}
+elements are treated as failed fits.
 }
