@@ -4135,3 +4135,56 @@ test_that("interval_expanded_params() expands by_route dependencies with the uni
     c("aucivlast", "auclast", "c0", "pknca_test_sec_br")
   )
 })
+
+test_that("group_row_mask() matches rows with defaults and degenerate inputs", {
+  d <- data.frame(
+    trt = c("A", "A", "B", NA_character_),
+    sub = c(1L, 2L, 1L, 1L)
+  )
+  groups <- data.frame(
+    trt = c("A", "B", NA_character_),
+    sub = c(1L, 1L, 1L)
+  )
+
+  # Defaults: i = 1L, group_cols = names(groups)
+  expect_identical(
+    group_row_mask(d, groups),
+    c(TRUE, FALSE, FALSE, FALSE)
+  )
+  # Explicit row index and NA matching
+  expect_identical(
+    group_row_mask(d, groups, i = 2L),
+    c(FALSE, FALSE, TRUE, FALSE)
+  )
+  expect_identical(
+    group_row_mask(d, groups, i = 3L),
+    c(FALSE, FALSE, FALSE, TRUE)
+  )
+  # Explicit subset of group_cols
+  expect_identical(
+    group_row_mask(d, groups, i = 1L, group_cols = "trt"),
+    c(TRUE, TRUE, FALSE, FALSE)
+  )
+  # Named list of scalar overrides
+  expect_identical(
+    group_row_mask(d, list(trt = "A")),
+    c(TRUE, TRUE, FALSE, FALSE)
+  )
+  expect_identical(
+    group_row_mask(d, list()),
+    c(TRUE, TRUE, TRUE, TRUE)
+  )
+  # Degenerate inputs: empty group_cols, 0-row data, single-row data
+  expect_identical(
+    group_row_mask(d, data.frame(row.names = 1L)),
+    c(TRUE, TRUE, TRUE, TRUE)
+  )
+  expect_identical(
+    group_row_mask(d[0, , drop = FALSE], groups),
+    logical(0)
+  )
+  expect_identical(
+    group_row_mask(d[1, , drop = FALSE], groups),
+    TRUE
+  )
+})

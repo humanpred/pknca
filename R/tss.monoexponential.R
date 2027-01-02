@@ -781,10 +781,7 @@ tss_fit_gnls_groups <- function(data, cols, verbose) {
       insufficient=character(), n_subject=integer()
     )
   for (idx in seq_len(nrow(groups))) {
-    mask <- rep(TRUE, nrow(data))
-    for (col in cols) {
-      mask <- mask & data[[col]] %in% groups[[col]][idx]
-    }
+    mask <- group_row_mask(data, groups, idx, cols)
     if (sum(mask) < tss_gnls_min_troughs) {
       # Too few troughs for the two parameters of the curve and its residual
       # error, so the group is not fit

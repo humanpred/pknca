@@ -296,7 +296,12 @@ intervals_route_classes <- function(intervals, o_dose, o_conc = NULL) {
     # Convert date-times and difftime durations to numeric times on the same
     # relative scale as pk.nca(), tracking input rows in case ungrouped
     # date-time intervals expand across groups.
-    orig_row_col <- paste0(max(c("start", names(intervals_num))), "X")
+    existing_cols <- c(
+      names(intervals_num),
+      names(as.data.frame(o_conc)),
+      names(as.data.frame(o_dose))
+    )
+    orig_row_col <- pknca_unique_names(existing_cols, ".pknca_orig_row")[[1L]]
     intervals_num[[orig_row_col]] <- orig_rows
     tmp_data <-
       structure(

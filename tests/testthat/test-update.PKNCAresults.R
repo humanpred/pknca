@@ -1,9 +1,9 @@
-test_that("filter_changed_inner_join returns all data when no column overlap", {
+test_that("filter_changed_match_ids returns all row indices when no column overlap", {
   data <- data.frame(a = 1:3, b = letters[1:3])
   changed <- data.frame(x = 10:12)
   # nrow(changed) > 0, intersect(names(data), names(changed)) == character(0)
-  # → the function returns all of data unchanged
-  expect_identical(PKNCA:::filter_changed_inner_join(data, changed), data)
+  # -> all row indices of data are returned
+  expect_identical(PKNCA:::filter_changed_match_ids(data, changed), 1:3)
 })
 
 test_that("update.PKNCAresults", {
@@ -647,22 +647,29 @@ test_that("update() works on ungrouped data without deprecation warnings", {
   expect_equal(as.data.frame(o_res_pt2)$PPORRES, 9)
 })
 
-test_that("filter_changed_inner_join handles NULL, empty, and NA keys", {
+test_that("filter_changed_match_ids handles NULL, empty, and NA keys", {
   d <- data.frame(Subject = c("1", "2", NA_character_), conc = c(10, 20, 30))
   expect_identical(
-    PKNCA:::filter_changed_inner_join(d, NULL),
-    d[0, , drop = FALSE]
+    PKNCA:::filter_changed_match_ids(d, NULL),
+    integer(0)
   )
   expect_identical(
-    PKNCA:::filter_changed_inner_join(d, data.frame(Subject = character(0))),
-    d[0, , drop = FALSE]
+    PKNCA:::filter_changed_match_ids(d, data.frame(Subject = character(0))),
+    integer(0)
   )
   expect_identical(
-    PKNCA:::filter_changed_inner_join(d[0, , drop = FALSE], data.frame(Subject = "1")),
-    d[0, , drop = FALSE]
+    PKNCA:::filter_changed_match_ids(
+      d[0, , drop = FALSE],
+      data.frame(Subject = "1")
+    ),
+    integer(0)
   )
-  matched_na <- PKNCA:::filter_changed_inner_join(d, data.frame(Subject = NA_character_))
-  expect_equal(matched_na$conc, 30)
+  matched_na <- PKNCA:::filter_changed_match_ids(
+    d,
+    data.frame(Subject = NA_character_)
+  )
+  expect_identical(matched_na, 3L)
+  expect_equal(d$conc[matched_na], 30)
 })
 
 sort_results_by_cols <- function(df, cols) {

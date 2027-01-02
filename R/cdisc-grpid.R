@@ -125,7 +125,7 @@ assert_grpid_cols_form <- function(grpid_cols) {
 }
 
 # Text that identifies a value in a key, with missing values distinct from any
-# text (including "NA")
+# text (including "NA") and from NaN
 #
 # @param values A vector
 # @returns A character vector
@@ -133,24 +133,38 @@ assert_grpid_cols_form <- function(grpid_cols) {
 # @noRd
 pknca_grpid_key_text <- function(values) {
   text <- as.character(values)
-  text[is.na(values)] <- "\001NA\001"
+  is_missing <- is.na(values)
+  if (is.double(values) || is.complex(values)) {
+    is_missing <- is_missing & !is.nan(values)
+  }
+  text[is_missing] <- "\001NA\001"
   text
 }
 
 # The key of the group combination of each row
 #
-# @param data A data.frame
+# @param data A data.frame or named list of column vectors
 # @param group_cols The names of the grouping columns in `data`
 # @returns A character vector with one key per row of `data`
 # @keywords Internal
 # @noRd
 pknca_interval_group_key <- function(data, group_cols) {
   if (length(group_cols) == 0) {
-    return(rep("", nrow(data)))
+    n <- if (is.data.frame(data)) {
+      nrow(data)
+    } else if (length(data) > 0) {
+      length(data[[1]])
+    } else {
+      0L
+    }
+    return(rep("", n))
   }
   do.call(
     paste,
-    c(unname(lapply(data[, group_cols, drop = FALSE], pknca_grpid_key_text)), sep = "\r")
+    c(
+      unname(lapply(as.list(data)[group_cols], pknca_grpid_key_text)),
+      sep = "\r"
+    )
   )
 }
 

@@ -15,8 +15,8 @@ getColumnValueOrNot(data, value, prefix = "X")
 scalar, or a vector the same length as the \code{data}}
 
 \item{prefix}{The prefix to use if a column must be added (it will be used as
-the full column name if it is not already in the dataset or it will be
-prepended to the maximum column name if not.)}
+the full column name if it is not already in the dataset, or made unique
+against existing column names if it is.)}
 }
 \value{
 A list with elements named "data", "name" giving the \code{data} with a

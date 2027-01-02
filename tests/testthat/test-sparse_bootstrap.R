@@ -1015,3 +1015,38 @@ test_that("sparse_bootstrap() and sparse be_dataset() signal classed input error
     class = "pknca_error_be_endpoints_invalid"
   )
 })
+
+test_that("sparse_bootstrap() and summary() distinguish NA from 'NA' in group columns", {
+  d_na <- data.frame(
+    time = c(rep(c(0, 1, 2), each = 2), rep(c(0, 1, 2), each = 3)),
+    conc = c(0, 0, 4, 6, 2, 3, 0, 0, 0, 40, 50, 60, 20, 25, 30),
+    animal = c(1:6, 1:9),
+    trt = c(rep(NA_character_, 6), rep("NA", 9))
+  )
+  o_conc <- PKNCAconc(d_na, conc ~ time | trt + animal, sparse = TRUE)
+  o_boot <- sparse_bootstrap(o_conc, n_boot = 10, seed = 1)
+  boot_rows <- o_boot$data_sparse[o_boot$data_sparse$bootstrap != "original", ]
+
+  # Each replicate resamples the NA group (6 rows) and "NA" group (9 rows)
+  # independently rather than pooling them into one group
+  na_counts <- as.integer(tapply(is.na(boot_rows$trt), boot_rows$bootstrap, sum))
+  str_counts <- as.integer(
+    tapply(!is.na(boot_rows$trt) & boot_rows$trt == "NA", boot_rows$bootstrap, sum)
+  )
+  expect_equal(na_counts, rep(6L, 10L))
+  expect_equal(str_counts, rep(9L, 10L))
+
+  d_int <- data.frame(start = 0, end = 2, auclast = TRUE)
+  o_nca <- suppressMessages(
+    pk.nca(
+      PKNCAdata(o_boot, intervals = d_int, options = list(progress = FALSE))
+    )
+  )
+  s <- summary(o_nca)
+  expect_equal(s$N[is.na(s$trt)], "6")
+  expect_equal(s$N[!is.na(s$trt) & s$trt == "NA"], "9")
+
+  # Dropping the unpaired group counts animals from NA and "NA" separately
+  s_pooled <- summary(o_nca, drop_group = "trt")
+  expect_equal(s_pooled$N, "15")
+})

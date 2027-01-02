@@ -573,8 +573,13 @@ pknca_interval_times_to_numeric <- function(intervals, data, warn = TRUE) {
   end_abs <- if (dt_end) pknca_as_posixct(intervals$end, tz = tz_ref) else intervals$end
   ref_groups <- setdiff(names(time_reference), c("time_reference", "time_reference_type"))
   # Temporary column names that cannot collide with the user's columns
-  row_col <- paste0(max(colnames(intervals)), "X")
-  ref_col <- paste0(max(c(colnames(intervals), row_col)), "X")
+  tmp_cols <-
+    pknca_unique_names(
+      existing_names = c(names(intervals), names(time_reference)),
+      new_names = c(".pknca_row", ".pknca_time_ref")
+    )
+  row_col <- tmp_cols[[1L]]
+  ref_col <- tmp_cols[[2L]]
   ref_table <- time_reference[, c(ref_groups, "time_reference"), drop = FALSE]
   names(ref_table)[names(ref_table) == "time_reference"] <- ref_col
   intervals[[row_col]] <- seq_len(nrow(intervals))
@@ -683,20 +688,18 @@ assert_interval_times_datetime <- function(intervals, data) {
   }
   join_groups <- intersect(names(intervals), ref_groups)
   if (length(join_groups) > 0) {
-    # A temporary column name that cannot collide with the user's columns
-    matched_col <- paste0(max(colnames(intervals)), "X")
-    reference_groups <- unique(time_reference[, join_groups, drop = FALSE])
-    reference_groups[[matched_col]] <- TRUE
-    matched <-
-      !is.na(join_unify_factor_keys(
-        intervals[, join_groups, drop = FALSE], reference_groups,
-        by = join_groups, join_fun = dplyr::left_join
-      )[[matched_col]])
-    if (!all(matched)) {
+    unmatched <-
+      join_row_index(
+        x = intervals,
+        y = time_reference,
+        by = join_groups,
+        join_fun = dplyr::anti_join
+      )
+    if (length(unmatched) > 0L) {
       rlang::abort(
         sprintf(
           "Date-time interval rows %s match no group with a time reference.",
-          paste(which(!matched), collapse = ", ")
+          paste(unmatched, collapse = ", ")
         ),
         class = "pknca_error_interval_datetime_no_reference"
       )

@@ -538,3 +538,61 @@ test_that("CDISC output keeps and numbers global keep_interval_cols apart", {
   expect_identical(d_unmerged$visit, c("Day1", "Day2"))
   expect_identical(d_unmerged$PPGRPID, c("I01", "I02"))
 })
+
+test_that("pknca_interval_group_key() handles NA, 'NA', lists, and degenerate inputs", {
+  d <- data.frame(a = c(NA_character_, "NA", "x"), b = c(1L, 1L, NA_integer_))
+  keys <- pknca_interval_group_key(d, c("a", "b"))
+  expect_identical(keys, c("\001NA\001\r1", "NA\r1", "x\r\001NA\001"))
+  expect_false(identical(keys[1], keys[2]))
+
+  # Single row and named list inputs
+  expect_identical(
+    pknca_interval_group_key(d[1, , drop = FALSE], c("a", "b")),
+    "\001NA\001\r1"
+  )
+  expect_identical(
+    pknca_interval_group_key(list(a = NA_character_, b = 1L), c("a", "b")),
+    "\001NA\001\r1"
+  )
+
+  # Empty group_cols and empty inputs
+  expect_identical(pknca_interval_group_key(d, character(0)), c("", "", ""))
+  expect_identical(pknca_interval_group_key(d[0, , drop = FALSE], c("a", "b")), character(0))
+  expect_identical(pknca_interval_group_key(d[0, , drop = FALSE], character(0)), character(0))
+  expect_identical(pknca_interval_group_key(list(a = c("x", "y")), character(0)), c("", ""))
+  expect_identical(pknca_interval_group_key(list(), character(0)), character(0))
+})
+
+test_that("pknca_grpid_key_text() keeps NaN distinct from NA", {
+  num_keys <- pknca_grpid_key_text(c(NA_real_, NaN, 1))
+  expect_identical(num_keys, c("\001NA\001", "NaN", "1"))
+  expect_false(identical(num_keys[1], num_keys[2]))
+
+  expect_identical(
+    pknca_grpid_key_text(c(NA_character_, "NA", "NaN")),
+    c("\001NA\001", "NA", "NaN")
+  )
+  expect_identical(pknca_grpid_key_text(numeric(0)), character(0))
+  expect_identical(pknca_grpid_key_text(NA_real_), "\001NA\001")
+  expect_identical(pknca_grpid_key_text(NaN), "NaN")
+  expect_identical(
+    pknca_grpid_key_text(c(1 + 0i, NA_complex_, complex(real = NaN, imaginary = 0))),
+    c("1+0i", "\001NA\001", "NaN+0i")
+  )
+
+  # Numeric NA and NaN stay in separate groups in interval numbering
+  d_nan <- data.frame(
+    g = c(NA_real_, NaN, NA_real_, NaN),
+    start = c(0, 0, 1, 1),
+    end = 2
+  )
+  expect_identical(
+    pknca_interval_group_key(d_nan, "g"),
+    c("\001NA\001", "NaN", "\001NA\001", "NaN")
+  )
+  expect_identical(pknca_interval_number(d_nan, "g"), c(1L, 1L, 2L, 2L))
+  expect_identical(
+    pknca_interval_number(data.frame(g = c(NA_real_, NaN), start = c(0, 1), end = 2), "g"),
+    c(1L, 1L)
+  )
+})
