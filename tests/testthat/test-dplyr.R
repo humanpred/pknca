@@ -26,11 +26,7 @@ test_that("dplyr left_join", {
   myresult <- gen$result
 
   joindf <- data.frame(ID=1, foo="bar")
-  msg_join_id <- vapply(
-    collect_conditions(left_join(data.frame(ID = 1), data.frame(ID = 1)), class = "message")$conditions,
-    conditionMessage,
-    ""
-  )
+  msg_join_id <- capture_messages(left_join(data.frame(ID = 1), data.frame(ID = 1)))
   expect_message(
     joined <- left_join(myresult, joindf),
     msg_join_id,
