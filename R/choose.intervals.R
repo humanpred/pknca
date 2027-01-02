@@ -1070,6 +1070,23 @@ resolve_interval_governing_doses <- function(
   out
 }
 
+# Single-row template for legacy_interval_table(), cached in the registry
+# cache so it is built once per state of the parameter registry.
+legacy_interval_template <- function() {
+  all_intervals <- get.interval.cols()
+  cached <-
+    interval_cols_cache_get("legacy_interval_template", all_intervals)
+  if (!is.null(cached)) {
+    return(cached)
+  }
+  value <-
+    check.interval.specification(
+      data.frame(start = 0, end = 1, auclast = TRUE, cmax = TRUE, tmax = TRUE)
+    )
+  interval_cols_cache_set("legacy_interval_template", value, all_intervals)
+  value
+}
+
 # The parameters PKNCA chose for an automatically generated interval before
 # `pknca_interval_table()` was used, reachable through the
 # `auto.interval.method` option so that an analysis written against them can
@@ -1077,9 +1094,23 @@ resolve_interval_governing_doses <- function(
 # and is handled by the caller, because it describes the whole analysis rather
 # than one interval.
 legacy_interval_table <- function(start, end) {
-  check.interval.specification(
-    data.frame(start=start, end=end, auclast=TRUE, cmax=TRUE, tmax=TRUE)
-  )
+  if (length(start) == 0L || length(end) == 0L) {
+    rlang::abort(
+      "interval specification has no rows",
+      class = "pknca_error_interval_no_rows"
+    )
+  }
+  n <- max(length(start), length(end))
+  ret <-
+    pknca_interval_replicate_template(
+      legacy_interval_template(),
+      interval_starts = rep(start, length.out = n),
+      interval_ends = rep(end, length.out = n)
+    )
+  assert_interval_start_end_no_na(ret)
+  assert_interval_start_end_type(ret)
+  assert_interval_spec_bounds(ret)
+  ret
 }
 
 # An interval specification with the right columns and classes but no rows
@@ -1306,9 +1337,11 @@ choose.auc.intervals <- function(time.conc, time.dosing,
   # Check inputs
   single_dose_aucs_given <-
     !is.null(single.dose.aucs) ||
-    (!inherits(options, "pknca_options_merged") &&
-       is.list(options) &&
-       "single.dose.aucs" %in% names(options))
+    if (inherits(options, "pknca_options_merged")) {
+      "single.dose.aucs" %in% attr(options, "pknca_user_options", exact = TRUE)
+    } else {
+      is.list(options) && "single.dose.aucs" %in% names(options)
+    }
   single.dose.aucs <- PKNCA.choose.option(
     name = "single.dose.aucs",
     value = single.dose.aucs,
@@ -1444,7 +1477,12 @@ choose.auc.intervals <- function(time.conc, time.dosing,
       # `single.dose.aucs` describes the whole single-dose analysis, offset by
       # the dose time so that a dose at a time other than zero still has those
       # intervals relative to itself.
-      ret <- check.interval.specification(single.dose.aucs)
+      ret <-
+        if (interval_spec_has_current_cols(single.dose.aucs)) {
+          single.dose.aucs
+        } else {
+          check.interval.specification(single.dose.aucs)
+        }
       ret$start <- ret$start + time.dosing
       ret$end <- ret$end + time.dosing
       return(ret)
@@ -1496,7 +1534,7 @@ choose.auc.intervals <- function(time.conc, time.dosing,
   if (length(all_pieces) == 1L) {
     return(all_pieces[[1L]])
   }
-  check.interval.specification(dplyr::bind_rows(all_pieces))
+  dplyr::bind_rows(all_pieces)
 }
 
 # Sorted, unique dose times (see sort_unique_time()), with the nominal time of
