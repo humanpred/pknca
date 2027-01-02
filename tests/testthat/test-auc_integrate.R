@@ -592,6 +592,116 @@ test_that("choose_interval_method uses linear for any step with a non-positive e
   )
 })
 
+test_that("log integration is accurate for nearly equal concentrations (#942)", {
+  # Reference values were calculated outside of R with 60-digit arithmetic
+  d <-
+    tibble::tribble(
+      ~conc.1,   ~conc.2, ~time.1, ~time.2,               ~auc,               ~aumc,
+      1.5 + 2^-52,       1.5,       0,       1, 1.5000000000000001, 0.75000000000000004,
+            1.5, 1.5 + 2^-52,      24,      48, 36.000000000000003,  1296.0000000000001,
+      5.0000005,         5,      24,      48,  120.0000059999999,  4320.0001919999963,
+          1.009,         1,      24,      48,  24.10783872487109,   867.4501946733523,
+           1.02,         1,      24,      48, 24.239207900085093,  871.65149067730953,
+           1.09,         1,      24,      48, 25.064489934357799,  898.00217225721176,
+            100,        50,       0,      24, 1731.2340490667561,  18393.809475359358,
+             50,       100,       0,      24, 1731.2340490667561,  23155.807702242788,
+            100,     1e-12,       0,      24, 74.450482611985283,  55.428743611557916,
+              5,         5,      24,      48,              120.0,              4320.0
+    )
+  # Compare ratios so that every row counts equally.  Steps within a 1e-7
+  # relative difference use the linear trapezoid, whose AUMC differs from the
+  # log reference by up to about 3.34e-8 relative near that cutoff.
+  expect_equal(
+    aucintegrate_log(d$conc.1, d$conc.2, d$time.1, d$time.2) / d$auc,
+    rep(1, nrow(d)),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    aumcintegrate_log(d$conc.1, d$conc.2, d$time.1, d$time.2) / d$aumc,
+    rep(1, nrow(d)),
+    tolerance = 1e-7
+  )
+  # A zero-width step (Tlast is duplicated for clast.pred) has no area
+  expect_equal(aucintegrate_log(100, 50, 2, 2), 0)
+  expect_equal(aumcintegrate_log(100, 50, 2, 2), 0)
+  # Length-zero input returns length zero
+  expect_length(aucintegrate_log(numeric(0), numeric(0), numeric(0), numeric(0)), 0)
+  expect_length(aumcintegrate_log(numeric(0), numeric(0), numeric(0), numeric(0)), 0)
+})
+
+test_that("log steps switch to the linear trapezoid at 1e-7 relative difference (#942)", {
+  expect_true(conc_nearly_equal(1, 1 - 1e-7))
+  expect_false(conc_nearly_equal(1, 1 - 1e-7 - 2^-53))
+
+  # 60-digit log-trapezoid references just below (0.9e-7, linear trapezoid) and
+  # above (1.1e-7, log trapezoid) the cutoff
+  conc.2 <- c(1 - 0.9e-7, 1 - 1.1e-7)
+  expect_equal(
+    aucintegrate_log(1, conc.2, 0, 1),
+    c(0.99999995499999932093, 0.99999994499999899286),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    aumcintegrate_log(1, conc.2, 0, 1),
+    c(0.49999996999999965979, 0.49999996333333282996),
+    tolerance = 1e-7
+  )
+})
+
+test_that("aucaboveintegrate_log is accurate for nearly equal concentrations (#942)", {
+  # Nearly equal endpoints previously returned a negative area (-12 instead
+  # of about 3e-15); they now take the linear trapezoid
+  expect_equal(
+    aucaboveintegrate_log(1.5 + 2^-52, 1.5, 0, 24, conc_above = 1.5),
+    0, tolerance = 1e-12
+  )
+  # A threshold between the two concentrations, and one below both
+  expect_equal(
+    aucaboveintegrate_log(100, 50, 0, 24, conc_above = 75),
+    118.54952583145917103,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    aucaboveintegrate_log(100, 50, 0, 24, conc_above = 20),
+    1251.2340490667560888,
+    tolerance = 1e-12
+  )
+  # Catches reverting the inner log ratio to log(conc_high / conc_low)
+  expect_equal(
+    aucaboveintegrate_log(5.00000055, 5, 0, 24, conc_above = 5),
+    6.5999998815212623e-6,
+    tolerance = 1e-7
+  )
+})
+
+test_that("a shifted time origin adds shift * AUC to the AUMC (#942)", {
+  auc <- aucintegrate_log(100, 50, 0, 24)
+  aumc <- aumcintegrate_log(100, 50, 0, 24)
+  for (shift in c(10, 24, 1000)) {
+    expect_equal(
+      aumcintegrate_log(100, 50, shift, shift + 24) - aumc,
+      shift * auc,
+      tolerance = 1e-12
+    )
+  }
+})
+
+test_that("log steps recycle scalar concentrations (#942)", {
+  # The second interval starts one time unit later.
+  area <- 1 / log(2)
+  first <- area * (area - 1)
+  expect_equal(
+    aucintegrate_log(2, 1, 0:1, 1:2),
+    c(area, area),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    aumcintegrate_log(2, 1, 0:1, 1:2),
+    c(first, first + area),
+    tolerance = 1e-12
+  )
+})
+
 expect_auxc_agreement <- function(conc, time, interval,
                                   auc.type = "AUClast",
                                   method = "lin up/log down",
