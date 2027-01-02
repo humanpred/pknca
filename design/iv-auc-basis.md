@@ -119,10 +119,19 @@ PK):
   `aucint.*` and `aucivint.*`, half-life QC rules (`exclude_nca_span.ratio()`
   and the fit-quality rules) never exclude `aucivlast`, `aucivall`,
   `aumcivlast`, `aumcivall`, or parameters calculated only from them.
-- **Interval not starting at an IV dose or missing dose times:** an interval
-  that does not start at an IV dose returns `NA` with the exclusion reason
-  `"The interval does not start at an IV dose"` (or `"dose time is missing"`
-  when dose times are missing), for dense and sparse estimators alike.
+- **Interval starting before its first IV dose:** the IV AUCs and AUMCs are
+  calculated whenever the first dose inside `[start, end)` is an IV dose,
+  whether or not it is at `start`.  The part of the interval before the first
+  dose is integrated as the plain AUC does.  Without an earlier dose, the
+  concentration there and directly before the first bolus is `0` when nothing
+  was measured (no gap and no half-life needed).  With an earlier dose (an
+  interval that starts between two doses), the pre-bolus gap rule applies.
+- **No IV dose or non-IV first dose, or missing dose times:** an interval with
+  no dose in `[start, end)` returns `NA` with `"No IV dose in the interval"`,
+  and an interval whose first dose in `[start, end)` is not an IV dose returns
+  `NA` with `"The first dose in the interval is not an IV dose"` (or
+  `"dose time is missing"` when dose times are missing), for dense and sparse
+  estimators alike.
 - **Direct calls with and without `time.dose`:** calling `pk.calc.auciv()`,
   `pk.calc.aumciv()`, or `pk.calc.auxciv()` with `time.dose` enters dosing
   mode (`method`, `conc.blq`, and `conc.na` in `...` take precedence over

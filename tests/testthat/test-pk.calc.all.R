@@ -4913,16 +4913,27 @@ test_that("pk.nca.interval() guards aucivpbext.* against imputed time 0", {
     data.frame(id = 1, time = 1, conc = 10),
     conc ~ time | id
   )
-  expect_no_warning(
-    res_single <- as.data.frame(pk.nca(PKNCAdata(
+  c_single <- collect_conditions(
+    as.data.frame(pk.nca(PKNCAdata(
       o_conc_single, o_dose,
       intervals = data.frame(
         start = 0, end = Inf,
         aucivpbext.last = TRUE,
         impute = "start_conc0"
       )
-    )))
+    ))),
+    "warning"
   )
+  res_single <- c_single$value
+  expect_equal(length(c_single$conditions), 1L)
+  expect_true(inherits(
+    c_single$conditions[[1L]],
+    "pknca_warning_halflife_too_few_points"
+  ))
+  expect_false(inherits(
+    c_single$conditions[[1L]],
+    "pknca_warning_auc_before_first"
+  ))
   row_single <- res_single[res_single$PPTESTCD == "aucivpbext.last", ]
   expect_identical(row_single$PPORRES, NA_real_)
   expect_identical(row_single$exclude, auciv_pbext_no_t0_reason)

@@ -354,6 +354,9 @@ sparse_pk_weighted <- function(sparse_pk) {
 #'   [pk.calc.sparse_auc()])
 #' @param bolus_times Numeric vector of IV bolus times relative to the interval
 #'   start (`0`).  Empty (`numeric(0)`, default) means no IV boluses.
+#' @param dose_times Numeric vector of all dose times relative to the interval
+#'   start (`0`), used to tell whether a dose precedes an interior IV bolus
+#'   (defaults to `bolus_times`).
 #' @param start_conc Optional numeric concentration to place at time `0` as a
 #'   known (zero-variance) value when `0` is not in `bolus_times` and the first
 #'   sample is after time `0` (used for IV infusions without a time-0 sample).
@@ -395,7 +398,8 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
                             lambda.z.time.first = NA, lambda.z.time.last = NA,
                             lambda.z.n.points = NA,
                             moment = FALSE, extrapolate = TRUE, auc.type = "AUClast",
-                            bolus_times = numeric(0), start_conc = NA_real_,
+                            bolus_times = numeric(0), dose_times = bolus_times,
+                            start_conc = NA_real_,
                             start_exclude = NULL, time_offset = 0,
                             lambda_z_se = "delta",
                             hl_method = "log-linear",
@@ -592,6 +596,8 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
   auc_type_wt <- if (extrapolate) "AUClast" else auc.type
   piece_d_lambda_z <- 0
   piece_used_hl <- FALSE
+  piece_t0_conc_weight <- 0
+  piece_t0_idx <- NA_integer_
   if (length(inner_boluses) == 0L) {
     sparse_pk <- sparse_auc_weight_type(sparse_pk, auc.type = auc_type_wt)
     weights <- sparse_pk_attribute(sparse_pk, "weight")
@@ -612,6 +618,7 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
       values = values,
       c0_start = c0,
       inner_boluses = inner_boluses,
+      dose_times = dose_times,
       pb_times = pb_times,
       moment = moment,
       auc_type_wt = auc_type_wt,
@@ -629,6 +636,8 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
     weights <- piece_res$weights
     piece_d_lambda_z <- piece_res$d_lambda_z
     piece_used_hl <- isTRUE(piece_res$used_hl)
+    piece_t0_conc_weight <- piece_res$t0_conc_weight
+    piece_t0_idx <- piece_res$t0_idx
   }
   if (extrapolate) {
     if (is.na(lambda.z) || lambda.z <= 0) {
@@ -707,13 +716,23 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
     weights[idx_hl] <-
       weights[idx_hl] + d_estimate_d_lambda_z*(-slope_weights/values[idx_hl])
   }
-  sparse_pk <- sparse_pk_attribute(sparse_pk, weight = weights)
-  variance <-
-    if (moment) {
-      var_sparse_aumc(sparse_pk)
-    } else {
-      var_sparse_auc(sparse_pk)
-    }
+  if (moment && piece_t0_conc_weight != 0) {
+    # Moment weights scale each concentration by `times`; adding the time-0
+    # concentration derivative directly avoids dividing by zero at `t = 0`.
+    conc_weights <- weights * times
+    conc_weights[piece_t0_idx] <-
+      conc_weights[piece_t0_idx] + piece_t0_conc_weight
+    sparse_pk <- sparse_pk_attribute(sparse_pk, weight = conc_weights)
+    variance <- var_sparse_auc(sparse_pk)
+  } else {
+    sparse_pk <- sparse_pk_attribute(sparse_pk, weight = weights)
+    variance <-
+      if (moment) {
+        var_sparse_aumc(sparse_pk)
+      } else {
+        var_sparse_auc(sparse_pk)
+      }
+  }
   list(
     estimate = estimate,
     se = sqrt(as.numeric(variance)),
@@ -774,32 +793,28 @@ sparse_piece_extrapolate_bolus <- function(c_e, t_e, t_hi, lambda.z, moment) {
   delta <- t_hi - t_e
   exp_d <- exp(-lambda.z * delta)
   if (moment) {
-    est <- c_e * (
-      (t_e - t_hi * exp_d) / lambda.z + (1 - exp_d) / lambda.z^2
-    )
-    wt <- if (t_e > 0) {
-      (t_e - t_hi * exp_d) / (t_e * lambda.z) +
-        (1 - exp_d) / (t_e * lambda.z^2)
-    } else {
-      0
-    }
+    d_c_e <- (t_e - t_hi * exp_d) / lambda.z + (1 - exp_d) / lambda.z^2
+    est <- c_e * d_c_e
+    wt <- if (t_e > 0) d_c_e / t_e else 0
     d_lz <- c_e * (
       (t_hi * (1 + lambda.z * delta) * exp_d - t_e) / lambda.z^2 +
         ((2 + lambda.z * delta) * exp_d - 2) / lambda.z^3
     )
   } else {
-    wt <- (1 - exp_d) / lambda.z
-    est <- c_e * wt
+    d_c_e <- (1 - exp_d) / lambda.z
+    wt <- d_c_e
+    est <- c_e * d_c_e
     d_lz <- c_e * ((1 + lambda.z * delta) * exp_d - 1) / lambda.z^2
   }
-  list(estimate = est, weight = wt, d_lambda_z = d_lz)
+  list(estimate = est, weight = wt, d_c_e = d_c_e, d_lambda_z = d_lz)
 }
 
 # Piecewise linear-trapezoidal estimate and delta-method weights when one or
 # more IV boluses fall inside the interval (at `inner_boluses > 0`).
 sparse_auxc_inner_boluses <- function(sparse_pk, times, means, values,
-                                      c0_start, inner_boluses, pb_times,
-                                      moment, auc_type_wt,
+                                      c0_start, inner_boluses,
+                                      dose_times = inner_boluses,
+                                      pb_times, moment, auc_type_wt,
                                       lambda.z = NA,
                                       raw_times = NULL, raw_means = NULL,
                                       time_offset = 0) {
@@ -809,6 +824,8 @@ sparse_auxc_inner_boluses <- function(sparse_pk, times, means, values,
   estimate <- 0
   d_lambda_z <- 0
   used_hl <- FALSE
+  t0_conc_weight <- 0
+  t0_idx <- NA_integer_
   for (k in seq_len(n_pieces)) {
     t_lo <- bounds[k]
     t_hi <- bounds[k + 1L]
@@ -841,27 +858,50 @@ sparse_auxc_inner_boluses <- function(sparse_pk, times, means, values,
       piece_idx <- if (!is.na(c0_at)) c(idx_at, idx_after) else idx_after
     }
     needs_extrap <- FALSE
+    append_zero_end <- FALSE
     if (!is_last) {
       p_times <- times[piece_idx]
       p_means <- means[piece_idx]
       has_prebolus <- !hi_is_pb && any(p_times == t_hi)
-      ends_blq <- auxciv_piece_ends_blq(
-        p_times = p_times, p_conc = p_means, t_lo = t_lo, t_hi = t_hi,
-        raw_times = raw_times, raw_conc = raw_means, hi_is_pb = hi_is_pb
-      )
-      if (!has_prebolus && !ends_blq) {
-        has_after <- length(piece_idx) > 0L && any(p_times > t_lo)
-        if (!has_after || is.na(lambda.z) || lambda.z <= 0) {
-          return(list(
-            exclude = auxciv_missing_prebolus_reason(t_hi + time_offset),
-            used_hl = has_after
-          ))
+      earlier_doses <- dose_times[dose_times < t_hi]
+      has_earlier_dose <- length(earlier_doses) > 0L
+      if (!has_earlier_dose) {
+        if (length(piece_idx) == 0L || all(p_means %in% c(0, NA))) {
+          next
         }
-        needs_extrap <- TRUE
+        append_zero_end <- !has_prebolus
+      } else {
+        prev_dose <- max(earlier_doses)
+        ends_blq <- auxciv_piece_ends_blq(
+          p_times = p_times, p_conc = p_means,
+          t_lo = prev_dose, t_hi = t_hi,
+          raw_times = raw_times, raw_conc = raw_means, hi_is_pb = hi_is_pb
+        )
+        if (!has_prebolus && !ends_blq) {
+          has_after <- length(piece_idx) > 0L && any(p_times > prev_dose)
+          if (!has_after || is.na(lambda.z) || lambda.z <= 0) {
+            return(list(
+              exclude = auxciv_missing_prebolus_reason(t_hi + time_offset),
+              used_hl = has_after
+            ))
+          }
+          needs_extrap <- TRUE
+        }
       }
     }
     if (is_first) {
-      if (length(piece_idx) >= 2L) {
+      if (append_zero_end) {
+        end_entry <- list(list(
+          time = t_hi, conc = 0, subject = NA, imputed = TRUE,
+          mean = 0, mean_method = "arithmetic mean, <=50% BLQ"
+        ))
+        sub_pk <- c(sparse_pk[piece_idx], end_entry)
+        class(sub_pk) <- "sparse_pk"
+        sub_pk <- sparse_auc_weight_type(sub_pk, auc.type = piece_wt_type)
+        w_p <- sparse_pk_attribute(sub_pk, "weight")[seq_along(piece_idx)]
+        estimate <- estimate + sum(w_p * values[piece_idx])
+        weights[piece_idx] <- weights[piece_idx] + w_p
+      } else if (length(piece_idx) >= 2L) {
         sub_pk <- sparse_pk[piece_idx]
         class(sub_pk) <- "sparse_pk"
         sub_pk <- sparse_auc_weight_type(sub_pk, auc.type = piece_wt_type)
@@ -912,7 +952,12 @@ sparse_auxc_inner_boluses <- function(sparse_pk, times, means, values,
         lambda.z = lambda.z, moment = moment
       )
       estimate <- estimate + ext$estimate
-      weights[idx_e] <- weights[idx_e] + ext$weight
+      if (moment && times[idx_e] == 0) {
+        t0_conc_weight <- t0_conc_weight + ext$d_c_e
+        t0_idx <- idx_e
+      } else {
+        weights[idx_e] <- weights[idx_e] + ext$weight
+      }
       d_lambda_z <- d_lambda_z + ext$d_lambda_z
     }
   }
@@ -921,6 +966,8 @@ sparse_auxc_inner_boluses <- function(sparse_pk, times, means, values,
     weights = weights,
     d_lambda_z = d_lambda_z,
     used_hl = used_hl,
+    t0_conc_weight = t0_conc_weight,
+    t0_idx = t0_idx,
     exclude = NULL
   )
 }

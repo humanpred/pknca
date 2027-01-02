@@ -121,9 +121,9 @@ AUCinf,obs and \code{clast.pred} gives AUCinf,pred; when omitted or \code{NA},
 \code{time.dose} is an error).  When \code{time.dose} is supplied, \code{pk.calc.auxciv()}
 follows the dosing-aware rule of \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}} (back-extrapolating
 after each IV bolus in \verb{[start, end)}, returning the plain AUXC for an
-infusion, and returning \code{NA} when the interval does not start at an IV
-dose).  When \code{time.dose} is omitted (\code{NULL}), \code{c0} is used directly for a
-single IV bolus at time 0.}
+infusion, and returning \code{NA} when there is no dose in \verb{[start, end)} or
+the first dose in \verb{[start, end)} is not an IV dose).  When \code{time.dose} is
+omitted (\code{NULL}), \code{c0} is used directly for a single IV bolus at time 0.}
 
 \item{time.dose, route, duration.dose}{Optional dosing times, routes, and
 durations (as in \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}})}
@@ -180,8 +180,13 @@ before a later IV bolus needs a concentration directly before that bolus
 ends in BLQ, in which case the concentration before the bolus is \code{0}.
 Without one, every \code{auc.type} extrapolates to the bolus with \code{lambda.z},
 and returns \code{NA} without a half-life.
-\item When the interval does not start at an IV dose, \code{NA} is returned
-with the reason \code{"The interval does not start at an IV dose"}.
+\item When there is no dose in \verb{[start, end)} (\code{"No IV dose in the interval"}) or the first dose in \verb{[start, end)} is not an IV dose
+(\code{"The first dose in the interval is not an IV dose"}), \code{NA} is returned
+with that reason.  Any part of the interval before the first dose is
+integrated as the plain AUXC does; without an earlier dose, the
+concentration before the first bolus is \code{0} when nothing was measured
+(no gap and no half-life needed), whereas with an earlier dose the
+pre-bolus gap rule applies.
 }
 
 Supplying \code{start}, \code{end}, \code{route}, or \code{duration.dose} without \code{time.dose}

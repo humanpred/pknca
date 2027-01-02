@@ -19,8 +19,14 @@
 #'     ends in BLQ, in which case the concentration before the bolus is `0`.
 #'     Without one, every `auc.type` extrapolates to the bolus with `lambda.z`,
 #'     and returns `NA` without a half-life.
-#'   \item When the interval does not start at an IV dose, `NA` is returned
-#'     with the reason `"The interval does not start at an IV dose"`.
+#'   \item When there is no dose in `[start, end)` (`"No IV dose in the
+#'     interval"`) or the first dose in `[start, end)` is not an IV dose
+#'     (`"The first dose in the interval is not an IV dose"`), `NA` is returned
+#'     with that reason.  Any part of the interval before the first dose is
+#'     integrated as the plain AUXC does; without an earlier dose, the
+#'     concentration before the first bolus is `0` when nothing was measured
+#'     (no gap and no half-life needed), whereas with an earlier dose the
+#'     pre-bolus gap rule applies.
 #' }
 #'
 #' Supplying `start`, `end`, `route`, or `duration.dose` without `time.dose`
@@ -74,9 +80,9 @@
 #'   `time.dose` is an error).  When `time.dose` is supplied, `pk.calc.auxciv()`
 #'   follows the dosing-aware rule of [pk.calc.auxciv.int()] (back-extrapolating
 #'   after each IV bolus in `[start, end)`, returning the plain AUXC for an
-#'   infusion, and returning `NA` when the interval does not start at an IV
-#'   dose).  When `time.dose` is omitted (`NULL`), `c0` is used directly for a
-#'   single IV bolus at time 0.
+#'   infusion, and returning `NA` when there is no dose in `[start, end)` or
+#'   the first dose in `[start, end)` is not an IV dose).  When `time.dose` is
+#'   omitted (`NULL`), `c0` is used directly for a single IV bolus at time 0.
 #' @param time.dose,route,duration.dose Optional dosing times, routes, and
 #'   durations (as in [pk.calc.auxciv.int()])
 #' @param conc.measured,time.measured Optional unimputed concentrations and
@@ -131,10 +137,9 @@ pk.calc.auxciv <- function(conc, time, c0 = NA, auxc, fun_auxc_last, fun_auxc,
       start = start %||% 0, end = end %||% Inf,
       time.dose = time.dose, route = route, duration.dose = duration.dose,
       conc.measured = conc.measured, time.measured = time.measured,
-      auxc = if (missing(auxc)) NA_real_ else auxc,
       fun_auxcint_last = fun_auxcint_last, fun_auxcint = fun_auxcint,
       options = options, auc.type = auc.type %||% "AUClast",
-      lambda.z = lambda.z, clast = clast, auxc_name = auxc_name,
+      lambda.z = lambda.z, clast = clast,
       is_interval = FALSE, call = call
     ))
   }
@@ -283,10 +288,11 @@ pknca_concept(pk.calc.auciv) <- "auc"
 #' Calculate AUXC (AUC or AUMC) over an interval for IV dosing with C0
 #' back-extrapolation
 #'
-#' @details The interval must start at an IV dose.  The profile is integrated
-#'   over `[start, end]` with \eqn{C_0} at each IV bolus in `[start, end)`
-#'   (splitting at each interior bolus while weighting AUMC by the time since
-#'   `start`).  \eqn{C_0} is calculated with the methods of [pk.calc.c0()] from
+#' @details The first dose inside `[start, end)` must be an IV dose (whether or
+#'   not it is at `start`).  The profile is integrated over `[start, end]` with
+#'   \eqn{C_0} at each IV bolus in `[start, end)` (splitting at each interior
+#'   bolus while weighting AUMC by the time since `start`).  \eqn{C_0} is
+#'   calculated with the methods of [pk.calc.c0()] from
 #'   the unimputed concentrations (`conc.measured`) from each bolus dose time
 #'   to the end of the interval or the next dose.  As for [pk.calc.c0()] and
 #'   `aucivlast`, a nonzero concentration measured at the dose time is
@@ -299,10 +305,16 @@ pknca_concept(pk.calc.auciv) <- "auc"
 #'   the later dose and is excluded from the earlier dose's \eqn{C_0} and AUXC;
 #'   a sample at or below a higher previous sample is kept as predose.
 #'
-#'   An interval starting at an IV infusion with no IV boluses in `[start, end)`
-#'   has nothing to back-extrapolate, so the profile is integrated directly
-#'   without \eqn{C_0}; an interval that does not start at an IV dose gives
-#'   `NA` with the reason `"The interval does not start at an IV dose"`.
+#'   An interval whose first dose in `[start, end)` is an IV infusion with no
+#'   IV boluses in `[start, end)` has nothing to back-extrapolate, so the
+#'   profile is integrated directly without \eqn{C_0}.  An interval with no
+#'   dose in `[start, end)` gives `NA` with `"No IV dose in the interval"`, and
+#'   one whose first dose in `[start, end)` is not an IV dose gives `NA` with
+#'   `"The first dose in the interval is not an IV dose"`.  Any part of the
+#'   interval before the first dose is integrated as the plain AUXC does;
+#'   without an earlier dose the concentration there and directly before the
+#'   first bolus is `0` when nothing was measured (no gap and no half-life
+#'   needed), whereas with an earlier dose the pre-bolus gap rule applies.
 #'   Infusions after an initial bolus add nothing.  When a later IV bolus falls
 #'   inside the interval, the piece before it needs a concentration directly
 #'   before that bolus (not a post-bolus sample) unless that piece ends in BLQ,
@@ -320,7 +332,7 @@ pknca_concept(pk.calc.auciv) <- "auc"
 #'   and `0`, as for [pk.calc.aucint()], and `NULL` gives those defaults; a
 #'   bolus must be given as `"intravascular"` with a duration of zero)
 #' @param auxc Optional unused argument retained for backwards compatibility
-#'   (validated as a scalar number or `NA` when supplied)
+#'   (not checked because dosing mode does not use it)
 #' @param fun_auxcint_last The AUClast-type AUXCint function
 #'   ([pk.calc.aucint.last()] or [pk.calc.aumcint.last()]), used as a fallback
 #'   when `fun_auxcint` is `NULL`
@@ -348,10 +360,10 @@ pk.calc.auxciv.int <- function(conc, time, start, end, time.dose,
     conc = conc, time = time, start = start, end = end,
     time.dose = time.dose, route = route, duration.dose = duration.dose,
     conc.measured = conc.measured, time.measured = time.measured,
-    auxc = auxc, fun_auxcint_last = fun_auxcint_last,
+    fun_auxcint_last = fun_auxcint_last,
     fun_auxcint = fun_auxcint, options = options,
     auc.type = auc.type, lambda.z = lambda.z, clast = clast,
-    auxc_name = auxc_name, is_interval = TRUE, call = rlang::caller_env()
+    is_interval = TRUE, call = rlang::caller_env()
   )
 }
 
@@ -435,15 +447,19 @@ auxciv_classify_doses <- function(start, end, time.dose, route, duration.dose,
     duration.dose <- rep(duration.dose, length(time.dose))
   }
   in_interval <- !is.na(time.dose) & time.dose >= start & time.dose < end
-  iv_in_interval <- in_interval & route %in% "intravascular"
-  dose_at_start <-
-    !is.na(time.dose) & time.dose == start & route %in% "intravascular"
-  if (!any(dose_at_start)) {
+  if (!any(in_interval)) {
+    return(list(status = "na", exclude = "No IV dose in the interval"))
+  }
+  first_dose_time <- min(time.dose[in_interval])
+  first_is_iv <-
+    any(in_interval & time.dose == first_dose_time & route %in% "intravascular")
+  if (!first_is_iv) {
     return(list(
       status = "na",
-      exclude = "The interval does not start at an IV dose"
+      exclude = "The first dose in the interval is not an IV dose"
     ))
   }
+  iv_in_interval <- in_interval & route %in% "intravascular"
   if (any(iv_in_interval & is.na(duration.dose))) {
     return(list(status = "na", exclude = "dose duration is missing"))
   }
@@ -507,18 +523,10 @@ auxciv_bolus_c0s <- function(bolus_times, data, post_bolus_times,
 auxciv_run_dosing <- function(conc, time, start, end, time.dose,
                               route = "extravascular", duration.dose = 0,
                               conc.measured = conc, time.measured = time,
-                              auxc = NA_real_, fun_auxcint_last,
-                              fun_auxcint = NULL, options = list(),
-                              auc.type = "AUClast", lambda.z = NA, clast = NA,
-                              auxc_name = "auxc", is_interval = TRUE,
+                              fun_auxcint_last, fun_auxcint = NULL,
+                              options = list(), auc.type = "AUClast",
+                              lambda.z = NA, clast = NA, is_interval = TRUE,
                               call = rlang::caller_env()) {
-  abort_invalid(
-    length(auxc) != 1L ||
-      ((is.character(auxc) || (is.list(auxc) && !is.data.frame(auxc))) &&
-        !all(is.na(auxc))),
-    auxc_name, "Must be one number (or NA)",
-    class = "pknca_error_auxc_invalid", call = call
-  )
   if (identical(auc.type, "AUCinf") && is.null(fun_auxcint)) {
     rlang::abort(
       paste0(
@@ -553,11 +561,7 @@ auxciv_run_dosing <- function(conc, time, start, end, time.dose,
       attr(res, "exclude_unused_args", exact = TRUE), unused
     ))
   }
-  if (is_interval) {
-    if (!(identical(auc.type, "AUCinf") || hl_used)) {
-      attr(res, "method") <- NULL
-    }
-  } else if (integrated) {
+  if (!is_interval && integrated) {
     auc_label <- paste0(
       "AUC: ", PKNCA.choose.option(name = "auc.method", options = options)
     )
@@ -709,36 +713,61 @@ auxciv_integrate_boluses <- function(data, post_bolus, post_bolus_times,
     ends_blq <- FALSE
     needs_gap_extrap <- FALSE
     if (!is_last) {
+      earlier_doses <- time.dose[!is.na(time.dose) & time.dose < sub_end]
+      has_earlier_dose <- length(earlier_doses) > 0L
       p_mask <- sub_time >= sub_start & sub_time <= sub_end
       p_times <- sub_time[p_mask]
       p_conc <- sub_conc[p_mask]
       has_prebolus <- any(p_times == sub_end)
-      hi_is_pb <- sub_end %in% post_bolus_times
-      ends_blq <- auxciv_piece_ends_blq(
-        p_times = p_times, p_conc = p_conc, t_lo = sub_start, t_hi = sub_end,
-        raw_times = time.measured, raw_conc = conc.measured,
-        hi_is_pb = hi_is_pb
-      )
-      needs_gap_extrap <- !has_prebolus && !ends_blq
-      if (needs_gap_extrap) {
-        has_after <- any(p_times > sub_start)
-        if (!has_after || is.na(lambda.z)) {
-          return(structure(
-            NA_real_,
-            exclude = auxciv_missing_prebolus_reason(sub_end),
-            exclude_unused_args = if (has_after) "clast" else NULL,
-            pknca_hl_needed = has_after
-          ))
+      if (!has_earlier_dose) {
+        if (length(p_conc) == 0L || all(p_conc %in% c(0, NA))) {
+          pieces[[k]] <- 0
+          next
         }
-        if (!use_full_fun) {
-          rlang::abort(
-            paste0(
-              "`fun_auxcint` (pk.calc.aucint() or pk.calc.aumcint()) must ",
-              "be given when extrapolating to a later IV bolus"
-            ),
-            class = "pknca_error_auxciv_int_fun_missing",
-            call = call
-          )
+        if (!has_prebolus) {
+          sub_conc <- c(sub_conc, 0)
+          sub_time <- c(sub_time, sub_end)
+          ends_blq <- TRUE
+        } else {
+          ends_blq <- isTRUE(p_conc[length(p_conc)] == 0)
+        }
+      } else {
+        prev_dose <- max(earlier_doses)
+        prof_mask <- sub_time > prev_dose & sub_time <= sub_end
+        prof_times <- sub_time[prof_mask]
+        prof_conc <- sub_conc[prof_mask]
+        hi_is_pb <- sub_end %in% post_bolus_times
+        ends_blq <- auxciv_piece_ends_blq(
+          p_times = prof_times, p_conc = prof_conc,
+          t_lo = prev_dose, t_hi = sub_end,
+          raw_times = time.measured, raw_conc = conc.measured,
+          hi_is_pb = hi_is_pb
+        )
+        needs_gap_extrap <- !has_prebolus && !ends_blq
+        if (needs_gap_extrap) {
+          has_after <- length(prof_times) > 0L
+          if (!has_after || is.na(lambda.z)) {
+            return(structure(
+              NA_real_,
+              exclude = auxciv_missing_prebolus_reason(sub_end),
+              exclude_unused_args = if (has_after) "clast" else NULL,
+              pknca_hl_needed = has_after
+            ))
+          }
+          if (!use_full_fun) {
+            rlang::abort(
+              paste0(
+                "`fun_auxcint` (pk.calc.aucint() or pk.calc.aumcint()) must ",
+                "be given when extrapolating to a later IV bolus"
+              ),
+              class = "pknca_error_auxciv_int_fun_missing",
+              call = call
+            )
+          }
+        } else if (ends_blq &&
+                   (length(sub_conc) == 0L || all(sub_conc %in% c(0, NA)))) {
+          pieces[[k]] <- 0
+          next
         }
       }
     }
@@ -820,9 +849,9 @@ pk.calc.auciv.int <- function(conc, time, start, end, time.dose,
     conc = conc, time = time, start = start, end = end,
     time.dose = time.dose, route = route, duration.dose = duration.dose,
     conc.measured = conc.measured, time.measured = time.measured,
-    auxc = auc, fun_auxcint_last = pk.calc.aucint.last, options = options,
+    fun_auxcint_last = pk.calc.aucint.last, options = options,
     auc.type = auc.type, lambda.z = lambda.z, clast = clast,
-    fun_auxcint = pk.calc.aucint, auxc_name = "auc",
+    fun_auxcint = pk.calc.aucint,
     is_interval = TRUE, call = rlang::caller_env()
   )
 }
@@ -843,9 +872,9 @@ pk.calc.aumciv.int <- function(conc, time, start, end, time.dose,
     conc = conc, time = time, start = start, end = end,
     time.dose = time.dose, route = route, duration.dose = duration.dose,
     conc.measured = conc.measured, time.measured = time.measured,
-    auxc = aumc, fun_auxcint_last = pk.calc.aumcint.last, options = options,
+    fun_auxcint_last = pk.calc.aumcint.last, options = options,
     auc.type = auc.type, lambda.z = lambda.z, clast = clast,
-    fun_auxcint = pk.calc.aumcint, auxc_name = "aumc",
+    fun_auxcint = pk.calc.aumcint,
     is_interval = TRUE, call = rlang::caller_env()
   )
 }
@@ -876,7 +905,8 @@ sparse_iv_start_conc <- function(conc, time, start_val, rel_boluses, cls,
   if (!has_prior_dose && !any(meas_mean$time <= start_val)) {
     return(list(start_conc = 0, start_exclude = NULL))
   }
-  start_lz <- if (extrapolate) lambda.z else NA_real_
+  use_hl_start <- extrapolate || (has_prior_dose && any(rel_boluses > 0))
+  start_lz <- if (use_hl_start) lambda.z else NA_real_
   interp_val <- auxciv_int_call(
     interp.extrap.conc.dose,
     list(
@@ -884,7 +914,7 @@ sparse_iv_start_conc <- function(conc, time, start_val, rel_boluses, cls,
       time.dose = cls$time.dose, route.dose = cls$route,
       duration.dose = cls$duration.dose, out.after = FALSE,
       method = "linear",
-      auc.type = if (extrapolate) "AUCinf" else auc.type,
+      auc.type = if (use_hl_start) "AUCinf" else auc.type,
       lambda.z = start_lz, conc.blq = conc.blq, options = options
     )
   )
@@ -940,6 +970,7 @@ sparse_auxciv_result <- function(conc, time, subject, lambda.z = NA,
     ))
   }
   rel_boluses <- cls$bolus_times - start_val
+  rel_doses <- cls$time.dose[!is.na(cls$time.dose)] - start_val
   start_info <- sparse_iv_start_conc(
     conc = conc, time = time, start_val = start_val,
     rel_boluses = rel_boluses, cls = cls,
@@ -953,7 +984,8 @@ sparse_auxciv_result <- function(conc, time, subject, lambda.z = NA,
     lambda.z.time.last = lambda.z.time.last,
     lambda.z.n.points = lambda.z.n.points,
     moment = moment, extrapolate = extrapolate, auc.type = auc.type,
-    bolus_times = rel_boluses, start_conc = start_info$start_conc,
+    bolus_times = rel_boluses, dose_times = rel_doses,
+    start_conc = start_info$start_conc,
     start_exclude = start_info$start_exclude, time_offset = start_val,
     name = name, ..., options = options, call = call
   )
@@ -975,15 +1007,21 @@ sparse_auxciv_result <- function(conc, time, subject, lambda.z = NA,
 #' a nonzero mean concentration at time 0 is used as \eqn{C_0} when it is
 #' above the next mean; a zero there, measured or imputed (as by the
 #' `start_conc0` imputation), or a trough at or below the next mean, is not.
-#' When `time.dose` is supplied (as in [pk.nca()]), an IV infusion returns the
-#' plain sparse AUC/AUMC without back-extrapolation (using `0` at the interval
-#' start only when there is no dose before the interval start, and the dense
-#' interpolation rule otherwise), intervals not starting at an IV dose return
-#' `NA`, and intervals with multiple doses back-extrapolate after each IV bolus
-#' while infusions add nothing.  Without a concentration directly before a
-#' later IV bolus (not a post-bolus sample, unless the preceding piece ends in
-#' BLQ), all six estimators extrapolate to the bolus with `lambda.z` (including
-#' that term in the standard error), and return `NA` without a half-life.
+#' When `time.dose` is supplied (as in [pk.nca()]), the estimators calculate
+#' when the first dose inside `[start, end)` is an IV dose (whether or not it
+#' is at `start`), returning `NA` otherwise (`"No IV dose in the interval"` or
+#' `"The first dose in the interval is not an IV dose"`).  An IV infusion
+#' returns the plain sparse AUC/AUMC without back-extrapolation (using `0` at
+#' the interval start only when there is no dose before the interval start, and
+#' the dense interpolation rule otherwise), and intervals with multiple doses
+#' back-extrapolate after each IV bolus while infusions add nothing.  Any part
+#' of the interval before the first dose is integrated as the plain AUC does;
+#' without an earlier dose, the concentration before the first bolus is `0`
+#' when nothing was measured (no gap and no half-life needed).  With an earlier
+#' dose, and without a concentration directly before a later IV bolus (not a
+#' post-bolus sample, unless the preceding piece ends in BLQ), all six
+#' estimators extrapolate to the bolus with `lambda.z` (including that term in
+#' the standard error), and return `NA` without a half-life.
 #'
 #' @inheritParams pk.calc.aucinf.obs_sparse
 #' @param start,end,time.dose,route,duration.dose,conc.measured,time.measured

@@ -76,7 +76,7 @@ group before imputation (the same as \code{conc} and \code{time} without it), to
 tell a measured concentration at the dose time from an imputed one}
 
 \item{auxc}{Optional unused argument retained for backwards compatibility
-(validated as a scalar number or \code{NA} when supplied)}
+(not checked because dosing mode does not use it)}
 
 \item{fun_auxcint_last}{The AUClast-type AUXCint function
 (\code{\link[=pk.calc.aucint.last]{pk.calc.aucint.last()}} or \code{\link[=pk.calc.aumcint.last]{pk.calc.aumcint.last()}}), used as a fallback
@@ -108,10 +108,11 @@ Calculate AUXC (AUC or AUMC) over an interval for IV dosing with C0
 back-extrapolation
 }
 \details{
-The interval must start at an IV dose.  The profile is integrated
-over \verb{[start, end]} with \eqn{C_0} at each IV bolus in \verb{[start, end)}
-(splitting at each interior bolus while weighting AUMC by the time since
-\code{start}).  \eqn{C_0} is calculated with the methods of \code{\link[=pk.calc.c0]{pk.calc.c0()}} from
+The first dose inside \verb{[start, end)} must be an IV dose (whether or
+not it is at \code{start}).  The profile is integrated over \verb{[start, end]} with
+\eqn{C_0} at each IV bolus in \verb{[start, end)} (splitting at each interior
+bolus while weighting AUMC by the time since \code{start}).  \eqn{C_0} is
+calculated with the methods of \code{\link[=pk.calc.c0]{pk.calc.c0()}} from
 the unimputed concentrations (\code{conc.measured}) from each bolus dose time
 to the end of the interval or the next dose.  As for \code{\link[=pk.calc.c0]{pk.calc.c0()}} and
 \code{aucivlast}, a nonzero concentration measured at the dose time is
@@ -124,10 +125,16 @@ values are skipped regardless of \code{conc.blq} and \code{conc.na}) belongs onl
 the later dose and is excluded from the earlier dose's \eqn{C_0} and AUXC;
 a sample at or below a higher previous sample is kept as predose.
 
-An interval starting at an IV infusion with no IV boluses in \verb{[start, end)}
-has nothing to back-extrapolate, so the profile is integrated directly
-without \eqn{C_0}; an interval that does not start at an IV dose gives
-\code{NA} with the reason \code{"The interval does not start at an IV dose"}.
+An interval whose first dose in \verb{[start, end)} is an IV infusion with no
+IV boluses in \verb{[start, end)} has nothing to back-extrapolate, so the
+profile is integrated directly without \eqn{C_0}.  An interval with no
+dose in \verb{[start, end)} gives \code{NA} with \code{"No IV dose in the interval"}, and
+one whose first dose in \verb{[start, end)} is not an IV dose gives \code{NA} with
+\code{"The first dose in the interval is not an IV dose"}.  Any part of the
+interval before the first dose is integrated as the plain AUXC does;
+without an earlier dose the concentration there and directly before the
+first bolus is \code{0} when nothing was measured (no gap and no half-life
+needed), whereas with an earlier dose the pre-bolus gap rule applies.
 Infusions after an initial bolus add nothing.  When a later IV bolus falls
 inside the interval, the piece before it needs a concentration directly
 before that bolus (not a post-bolus sample) unless that piece ends in BLQ,

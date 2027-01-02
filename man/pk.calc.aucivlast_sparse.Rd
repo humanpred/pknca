@@ -173,15 +173,21 @@ with the delta method.  With the linear trapezoidal rule, the AUMC from time
 a nonzero mean concentration at time 0 is used as \eqn{C_0} when it is
 above the next mean; a zero there, measured or imputed (as by the
 \code{start_conc0} imputation), or a trough at or below the next mean, is not.
-When \code{time.dose} is supplied (as in \code{\link[=pk.nca]{pk.nca()}}), an IV infusion returns the
-plain sparse AUC/AUMC without back-extrapolation (using \code{0} at the interval
-start only when there is no dose before the interval start, and the dense
-interpolation rule otherwise), intervals not starting at an IV dose return
-\code{NA}, and intervals with multiple doses back-extrapolate after each IV bolus
-while infusions add nothing.  Without a concentration directly before a
-later IV bolus (not a post-bolus sample, unless the preceding piece ends in
-BLQ), all six estimators extrapolate to the bolus with \code{lambda.z} (including
-that term in the standard error), and return \code{NA} without a half-life.
+When \code{time.dose} is supplied (as in \code{\link[=pk.nca]{pk.nca()}}), the estimators calculate
+when the first dose inside \verb{[start, end)} is an IV dose (whether or not it
+is at \code{start}), returning \code{NA} otherwise (\code{"No IV dose in the interval"} or
+\code{"The first dose in the interval is not an IV dose"}).  An IV infusion
+returns the plain sparse AUC/AUMC without back-extrapolation (using \code{0} at
+the interval start only when there is no dose before the interval start, and
+the dense interpolation rule otherwise), and intervals with multiple doses
+back-extrapolate after each IV bolus while infusions add nothing.  Any part
+of the interval before the first dose is integrated as the plain AUC does;
+without an earlier dose, the concentration before the first bolus is \code{0}
+when nothing was measured (no gap and no half-life needed).  With an earlier
+dose, and without a concentration directly before a later IV bolus (not a
+post-bolus sample, unless the preceding piece ends in BLQ), all six
+estimators extrapolate to the bolus with \code{lambda.z} (including that term in
+the standard error), and return \code{NA} without a half-life.
 }
 \details{
 The sparse variance theory is defined for the linear trapezoidal

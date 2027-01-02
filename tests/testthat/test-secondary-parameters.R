@@ -4585,15 +4585,15 @@ test_that("single-dose IV bolus resolves c0 and dependency auclast on split inte
     route = "iv_bolus"
   )
 
-  # On single-dose IV bolus, row 1 is the imputed interval (with auclast as a
-  # dependency of aucivlast) while row 2 explicitly requests c0 without
-  # imputation.
+  # On single-dose IV bolus, the imputed row carries aucivlast (with auclast as
+  # a dependency) while the unimputed row explicitly requests c0.
   iv_c0 <- interval_add_secondary(
     iv_sd,
     param = "ratio.c0",
     reference = data.frame(start = 0, end = 24)
   )
-  expect_identical(iv_c0$ratio.c0, c(FALSE, FALSE, FALSE, TRUE))
+  expect_identical(iv_c0$ratio.c0, iv_c0$start == 24 & is.na(iv_c0$impute))
+  expect_equal(sum(iv_c0$ratio.c0), 1L)
   res_c0 <- pk.nca(
     PKNCAdata(
       fix$conc, fix$dose, intervals = iv_c0,
@@ -4633,8 +4633,16 @@ test_that("single-dose IV bolus resolves c0 and dependency auclast on split inte
     param = "ratio.auclast",
     reference = data.frame(start = 0, end = 24)
   )
-  expect_identical(iv_auc$auclast, c(TRUE, FALSE, FALSE, FALSE))
-  expect_identical(iv_auc$ratio.auclast, c(FALSE, FALSE, TRUE, FALSE))
+  expect_identical(
+    iv_auc$auclast,
+    iv_auc$start == 0 & iv_auc$impute %in% "start_predose_conc0"
+  )
+  expect_equal(sum(iv_auc$auclast), 1L)
+  expect_identical(
+    iv_auc$ratio.auclast,
+    iv_auc$start == 24 & iv_auc$impute %in% "start_predose_conc0"
+  )
+  expect_equal(sum(iv_auc$ratio.auclast), 1L)
   res_auc <- pk.nca(
     PKNCAdata(
       fix$conc, fix$dose, intervals = iv_auc,
