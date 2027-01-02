@@ -1804,3 +1804,425 @@ test_that(".be_format_table rounds numeric columns and formats criterion", {
   expect_identical(nrow(fmt_empty), 0L)
   expect_identical(names(fmt_empty), names(d))
 })
+
+make_be_1seq_2x2 <- function() {
+  subj_eff <- c(
+    -0.28, -0.22, -0.18, -0.12, -0.07, -0.02,
+     0.02,  0.07,  0.12,  0.18,  0.22,  0.28
+  )
+  diff_off <- c(
+    -0.10,  0.08, -0.06,  0.12, -0.04,  0.02,
+     0.06, -0.08,  0.04, -0.12,  0.10, -0.02
+  )
+  data.frame(
+    subject = rep(1:12, each = 2L),
+    period = rep(1:2, 12L),
+    treatment = rep(c("R", "T"), 12L),
+    PPTESTCD = "auclast",
+    PPORRES = exp(
+      log(100) +
+        rep(subj_eff, each = 2L) +
+        rep(c(0, log(1.10)), 12L) +
+        as.vector(rbind(rep(0, 12L), diff_off))
+    ),
+    PPORRESU = "hr*ng/mL",
+    stringsAsFactors = FALSE
+  )
+}
+
+test_that("be_assess warns when treatment is aliased with period and keeps the CI", {
+  skip_if_no_be_mixed()
+
+  d_1seq <- make_be_1seq_2x2()
+
+  # One-sequence 2x2 warns once with pknca_warning_be_trt_aliased_period, does
+  # not muffle lme4's rank-deficiency message, and returns the exact ratio/CI.
+  out_1seq <- NULL
+  expect_message(
+    out_1seq <- collect_be_warnings(
+      be_assess(d_1seq, "treatment", "R", "auclast")
+    ),
+    regexp = "rank deficient"
+  )
+  alias_warn <- vapply(
+    out_1seq$warnings, inherits, logical(1),
+    what = "pknca_warning_be_trt_aliased_period"
+  )
+  expect_identical(sum(alias_warn), 1L)
+  expect_match(
+    conditionMessage(out_1seq$warnings[[which(alias_warn)]]),
+    "Endpoint 'auclast' ('T' vs 'R'): treatment cannot be separated from period",
+    fixed = TRUE
+  )
+
+  res <- out_1seq$value
+  expect_s3_class(res, "be_assess")
+  expect_identical(res$design, "2x2x2")
+  expect_identical(res$model_type, "lmer")
+  expect_equal(res$gm_reference, 100, tolerance = 1e-8)
+  expect_equal(res$gm_test, 110, tolerance = 1e-8)
+  expect_equal(res$gmr_percent, 110, tolerance = 1e-8)
+  expect_equal(res$ci_lower, 105.45719761, tolerance = 1e-6)
+  expect_equal(res$ci_upper, 114.73849367, tolerance = 1e-6)
+  expect_true(res$pass)
+
+  # Paths that error without reporting a ratio do not signal the warning.
+  expect_no_warning(
+    expect_error(
+      be_assess(d_1seq, "treatment", "R", "auclast", model_type = "anova"),
+      class = "pknca_error_be_trt_not_estimable"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      be_assess(d_1seq, "treatment", "R", "auclast", model_type = "isc"),
+      class = "pknca_error_be_trt_not_estimable"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      be_assess(d_1seq, "treatment", "R", "auclast", model_type = "nlme"),
+      regexp = "Singularity in backsolve"
+    )
+  )
+
+  # The same data with two sequences (half RT, half TR) gives no warning.
+  d_2seq <- d_1seq
+  tr_rows <- d_2seq$subject >= 7L
+  d_2seq$treatment[tr_rows] <- ifelse(
+    d_2seq$period[tr_rows] == 1L, "T", "R"
+  )
+  expect_no_warning(
+    res_2seq_noseq <- be_assess(d_2seq, "treatment", "R", "auclast")
+  )
+  expect_s3_class(res_2seq_noseq, "be_assess")
+  d_2seq$sequence <- ifelse(d_2seq$subject <= 6L, "RT", "TR")
+  expect_no_warning(
+    res_2seq <- be_assess(d_2seq, "treatment", "R", "auclast")
+  )
+  expect_s3_class(res_2seq, "be_assess")
+})
+
+test_that("be_assess warns once for an aliased pair in a multi-arm pairwise comparison", {
+  skip_if_no_be_mixed()
+
+  subj_eff <- c(
+    -0.28, -0.22, -0.18, -0.12, -0.07, -0.02,
+     0.02,  0.07,  0.12,  0.18,  0.22,  0.28
+  )
+  eps3 <- c(
+    -0.04, 0.03, 0.01,  0.02, -0.05, 0.03,  -0.01, 0.04, -0.03,
+     0.05, -0.02, -0.03, -0.03, 0.01, 0.02,  0.01, -0.01, 0.00,
+     0.03, -0.02, -0.01, -0.04, 0.05, -0.01,  0.02, -0.03, 0.01,
+    -0.02, 0.04, -0.02,  0.01, -0.04, 0.03,  0.00, 0.00, 0.00
+  )
+  # T1 is given only in period 2 (aliased with period vs R), while T2 vs R is a
+  # clean two-sequence crossover in periods 1 and 3.
+  d3 <- rbind(
+    data.frame(
+      subject = rep(1:6, each = 3L),
+      sequence = "RT1T2",
+      period = rep(1:3, 6L),
+      treatment = rep(c("R", "T1", "T2"), 6L),
+      stringsAsFactors = FALSE
+    ),
+    data.frame(
+      subject = rep(7:12, each = 3L),
+      sequence = "T2T1R",
+      period = rep(1:3, 6L),
+      treatment = rep(c("T2", "T1", "R"), 6L),
+      stringsAsFactors = FALSE
+    )
+  )
+  d3$PPTESTCD <- "auclast"
+  d3$PPORRESU <- "hr*ng/mL"
+  d3$PPORRES <- exp(
+    log(100) +
+      subj_eff[d3$subject] +
+      ifelse(
+        d3$treatment == "T1", log(1.08),
+        ifelse(d3$treatment == "T2", log(1.04), 0)
+      ) +
+      ifelse(d3$period == 2L, 0.05, ifelse(d3$period == 3L, -0.03, 0)) +
+      eps3
+  )
+
+  out <- suppressMessages(
+    collect_be_warnings(
+      be_assess(d3, "treatment", "R", "auclast", comparison = "pairwise")
+    )
+  )
+  alias_idx <- which(vapply(
+    out$warnings, inherits, logical(1),
+    what = "pknca_warning_be_trt_aliased_period"
+  ))
+  expect_identical(length(alias_idx), 1L)
+  msg <- conditionMessage(out$warnings[[alias_idx]])
+  expect_match(msg, "Endpoint 'auclast' ('T1' vs 'R')", fixed = TRUE)
+  expect_false(grepl("T2", msg, fixed = TRUE))
+
+  res <- out$value
+  expect_identical(res$test, c("T1", "T2"))
+  expect_equal(res$gmr_percent, c(115.25317463, 104), tolerance = 1e-6)
+  expect_equal(res$ci_lower, c(111.84063541, 101.91376024), tolerance = 1e-6)
+  expect_equal(res$ci_upper, c(118.76983902, 106.12894642), tolerance = 1e-6)
+})
+
+test_that("be_assess and be_compare warn once on a one-sequence replicate design", {
+  skip_if_no_be_mixed()
+
+  set.seed(123)
+  d_rtrt <- data.frame(
+    subject = rep(1:12, each = 4L),
+    sequence = "RTRT",
+    period = rep(1:4, 12L),
+    treatment = rep(c("R", "T", "R", "T"), 12L),
+    PPTESTCD = "cmax",
+    PPORRESU = "ng/mL",
+    stringsAsFactors = FALSE
+  )
+  subj_eff <- stats::rnorm(12L, sd = 0.3)
+  d_rtrt$PPORRES <- exp(
+    log(100) +
+      ifelse(d_rtrt$treatment == "T", 0.05, 0) +
+      subj_eff[d_rtrt$subject] +
+      stats::rnorm(nrow(d_rtrt), sd = 0.45)
+  )
+
+  ema_out <- suppressMessages(
+    collect_be_warnings(
+      be_assess(d_rtrt, "treatment", "R", "cmax", regulator = "EMA")
+    )
+  )
+  expect_identical(
+    sum(vapply(
+      ema_out$warnings, inherits, logical(1),
+      what = "pknca_warning_be_trt_aliased_period"
+    )),
+    1L
+  )
+  expect_identical(ema_out$value$rule, "ABEL")
+
+  # FDA RSABE path fits auxiliary lmer for arm means and must still warn once.
+  fda_out <- suppressMessages(
+    collect_be_warnings(
+      be_assess(d_rtrt, "treatment", "R", "cmax", regulator = "FDA")
+    )
+  )
+  expect_identical(
+    sum(vapply(
+      fda_out$warnings, inherits, logical(1),
+      what = "pknca_warning_be_trt_aliased_period"
+    )),
+    1L
+  )
+  expect_identical(fda_out$value$rule, "RSABE")
+
+  # be_compare collapses the warning across regulators to one.
+  cmp_out <- suppressMessages(
+    collect_be_warnings(
+      be_compare(
+        d_rtrt, "treatment", "R", "cmax",
+        regulators = c("ABE", "EMA", "FDA")
+      )
+    )
+  )
+  expect_identical(
+    sum(vapply(
+      cmp_out$warnings, inherits, logical(1),
+      what = "pknca_warning_be_trt_aliased_period"
+    )),
+    1L
+  )
+  expect_identical(cmp_out$value$regulator, c("ABE", "EMA", "FDA"))
+
+  # Low-variability one-sequence replicate: unscaled FDA/NTID and ABE + isc
+  # error without reporting a ratio, so they emit no period-aliasing warning.
+  d_rtrt_lo <- d_rtrt
+  set.seed(123)
+  subj_lo <- stats::rnorm(12L, sd = 0.3)
+  d_rtrt_lo$PPORRES <- exp(
+    log(100) +
+      ifelse(d_rtrt_lo$treatment == "T", 0.05, 0) +
+      subj_lo[d_rtrt_lo$subject] +
+      stats::rnorm(nrow(d_rtrt_lo), sd = 0.15)
+  )
+  expect_no_warning(
+    expect_error(
+      suppressMessages(
+        be_assess(d_rtrt_lo, "treatment", "R", "cmax", regulator = "FDA")
+      ),
+      class = "pknca_error_be_fda_model_unavailable"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      suppressMessages(
+        be_assess(
+          d_rtrt_lo, "treatment", "R", "cmax",
+          regulator = "ABE", model_type = "isc"
+        )
+      ),
+      class = "pknca_error_be_estimate_not_finite"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      suppressMessages(
+        be_assess(d_rtrt_lo, "treatment", "R", "cmax", regulator = "NTID")
+      ),
+      class = "pknca_error_be_fda_model_unavailable"
+    )
+  )
+  # Descriptive + isc with failed FDA mixed model reports NA gmr_percent, so no
+  # aliasing warning is signaled.
+  expect_no_warning(
+    desc_isc <- suppressMessages(
+      be_assess(
+        d_rtrt_lo, "treatment", "R", "cmax",
+        regulator = "descriptive", model_type = "isc"
+      )
+    )
+  )
+  expect_true(is.na(desc_isc$gmr_percent))
+  # be_compare() with FDA first (fails, populates lmer_cache) and ABE second
+  # (succeeds from lmer_cache) still emits the aliasing warning once.
+  cmp_lo <- suppressMessages(
+    collect_be_warnings(
+      be_compare(
+        d_rtrt_lo, "treatment", "R", "cmax",
+        regulators = c("FDA", "ABE")
+      )
+    )
+  )
+  expect_identical(cmp_lo$value$regulator, "ABE")
+  expect_identical(
+    sum(vapply(
+      cmp_lo$warnings, inherits, logical(1),
+      what = "pknca_warning_be_trt_aliased_period"
+    )),
+    1L
+  )
+  # be_compare() when every regulator fails emits no period-aliasing warning.
+  cmp_fail_box <- new.env(parent = emptyenv())
+  cmp_fail_box$warnings <- list()
+  expect_error(
+    suppressMessages(
+      withCallingHandlers(
+        be_compare(d_rtrt_lo, "treatment", "R", "cmax", regulators = "FDA"),
+        warning = purrr::partial(record_be_warning, box = cmp_fail_box)
+      )
+    ),
+    class = "pknca_error_be_no_frameworks"
+  )
+  expect_identical(
+    sum(vapply(
+      cmp_fail_box$warnings, inherits, logical(1),
+      what = "pknca_warning_be_trt_aliased_period"
+    )),
+    0L
+  )
+})
+
+test_that("parallel designs never signal pknca_warning_be_trt_aliased_period", {
+  skip_if_not_installed("emmeans")
+
+  d_par <- generate_be_parallel(
+    effect = c(R = 0, T = log(1.10)), sd = c(R = 0.20, T = 0.30)
+  )
+  expect_no_warning(
+    be_assess(d_par, "treatment", "R", "auclast")
+  )
+  expect_no_warning(
+    be_assess(d_par, "treatment", "R", "auclast", model_type = "gls")
+  )
+
+  # Even if a parallel design carries distinct period labels per arm, period
+  # does not enter the parallel model, so no aliasing warning is signaled.
+  d_par_per <- d_par
+  d_par_per$period <- ifelse(d_par_per$treatment == "R", 1L, 2L)
+  expect_no_warning(
+    be_assess(d_par_per, "treatment", "R", "auclast")
+  )
+
+  # Repeated-measures parallel design (RR/TT) compares arms in both periods.
+  skip_if_no_be_mixed()
+  d_rrtt <- make_be_sequences(
+    list(RR = c("R", "R"), TT = c("T", "T")), c(12L, 12L)
+  )
+  set.seed(20261225)
+  d_rrtt$PPTESTCD <- "auclast"
+  d_rrtt$PPORRESU <- "hr*ng/mL"
+  d_rrtt$PPORRES <- exp(
+    log(100) + ifelse(d_rrtt$treatment == "T", log(1.05), 0) +
+      stats::rnorm(nrow(d_rrtt), sd = 0.15)
+  )
+  expect_no_warning(
+    be_assess(d_rrtt, "treatment", "R", "auclast")
+  )
+})
+
+test_that(".be_trt_aliased_period handles degenerate inputs cleanly", {
+  d_1seq <- make_be_1seq_2x2()
+  ds <- be_dataset(d_1seq, "treatment", "R", "auclast")$data
+
+  # Empty data frame
+  expect_no_warning(
+    expect_null(PKNCA:::.be_trt_aliased_period(ds[0L, ]))
+  )
+  # Single row
+  expect_no_warning(
+    expect_null(PKNCA:::.be_trt_aliased_period(ds[1L, ]))
+  )
+  # Single treatment
+  expect_no_warning(
+    expect_null(PKNCA:::.be_trt_aliased_period(ds[ds$.trt == "R", ]))
+  )
+  # All-NA period
+  ds_naper <- ds
+  ds_naper$.period <- factor(rep(NA_character_, nrow(ds_naper)))
+  expect_no_warning(
+    expect_null(PKNCA:::.be_trt_aliased_period(ds_naper))
+  )
+  # Aliased one-sequence design returns aliased arm(s) and reference level
+  expect_no_warning(
+    expect_equal(
+      PKNCA:::.be_trt_aliased_period(PKNCA:::.be_prepare_model_data(ds)),
+      list(aliased = "T", ref_level = "R")
+    )
+  )
+
+  # Direct 3-stage pipeline warns only at be_table() when a ratio is reported.
+  skip_if_no_be_mixed()
+  expect_no_warning(
+    fit_1seq <- suppressMessages(be_fit_model_single(ds, "lmer"))
+  )
+  expect_no_warning(
+    p_1seq <- be_extract_param(fit_1seq, ds)
+  )
+  p_1seq$endpoint <- "auclast"
+  expect_warning(
+    tbl_1seq <- be_table(p_1seq, "ABE"),
+    regexp = "Endpoint 'auclast' ('T' vs 'R')",
+    fixed = TRUE,
+    class = "pknca_warning_be_trt_aliased_period"
+  )
+  expect_equal(tbl_1seq$gmr_percent, 110, tolerance = 1e-8)
+
+  # Missing endpoint label in a direct be_table() call uses fallback prefix.
+  p_na_ep <- p_1seq
+  p_na_ep$endpoint <- NA_character_
+  expect_warning(
+    be_table(p_na_ep, "ABE"),
+    regexp = "Treatment comparison ('T' vs 'R')",
+    fixed = TRUE,
+    class = "pknca_warning_be_trt_aliased_period"
+  )
+
+  # Degenerate inputs to .be_signal_aliased_period() emit no warning.
+  expect_no_warning(PKNCA:::.be_signal_aliased_period(tbl_1seq, NULL))
+  expect_no_warning(PKNCA:::.be_signal_aliased_period(tbl_1seq[0L, ], attr(p_1seq, "aliased_period")))
+  tbl_na <- tbl_1seq
+  tbl_na$gmr_percent <- NA_real_
+  expect_no_warning(PKNCA:::.be_signal_aliased_period(tbl_na, attr(p_1seq, "aliased_period")))
+})

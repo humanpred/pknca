@@ -274,6 +274,13 @@ ANOVA).  Two-arm studies give identical estimates under both options.
 Sparse bootstraps have no joint multi-arm model, so only \code{"pairwise"} is
 supported for \code{PKNCAresults_sparse_bootstrap}.
 
+When a crossover or replicate design does not allow the treatment effect to
+be separated from the period (and sequence) effects -- for example, when
+every subject receives the same sequence -- \code{be_assess()} keeps returning
+its ratio and confidence interval and signals a warning of class
+\code{pknca_warning_be_trt_aliased_period} naming the affected endpoint and
+comparison, noting that the reported ratio includes any period effect.
+
 For the results of a sparse bootstrap (Shen and Machado 2017; see
 \code{\link[=sparse_bootstrap]{sparse_bootstrap()}}), there is one estimate per treatment, from the sparse
 data, rather than one per subject.  The ratio of the test and reference

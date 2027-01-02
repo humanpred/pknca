@@ -1785,6 +1785,137 @@ print.be_within_var <- function(x, ...) {
   all(is.finite(diff_val)) && max(abs(diff_val)) <= tol
 }
 
+# Build the covariate-free fixed-effects design matrix of `ds_ep` (from
+# .be_model_formula()), its full-rank column indices `keep`, each test-arm
+# contrast vector versus the reference, and whether each contrast is estimable
+# separately from the design's period and sequence terms.
+.be_design_trt_contrasts <- function(ds_ep) {
+  ds_nocov <- ds_ep[, !startsWith(names(ds_ep), ".cov_"), drop = FALSE]
+  fixed <- .be_model_formula(ds_nocov, random = FALSE)
+  rhs_terms <- stats::delete.response(stats::terms(fixed))
+  mf <- stats::model.frame(rhs_terms, data = ds_nocov)
+  trms <- stats::terms(mf)
+  X_full <- stats::model.matrix(trms, data = mf)
+  qx <- qr(X_full)
+  keep <- sort(qx$pivot[seq_len(qx$rank)])
+  ref_level <- levels(ds_nocov$.trt)[1L]
+  test_levels <- levels(ds_nocov$.trt)[-1L]
+  cvecs <- stats::setNames(
+    vector("list", length(test_levels)),
+    test_levels
+  )
+  estimable <- stats::setNames(logical(length(test_levels)), test_levels)
+  for (tl in test_levels) {
+    cvec <- .be_trt_contrast_vec(
+      trms, mf, test_level = tl, reference_value = ref_level
+    )
+    cvecs[[tl]] <- cvec
+    estimable[[tl]] <- .be_contrast_estimable(X_full, cvec, keep)
+  }
+  list(
+    X_full = X_full,
+    keep = keep,
+    ref_level = ref_level,
+    cvecs = cvecs,
+    estimable = estimable
+  )
+}
+
+# Identify treatment contrasts in `ds_ep` that cannot be separated from the
+# period (and sequence) terms of the design model.  Returns NULL when no
+# contrast is aliased (including parallel designs with one observation per
+# subject and single-period designs), or list(aliased, ref_level).
+.be_trt_aliased_period <- function(ds_ep) {
+  if (
+    nrow(ds_ep) == 0L ||
+      nlevels(droplevels(ds_ep$.trt)) < 2L ||
+      .be_is_parallel(ds_ep) ||
+      nlevels(droplevels(ds_ep$.period)) <= 1L
+  ) {
+    return(NULL)
+  }
+  des <- .be_design_trt_contrasts(ds_ep)
+  aliased <- names(des$estimable)[!des$estimable]
+  if (length(aliased) == 0L) {
+    return(NULL)
+  }
+  list(aliased = aliased, ref_level = des$ref_level)
+}
+
+# Signal `pknca_warning_be_trt_aliased_period` naming `endpoint` (when
+# non-empty) and the aliased treatment comparison(s) against `ref_level`.
+.be_warn_trt_aliased_period <- function(aliased, ref_level, endpoint = "") {
+  pair_str <- sprintf(
+    "%s vs '%s'",
+    paste(sprintf("'%s'", aliased), collapse = ", "),
+    ref_level
+  )
+  prefix <-
+    if (nzchar(endpoint)) {
+      sprintf("Endpoint '%s' (%s)", endpoint, pair_str)
+    } else {
+      sprintf("Treatment comparison (%s)", pair_str)
+    }
+  rlang::warn(
+    sprintf(
+      paste(
+        "%s: treatment cannot be separated from period, so the reported ratio",
+        "includes any period effect (for example, every subject has the same",
+        "sequence)."
+      ),
+      prefix
+    ),
+    class = "pknca_warning_be_trt_aliased_period"
+  )
+}
+
+# Signal `pknca_warning_be_trt_aliased_period` for each aliasing record in
+# `aliased_period` whose endpoint and test arm(s) have a finite reported ratio
+# in `tbl`.
+.be_signal_aliased_period <- function(tbl, aliased_period) {
+  if (
+    is.null(aliased_period) ||
+      length(aliased_period) == 0L ||
+      nrow(tbl) == 0L
+  ) {
+    return(invisible(NULL))
+  }
+  tbl_ep <- as.character(tbl$endpoint)
+  tbl_test <- as.character(tbl$test)
+  tbl_ok <- is.finite(tbl$gmr_percent)
+  for (entry in aliased_period) {
+    ep <- entry$endpoint
+    if (is.null(ep) || is.na(ep)) {
+      ep_rows <- tbl_test %in% entry$aliased & tbl_ok
+      if (!any(ep_rows)) {
+        next
+      }
+      for (e_i in unique(tbl_ep[ep_rows])) {
+        mask <-
+          if (is.na(e_i)) {
+            is.na(tbl_ep) & tbl_ok
+          } else {
+            !is.na(tbl_ep) & tbl_ep == e_i & tbl_ok
+          }
+        reported <- entry$aliased[entry$aliased %in% tbl_test[mask]]
+        .be_warn_trt_aliased_period(
+          reported, entry$ref_level,
+          endpoint = if (is.na(e_i)) "" else e_i
+        )
+      }
+    } else {
+      mask <- !is.na(tbl_ep) & tbl_ep == ep & tbl_ok
+      reported <- entry$aliased[entry$aliased %in% tbl_test[mask]]
+      if (length(reported) > 0L) {
+        .be_warn_trt_aliased_period(
+          reported, entry$ref_level, endpoint = ep
+        )
+      }
+    }
+  }
+  invisible(NULL)
+}
+
 # Extract the log-scale treatment contrast (`test_level` minus
 # `reference_value`), its variance, standard error, and degrees of freedom
 # from a fitted `lm` model using a contrast vector applied to `coef()` and
@@ -2690,7 +2821,8 @@ be_fit_model_single <- function(ds_ep,
     fit,
     class = "be_fit",
     units = units,
-    comparison = comparison
+    comparison = comparison,
+    aliased_period = .be_trt_aliased_period(sub_ep)
   )
 }
 
@@ -2969,6 +3101,7 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
   ep_label <- paste(unique(as.character(ds_ep$PPTESTCD)), collapse = ", ")
   top_units <- .be_endpoint_unit(attr(fit, "units"), ep_label)
   rows <- vector("list", length(split_ep$sets))
+  aliased_list <- list()
   for (i in seq_along(split_ep$sets)) {
     tl <- names(split_ep$sets)[i]
     sub_fit <- fit$pairs[[tl]]
@@ -2985,9 +3118,16 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
     rows[[i]] <- .be_extract_param_one(
       sub_fit, split_ep$sets[[i]], alpha = alpha, lmer_cache = lmer_cache
     )
+    ap <- attr(sub_fit, "aliased_period")
+    if (!is.null(ap)) {
+      aliased_list[[length(aliased_list) + 1L]] <- ap
+    }
   }
   out <- do.call(rbind, rows)
   rownames(out) <- NULL
+  if (length(aliased_list) > 0L) {
+    attr(out, "aliased_period") <- aliased_list
+  }
   out
 }
 
@@ -3047,6 +3187,10 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
   out$sw_ratio_ci_upper <- .be_sw_ratio_ci_upper(out$sw_ratio, out$df_wt, out$df_wr, alpha)
   out$isc_sw_ratio <- .be_sw_ratio(out$isc_swt, out$isc_swr)
   out$isc_sw_ratio_ci_upper <- .be_sw_ratio_ci_upper(out$isc_sw_ratio, out$isc_df_wt, out$isc_df_wr, alpha)
+  ap <- attr(fit, "aliased_period")
+  if (!is.null(ap)) {
+    attr(out, "aliased_period") <- list(ap)
+  }
   out
 }
 
@@ -3563,6 +3707,7 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
   if (!reg$decision) {
     out <- out[, setdiff(names(out), c("rule", "limit_lower", "limit_upper", "criterion", "pass")), drop = FALSE]
   }
+  .be_signal_aliased_period(out, attr(params, "aliased_period"))
   out
 }
 
@@ -3765,6 +3910,7 @@ be_fit_models <- function(object, reference_col, reference_value,
   }
 
   params <- list()
+  aliased_period <- list()
   ep_repeated <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
   ep_fda <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
   for (ep in ds$endpoints) {
@@ -3787,9 +3933,19 @@ be_fit_models <- function(object, reference_col, reference_value,
       comparison = comparison, lmer_cache = lmer_cache
     )
     p$endpoint <- ep
+    ap <- attr(p, "aliased_period")
+    if (!is.null(ap)) {
+      for (entry in ap) {
+        entry$endpoint <- ep
+        aliased_period[[length(aliased_period) + 1L]] <- entry
+      }
+    }
     params[[length(params) + 1]] <- p
   }
   all_params <- do.call(rbind, params)
+  if (length(aliased_period) > 0L) {
+    attr(all_params, "aliased_period") <- aliased_period
+  }
   row_design <-
     if (
       !user_design &&
@@ -4337,6 +4493,13 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' Sparse bootstraps have no joint multi-arm model, so only `"pairwise"` is
 #' supported for `PKNCAresults_sparse_bootstrap`.
 #'
+#' When a crossover or replicate design does not allow the treatment effect to
+#' be separated from the period (and sequence) effects -- for example, when
+#' every subject receives the same sequence -- `be_assess()` keeps returning
+#' its ratio and confidence interval and signals a warning of class
+#' `pknca_warning_be_trt_aliased_period` naming the affected endpoint and
+#' comparison, noting that the reported ratio includes any period effect.
+#'
 #' For the results of a sparse bootstrap (Shen and Machado 2017; see
 #' [sparse_bootstrap()]), there is one estimate per treatment, from the sparse
 #' data, rather than one per subject.  The ratio of the test and reference
@@ -4631,7 +4794,8 @@ print.summary_be_assess <- function(x, ...) {
 .be_compare_collapsed_warnings <- c(
   "pknca_warning_be_units_missing",
   "pknca_warning_be_few_replicated_subjects",
-  "pknca_warning_be_nonpositive_dropped"
+  "pknca_warning_be_nonpositive_dropped",
+  "pknca_warning_be_trt_aliased_period"
 )
 
 # Keep a warning whose class matches `classes` in `collector` and muffle it.

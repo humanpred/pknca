@@ -390,7 +390,14 @@ test_that(".be_isc with a single sequence is the mean of the contrasts", {
   # (treatment is aliased with period in the fixed-effects ANOVA), which needs
   # the suggested packages.
   skip_if_no_be_mixed()
-  abe <- suppressMessages(be_assess(be_replicate_long(d), "treatment", "R", "auclast", regulator = "ABE"))
+  expect_warning(
+    abe <- suppressMessages(
+      be_assess(
+        be_replicate_long(d), "treatment", "R", "auclast", regulator = "ABE"
+      )
+    ),
+    class = "pknca_warning_be_trt_aliased_period"
+  )
   expect_equal(abe$gmr_percent, 100 * exp(mean(ilat)), tolerance = 1e-8)
 })
 
@@ -1831,11 +1838,14 @@ test_that("contrast helpers handle non-default contrasts, aliasing, and degenera
   expect_equal(ctr_sas$variance, 0.005, tolerance = 1e-12)
 
   # Aliased treatment (single-sequence crossover) errors with the classed
-  # condition under non-default session contrasts.
+  # condition under non-default session contrasts without emitting the
+  # period-aliasing warning.
   d_alias <- d_exact[d_exact$sequence == "01", , drop = FALSE]
-  expect_error(
-    be_assess(d_alias, "treatment", "0", "auclast", model_type = "anova"),
-    class = "pknca_error_be_trt_not_estimable"
+  expect_no_warning(
+    expect_error(
+      be_assess(d_alias, "treatment", "0", "auclast", model_type = "anova"),
+      class = "pknca_error_be_trt_not_estimable"
+    )
   )
   w_alias <- data.frame(
     .subject = factor(d_alias$subject),
@@ -3158,21 +3168,26 @@ test_that("be_fit_model_single anova and isc preserve fit$model and degenerate-a
   )
 
   # Single-sequence 2x2 crossover (treatment aliased with period) fits at fit
-  # time with .logval ~ .period + .trt and fails at extraction time.
+  # time with .logval ~ .period + .trt and fails at extraction time without
+  # emitting the period-aliasing warning.
   d_1seq <- be_replicate_long(
     generate_be_replicate(nsub = 16, seed = 20261221, design = "2x2"),
     "auclast"
   )
   d_1seq <- d_1seq[d_1seq$sequence == "TR", , drop = FALSE]
   ds_1seq <- be_dataset(d_1seq, "treatment", "R", "auclast")$data
-  fit_1seq <- be_fit_model_single(ds_1seq, "anova", scaling = FALSE)
+  expect_no_warning(
+    fit_1seq <- be_fit_model_single(ds_1seq, "anova", scaling = FALSE)
+  )
   expect_identical(
     attr(stats::terms(fit_1seq$model), "term.labels"),
     c(".period", ".trt")
   )
-  expect_error(
-    be_extract_param(fit_1seq, ds_1seq, alpha = 0.10),
-    class = "pknca_error_be_trt_not_estimable"
+  expect_no_warning(
+    expect_error(
+      be_extract_param(fit_1seq, ds_1seq, alpha = 0.10),
+      class = "pknca_error_be_trt_not_estimable"
+    )
   )
 })
 
