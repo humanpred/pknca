@@ -1,74 +1,198 @@
-#' Find the first occurrence of an operator in a formula and return
-#' the left, right, or both sides of the operator.
+#' Expected formula structure description for error messages
 #'
-#' @param x The formula to parse
-#' @param op The operator to search for (e.g. `+`, `-`, `*`, `/`, ...)
-#' @param side Which side of the operator would you like to see: 'left',
-#'   'right', or 'both'.
-#' @returns The side of the operator requested, NA if requesting the left side
-#'   of a unary operator, and NULL if the operator is not found.
-#' @family Formula parsing
-findOperator <- function(x, op, side) {
-  side <- match.arg(tolower(side),
-                    choices=c("left", "right", "both"))
-  if (inherits(x, "name")) {
-    # This is a specific variable, we never found the operator going
-    # down this branch of the tree.
-    return(NULL)
-  } else if (is.null(x)) {
-    return(NULL)
-  } else if (inherits(x, "call") ||
-             inherits(x, "formula") ||
-             inherits(x, "(")) {
-    # This is all or part of a formula
-    op <- as.name(op)
-    if (identical(x[[1]], op)) {
-      # We found the operator
-      if (length(x) == 1) {
-        rlang::abort("call or formula with length 1 found after finding the operator, unknown how to proceed", class = "pknca_error_formula_length1_after_op")  # nocov
-      } else if (length(x) == 2) {
-        # Unary operators have a right hand side only
-        if (side == "left") {
-          return(NA)
-        } else if (side == "right") {
-          return(x[[2]])
-        } else if (side == "both") {
-          return(x)
-        }
-        rlang::abort("Unknown side with a found unary operator", class = "pknca_error_unknown_side_unary")  # nocov
-      } else if (length(x) == 3) {
-        # Binary operator
-        if (side == "left") {
-          return(x[[2]])
-        } else if (side == "right") {
-          return(x[[3]])
-        } else if (side == "both") {
-          return(x)
-        }
-        rlang::abort("Unknown side with a found binary operator", class = "pknca_error_unknown_side_binary")  # nocov
-      }
-    } else {
-      # Go down the left then right side of the tree
-      if (length(x) == 1)
-        rlang::abort(
-          "call or formula with length 1 found without finding the operator, unknown how to proceed",
-          class = "pknca_error_formula_length1_no_op"
-        )
-      # First search the left side
-      ret <- findOperator(x[[2]], op, side)
-      if ((identical(ret, NA) ||
-           is.null(ret)) &&
-          length(x) == 3)
-        ret <- findOperator(x[[3]], op, side)
-    }
+#' @returns A single character string describing the supported formula
+#'   structure.
+#' @keywords Internal
+#' @noRd
+formula_expected_structure <- function() {
+  paste0(
+    "Expected a formula of the form ",
+    "`dep ~ indep | group1 + group2 / group3` ",
+    "(where `dep` may be omitted or `.`, `indep` may be `.`, ",
+    "groups after `|` are column names joined with `+` and at most one `/`, ",
+    "each column name appears at most once, ",
+    "and parentheses, function calls, numbers, and other operators are not ",
+    "supported)."
+  )
+}
+
+#' Abort when a formula does not match the supported structure
+#'
+#' @param part The expression that does not fit the supported structure.
+#' @param detail Short description of the violated rule.
+#' @keywords Internal
+#' @noRd
+abort_formula_structure <- function(part, detail) {
+  rlang::abort(
+    sprintf(
+      "Unsupported formula structure (%s): '%s'. %s",
+      detail,
+      deparse1(part),
+      formula_expected_structure()
+    ),
+    class = "pknca_error_formula_structure"
+  )
+}
+
+#' Check whether an AST node is a valid column name symbol
+#'
+#' @param expr An AST node from a formula.
+#' @param allow_dot Logical; if `TRUE`, `.` is also accepted.
+#' @returns A single logical value.
+#' @keywords Internal
+#' @noRd
+is_formula_symbol <- function(expr, allow_dot = FALSE) {
+  if (!is.symbol(expr)) {
+    return(FALSE)
+  }
+  nm <- as.character(expr)
+  if (!nzchar(nm)) {
+    return(FALSE)
+  }
+  allow_dot || !identical(nm, ".")
+}
+
+#' Parse a formula slot that accepts a single column name or `.`
+#'
+#' @param expr An AST node for the left-hand or right-hand slot.
+#' @param detail Error detail when `expr` is not a valid single column name or
+#'   `.`.
+#' @returns A character vector of length 0 (for `.`) or 1 (the column name).
+#' @keywords Internal
+#' @noRd
+parse_formula_single_col <- function(expr, detail) {
+  if (!is_formula_symbol(expr, allow_dot = TRUE)) {
+    abort_formula_structure(expr, detail)
+  }
+  nm <- as.character(expr)
+  if (identical(nm, ".")) {
+    character()
   } else {
-    # This should not happen-- find the class that the object is
-    rlang::abort(
-      sprintf("Cannot handle class %s", paste(class(x), collapse = ", ")),
-      class = "pknca_error_unhandled_class"
+    nm
+  }
+}
+
+#' Split binary `+` expressions left-to-right without descending into calls
+#'
+#' @param expr An AST node from the grouping side of a formula.
+#' @returns A list of additive term expressions in left-to-right order.
+#' @keywords Internal
+#' @noRd
+formula_split_plus <- function(expr) {
+  if (
+    is.call(expr) &&
+      identical(expr[[1L]], quote(`+`)) &&
+      length(expr) == 3L
+  ) {
+    c(formula_split_plus(expr[[2L]]), formula_split_plus(expr[[3L]]))
+  } else {
+    list(expr)
+  }
+}
+
+#' Parse the grouping expression after `|`
+#'
+#' @param expr An AST node representing the grouping part of a formula.
+#' @returns A list with `groups`, `groups_left_of_slash`, and
+#'   `groups_right_of_slash`.
+#' @keywords Internal
+#' @noRd
+parse_formula_groups <- function(expr) {
+  terms <- formula_split_plus(expr)
+  group_detail <- paste0(
+    "groups after '|' must be column names joined with '+' ",
+    "and at most one '/'"
+  )
+  slash_detail <- "groups after '|' may contain at most one '/'"
+  slash_idx <- NA_integer_
+  slash_left <- character()
+  slash_right <- character()
+  plain_names <- character(length(terms))
+
+  for (i in seq_along(terms)) {
+    term <- terms[[i]]
+    if (is_formula_symbol(term, allow_dot = FALSE)) {
+      plain_names[i] <- as.character(term)
+    } else if (
+      is.call(term) &&
+        identical(term[[1L]], quote(`/`)) &&
+        length(term) == 3L
+    ) {
+      if (!is.na(slash_idx)) {
+        abort_formula_structure(expr, slash_detail)
+      }
+      left_node <- term[[2L]]
+      right_node <- term[[3L]]
+      has_nested_slash <-
+        (is.call(left_node) && identical(left_node[[1L]], quote(`/`))) ||
+        (is.call(right_node) && identical(right_node[[1L]], quote(`/`)))
+      if (has_nested_slash) {
+        abort_formula_structure(term, slash_detail)
+      }
+      if (!is_formula_symbol(left_node, allow_dot = FALSE)) {
+        abort_formula_structure(left_node, group_detail)
+      }
+      if (!is_formula_symbol(right_node, allow_dot = FALSE)) {
+        abort_formula_structure(right_node, group_detail)
+      }
+      slash_idx <- i
+      slash_left <- as.character(left_node)
+      slash_right <- as.character(right_node)
+    } else {
+      abort_formula_structure(term, group_detail)
+    }
+  }
+
+  if (is.na(slash_idx)) {
+    list(
+      groups = plain_names,
+      groups_left_of_slash = character(),
+      groups_right_of_slash = character()
+    )
+  } else {
+    before <- if (slash_idx > 1L) {
+      plain_names[seq_len(slash_idx - 1L)]
+    } else {
+      character()
+    }
+    after <- if (slash_idx < length(terms)) {
+      plain_names[seq.int(slash_idx + 1L, length(terms))]
+    } else {
+      character()
+    }
+    list(
+      groups = character(),
+      groups_left_of_slash = c(before, slash_left),
+      groups_right_of_slash = c(slash_right, after)
     )
   }
-  ret
+}
+
+#' Assert that no column name is repeated across formula slots
+#'
+#' @param form The formula being parsed, shown in the error message.
+#' @param cols Character vector of all column names extracted from `form`.
+#' @returns `invisible(NULL)` when all column names are unique.
+#' @keywords Internal
+#' @noRd
+assert_formula_unique_cols <- function(form, cols) {
+  repeated <- unique(cols[duplicated(cols)])
+  if (length(repeated) > 0L) {
+    label <- if (length(repeated) == 1L) {
+      "repeated column name"
+    } else {
+      "repeated column names"
+    }
+    abort_formula_structure(
+      form,
+      sprintf(
+        "%s: %s",
+        label,
+        paste(sprintf("'%s'", repeated), collapse = ", ")
+      )
+    )
+  }
+  invisible(NULL)
 }
 
 #' Convert a formula representation to the columns for input data
@@ -77,40 +201,84 @@ findOperator <- function(x, op, side) {
 #'   into its parts
 #' @returns A list of column names for various formula parts
 #' @keywords Internal
-#' @family Formula parsing
 parse_formula_to_cols <- function(form) {
   if (!inherits(form, "formula")) {
-    form <- try({stats::as.formula(form)}, silent = TRUE)
+    if (is.character(form) && length(form) != 1L) {
+      rlang::abort(
+        "form must be a formula or coercible into one",
+        class = "pknca_error_form_not_formula"
+      )
+    }
+    form <- try(stats::as.formula(form), silent = TRUE)
   }
-  if (!inherits(form, "formula")) {
-    rlang::abort("form must be a formula or coercible into one", class = "pknca_error_form_not_formula")
-  }
-  rhs_raw <- findOperator(form, "~", "right")
-  groups_raw <- findOperator(rhs_raw, "|", "right")
-  if (!is.null(groups_raw)) {
-    rhs <- findOperator(rhs_raw, "|", "left")
-  } else {
-    rhs <- rhs_raw
-  }
-  # groups_los_raw becomes the last variable to the left of the slash
-  groups_raw_c <- all.vars(groups_raw)
-  groups_los_raw <- all.vars(findOperator(groups_raw, "/", "left"))
-  if (length(groups_los_raw) > 0) {
-    groups <- character()
-    groups_los <- groups_raw_c[1:which(groups_raw_c == groups_los_raw)]
-    groups_ros <- setdiff(groups_raw_c, groups_los)
-  } else {
-    groups <- groups_raw_c
-    groups_los <- character()
-    groups_ros <- character()
-  }
-  ret <-
-    list(
-      lhs=setdiff(all.vars(findOperator(form, "~", "left")), "."),
-      rhs=setdiff(all.vars(rhs), "."),
-      groups=groups,
-      groups_left_of_slash=groups_los,
-      groups_right_of_slash=groups_ros
+  valid_tilde <-
+    inherits(form, "formula") &&
+    is.call(form) &&
+    identical(form[[1L]], quote(`~`)) &&
+    length(form) %in% c(2L, 3L)
+  if (!valid_tilde) {
+    rlang::abort(
+      "form must be a formula or coercible into one",
+      class = "pknca_error_form_not_formula"
     )
-  ret
+  }
+
+  if (length(form) == 2L) {
+    lhs <- character()
+    rhs_full <- form[[2L]]
+  } else {
+    lhs <- parse_formula_single_col(
+      form[[2L]],
+      "left of '~' must be a single column name, '.', or omitted"
+    )
+    rhs_full <- form[[3L]]
+  }
+
+  if (is.call(rhs_full) && identical(rhs_full[[1L]], quote(`|`))) {
+    if (length(rhs_full) != 3L) {
+      abort_formula_structure(rhs_full, "invalid '|' expression")
+    }
+    rhs_expr <- rhs_full[[2L]]
+    groups_expr <- rhs_full[[3L]]
+    if (is.call(rhs_expr) && identical(rhs_expr[[1L]], quote(`|`))) {
+      abort_formula_structure(rhs_full, "formula may contain at most one '|'")
+    }
+  } else {
+    rhs_expr <- rhs_full
+    groups_expr <- NULL
+  }
+
+  rhs <- parse_formula_single_col(
+    rhs_expr,
+    "right of '~' before '|' must be a single column name or '.'"
+  )
+
+  if (is.null(groups_expr)) {
+    group_parts <- list(
+      groups = character(),
+      groups_left_of_slash = character(),
+      groups_right_of_slash = character()
+    )
+  } else {
+    group_parts <- parse_formula_groups(groups_expr)
+  }
+
+  assert_formula_unique_cols(
+    form = form,
+    cols = c(
+      lhs,
+      rhs,
+      group_parts$groups,
+      group_parts$groups_left_of_slash,
+      group_parts$groups_right_of_slash
+    )
+  )
+
+  list(
+    lhs = lhs,
+    rhs = rhs,
+    groups = group_parts$groups,
+    groups_left_of_slash = group_parts$groups_left_of_slash,
+    groups_right_of_slash = group_parts$groups_right_of_slash
+  )
 }

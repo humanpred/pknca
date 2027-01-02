@@ -3,9 +3,10 @@
 #' @param data A data frame with time and the groups defined in `formula`.
 #' @param formula The formula defining the `dose.amount~time|groups` where
 #'   `time` is the time of the dosing and `dose.amount` is the amount
-#'   administered at that time (see Details).  The `time` may be numeric, or
-#'   it may be a date-time (POSIXct) or a date (Date) when the concentration
-#'   time is too (see the "Date-time input" section of [PKNCAconc()]).
+#'   administered at that time (see Details and the "Formula structure"
+#'   section).  The `time` may be numeric, or it may be a date-time (POSIXct)
+#'   or a date (Date) when the concentration time is too (see the "Date-time
+#'   input" section of [PKNCAconc()]).
 #' @param route Define the route of administration.  The value may be either a
 #'   column name from the `data` (checked first) or a character string of either
 #'   `"extravascular"` or `"intravascular"` (checked second).  If given as a
@@ -56,6 +57,7 @@
 #'   later (for example by `mutate()`).  A zero or missing amount is allowed,
 #'   and a row excluded with `exclude` is not checked.  A dose column that is
 #'   not numeric is not checked here.
+#' @inheritSection PKNCAconc Formula structure
 #' @family PKNCA objects
 #' @export
 PKNCAdose <- function(data, ...)
@@ -95,52 +97,42 @@ PKNCAdose.data.frame <- function(data, formula, route, rate, duration,
   # Verify that all the variables in the formula are columns in the data.
   parsed_form_raw <- parse_formula_to_cols(form = formula)
   if (length(parsed_form_raw$groups_left_of_slash) > 0) {
-    rlang::abort("formula for PKNCAdose may not include a slash", class = "pknca_error_formula_slash")
+    rlang::abort(
+      "formula for PKNCAdose may not include a slash",
+      class = "pknca_error_formula_slash"
+    )
   }
   assert_group_cols_not_ref(parsed_form_raw$groups)
-  parsed_form_groups <-
-    if (length(parsed_form_raw$groups) > 0) {
-      list(
-        group_vars=parsed_form_raw$groups,
-        group_analyte=character()
-      )
-    } else {
-      list(
-        group_vars=parsed_form_raw$groups_left_of_slash,
-        group_analyte=parsed_form_raw$groups_right_of_slash
-      )
-    }
   parsed_form <-
     list(
       dose = parsed_form_raw$lhs,
       time = parsed_form_raw$rhs,
-      groups = parsed_form_groups
+      groups = list(
+        group_vars = parsed_form_raw$groups,
+        group_analyte = character()
+      )
     )
-  # Check for variable existence and length
-  if (!(length(parsed_form$dose) %in% c(0, 1))) {
-    rlang::abort("The left side of the formula must have zero or one variable", class = "pknca_error_dose_formula_lhs")
-  } else if (length(parsed_form$dose) == 1 &&
-             !(parsed_form$dose %in% names(data))) {
+  # Check that formula variables exist in the data.
+  if (length(parsed_form$dose) == 1 &&
+      !(parsed_form$dose %in% names(data))) {
     # the "." is handled in parse_formula_to_cols
     rlang::abort(
       "The left side formula must be a variable in the data, empty, or '.'.",
       class = "pknca_error_formula_lhs_not_in_data"
     )
   }
-  if (!(length(parsed_form$time) %in% c(0, 1))) {
-    rlang::abort(
-      "The right side of the formula (excluding groups) must have exactly one variable",
-      class = "pknca_error_dose_formula_rhs"
-    )
-  } else if (length(parsed_form$time) == 1 &&
-             !(parsed_form$time %in% names(data))) {
+  if (length(parsed_form$time) == 1 &&
+      !(parsed_form$time %in% names(data))) {
     rlang::abort(
       "The right side formula must be a variable in the data or '.'.",
       class = "pknca_error_formula_rhs_not_in_data"
     )
   }
   if (!all(unlist(parsed_form$groups) %in% names(data))) {
-    rlang::abort("All of the variables in the groups must be in the data", class = "pknca_error_groups_not_in_data")
+    rlang::abort(
+      "All of the variables in the groups must be in the data",
+      class = "pknca_error_groups_not_in_data"
+    )
   }
   ret <-
     list(

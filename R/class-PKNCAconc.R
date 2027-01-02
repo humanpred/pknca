@@ -3,13 +3,13 @@
 #' @param data A data frame with concentration (or amount for urine/feces),
 #'   time, and the groups defined in `formula`.
 #' @param formula The formula defining the `concentration~time|groups` or
-#'   `amount~time|groups` for urine/feces (In the remainder of the
+#'   `amount~time|groups` for urine/feces (in the remainder of the
 #'   documentation, "concentration" will be used to describe concentration or
-#'   amount.)  One special aspect of the `groups` part of the formula is that
-#'   the last group to the left of any `/` is assumed to be the `subject`
-#'   unless the `subject` argument is given.  The `time` may be numeric, or it
-#'   may be a date-time (POSIXct) or a date (Date); see the "Date-time input"
-#'   section.
+#'   amount; see the "Formula structure" section).  One special aspect of the
+#'   `groups` part of the formula is that the last group to the left of any `/`
+#'   is assumed to be the `subject` unless the `subject` argument is given.
+#'   The `time` may be numeric, or it may be a date-time (POSIXct) or a date
+#'   (Date); see the "Date-time input" section.
 #' @param subject The column indicating the subject number.  If not provided,
 #'   this defaults to the last grouping variable to the left of a `/` (for
 #'   example, `Subject` with `concentration~time|Study+Subject/Analyte`), or the
@@ -92,6 +92,31 @@
 #'   PK (commonly used in clinical studies or larger nonclinical species)?
 #' @param ... Ignored.
 #' @returns A PKNCAconc object that can be used for automated NCA.
+#' @section Formula structure:
+#'
+#'   Formulas for [PKNCAconc()] and [PKNCAdose()] must follow the structure
+#'   `dep ~ indep` or `dep ~ indep | groups`:
+#'
+#'   * Left of `~` (`dep`): a single column name, `.`, or omitted (one-sided).
+#'     [PKNCAconc()] requires a concentration column name; [PKNCAdose()] allows
+#'     omitting the dose amount or using `.`.
+#'   * Right of `~`, before `|` (`indep`): a single column name or `.`.
+#'     [PKNCAconc()] requires a time column name; [PKNCAdose()] allows `.` when
+#'     dosing times are not given.
+#'   * After `|` (`groups`, optional): column names joined with `+`, with at
+#'     most one `/` separating the last group on its left (the default
+#'     `subject` in [PKNCAconc()]) from the groups on its right (for example,
+#'     `Study + Subject / Analyte`).  [PKNCAdose()] does not allow `/`.
+#'
+#'   Column names containing spaces or special characters may be wrapped in
+#'   backticks (for example, `` `my group` ``).  Each column name may appear at
+#'   most once across the formula (including across `/` and across `dep`,
+#'   `indep`, and `groups`); `.` is not a column name and may occur twice
+#'   (`. ~ .`).  Repeating a column name, parentheses, function calls (such as
+#'   `log(conc)` or `I(time/24)`), numbers, additional `/` or `|` operators,
+#'   other operators (`*`, `:`, `-`, `^`), and multiple names on either side of
+#'   `~` before `|` are not supported and signal
+#'   `pknca_error_formula_structure`.
 #' @section Date-time input:
 #'
 #'   The concentration time (and the dose time in [PKNCAdose()]) may be a
@@ -152,8 +177,31 @@ PKNCAconc.data.frame <- function(data, formula, subject,
   if (nrow(data) == 0) {
     rlang::abort("data must have at least one row.", class = "pknca_error_data_no_rows")
   }
+  parsed_form_raw <- parse_formula_to_cols(form = formula)
+  if (length(parsed_form_raw$lhs) == 0) {
+    rlang::abort(
+      "The left hand side of the formula must have exactly one variable",
+      class = "pknca_error_conc_formula_lhs"
+    )
+  }
+  if (length(parsed_form_raw$rhs) == 0) {
+    rlang::abort(
+      paste0(
+        "The right hand side of the formula (excluding groups) ",
+        "must have exactly one variable"
+      ),
+      class = "pknca_error_conc_formula_rhs"
+    )
+  }
   # Verify that all the variables in the formula are columns in the data.
-  missing_vars <- setdiff(all.vars(formula), names(data))
+  formula_vars <- unique(c(
+    parsed_form_raw$lhs,
+    parsed_form_raw$rhs,
+    parsed_form_raw$groups,
+    parsed_form_raw$groups_left_of_slash,
+    parsed_form_raw$groups_right_of_slash
+  ))
+  missing_vars <- setdiff(formula_vars, names(data))
   if (length(missing_vars) > 0) {
     rlang::abort(
       sprintf(
@@ -163,20 +211,23 @@ PKNCAconc.data.frame <- function(data, formula, subject,
       class = "pknca_error_formula_missing_vars"
     )
   }
-  parsed_form_raw <- parse_formula_to_cols(form = formula)
   assert_group_cols_not_ref(
-    c(parsed_form_raw$groups, parsed_form_raw$groups_left_of_slash, parsed_form_raw$groups_right_of_slash)
+    c(
+      parsed_form_raw$groups,
+      parsed_form_raw$groups_left_of_slash,
+      parsed_form_raw$groups_right_of_slash
+    )
   )
   parsed_form_groups <-
     if (length(parsed_form_raw$groups) > 0) {
       list(
-        group_vars=parsed_form_raw$groups,
-        group_analyte=character()
+        group_vars = parsed_form_raw$groups,
+        group_analyte = character()
       )
     } else {
       list(
-        group_vars=parsed_form_raw$groups_left_of_slash,
-        group_analyte=parsed_form_raw$groups_right_of_slash
+        group_vars = parsed_form_raw$groups_left_of_slash,
+        group_analyte = parsed_form_raw$groups_right_of_slash
       )
     }
   parsed_form <-
@@ -185,15 +236,6 @@ PKNCAconc.data.frame <- function(data, formula, subject,
       time = parsed_form_raw$rhs,
       groups = parsed_form_groups
     )
-  if (length(parsed_form$concentration) != 1) {
-    rlang::abort("The left hand side of the formula must have exactly one variable", class = "pknca_error_conc_formula_lhs")
-  }
-  if (length(parsed_form$time) != 1) {
-    rlang::abort(
-      "The right hand side of the formula (excluding groups) must have exactly one variable",
-      class = "pknca_error_conc_formula_rhs"
-    )
-  }
 
   # Assign the subject
   if (missing(subject)) {

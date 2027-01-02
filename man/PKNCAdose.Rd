@@ -33,9 +33,10 @@ PKNCAdose(data, ...)
 
 \item{formula}{The formula defining the \code{dose.amount~time|groups} where
 \code{time} is the time of the dosing and \code{dose.amount} is the amount
-administered at that time (see Details).  The \code{time} may be numeric, or
-it may be a date-time (POSIXct) or a date (Date) when the concentration
-time is too (see the "Date-time input" section of \code{\link[=PKNCAconc]{PKNCAconc()}}).}
+administered at that time (see Details and the "Formula structure"
+section).  The \code{time} may be numeric, or it may be a date-time (POSIXct)
+or a date (Date) when the concentration time is too (see the "Date-time
+input" section of \code{\link[=PKNCAconc]{PKNCAconc()}}).}
 
 \item{route}{Define the route of administration.  The value may be either a
 column name from the \code{data} (checked first) or a character string of either
@@ -102,6 +103,35 @@ later (for example by \code{mutate()}).  A zero or missing amount is allowed,
 and a row excluded with \code{exclude} is not checked.  A dose column that is
 not numeric is not checked here.
 }
+\section{Formula structure}{
+
+
+Formulas for \code{\link[=PKNCAconc]{PKNCAconc()}} and \code{\link[=PKNCAdose]{PKNCAdose()}} must follow the structure
+\code{dep ~ indep} or \code{dep ~ indep | groups}:
+\itemize{
+\item Left of \code{~} (\code{dep}): a single column name, \code{.}, or omitted (one-sided).
+\code{\link[=PKNCAconc]{PKNCAconc()}} requires a concentration column name; \code{\link[=PKNCAdose]{PKNCAdose()}} allows
+omitting the dose amount or using \code{.}.
+\item Right of \code{~}, before \code{|} (\code{indep}): a single column name or \code{.}.
+\code{\link[=PKNCAconc]{PKNCAconc()}} requires a time column name; \code{\link[=PKNCAdose]{PKNCAdose()}} allows \code{.} when
+dosing times are not given.
+\item After \code{|} (\code{groups}, optional): column names joined with \code{+}, with at
+most one \code{/} separating the last group on its left (the default
+\code{subject} in \code{\link[=PKNCAconc]{PKNCAconc()}}) from the groups on its right (for example,
+\code{Study + Subject / Analyte}).  \code{\link[=PKNCAdose]{PKNCAdose()}} does not allow \code{/}.
+}
+
+Column names containing spaces or special characters may be wrapped in
+backticks (for example, \code{`my group`}).  Each column name may appear at
+most once across the formula (including across \code{/} and across \code{dep},
+\code{indep}, and \code{groups}); \code{.} is not a column name and may occur twice
+(\code{. ~ .}).  Repeating a column name, parentheses, function calls (such as
+\code{log(conc)} or \code{I(time/24)}), numbers, additional \code{/} or \code{|} operators,
+other operators (\code{*}, \code{:}, \code{-}, \code{^}), and multiple names on either side of
+\code{~} before \code{|} are not supported and signal
+\code{pknca_error_formula_structure}.
+}
+
 \seealso{
 Other PKNCA objects:
 \code{\link[=PKNCAconc]{PKNCAconc()}},

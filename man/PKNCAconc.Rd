@@ -43,13 +43,13 @@ time, and the groups defined in \code{formula}.}
 \item{...}{Ignored.}
 
 \item{formula}{The formula defining the \code{concentration~time|groups} or
-\code{amount~time|groups} for urine/feces (In the remainder of the
+\code{amount~time|groups} for urine/feces (in the remainder of the
 documentation, "concentration" will be used to describe concentration or
-amount.)  One special aspect of the \code{groups} part of the formula is that
-the last group to the left of any \code{/} is assumed to be the \code{subject}
-unless the \code{subject} argument is given.  The \code{time} may be numeric, or it
-may be a date-time (POSIXct) or a date (Date); see the "Date-time input"
-section.}
+amount; see the "Formula structure" section).  One special aspect of the
+\code{groups} part of the formula is that the last group to the left of any \code{/}
+is assumed to be the \code{subject} unless the \code{subject} argument is given.
+The \code{time} may be numeric, or it may be a date-time (POSIXct) or a date
+(Date); see the "Date-time input" section.}
 
 \item{subject}{The column indicating the subject number.  If not provided,
 this defaults to the last grouping variable to the left of a \code{/} (for
@@ -160,6 +160,35 @@ A PKNCAconc object that can be used for automated NCA.
 \description{
 Create a PKNCAconc object
 }
+\section{Formula structure}{
+
+
+Formulas for \code{\link[=PKNCAconc]{PKNCAconc()}} and \code{\link[=PKNCAdose]{PKNCAdose()}} must follow the structure
+\code{dep ~ indep} or \code{dep ~ indep | groups}:
+\itemize{
+\item Left of \code{~} (\code{dep}): a single column name, \code{.}, or omitted (one-sided).
+\code{\link[=PKNCAconc]{PKNCAconc()}} requires a concentration column name; \code{\link[=PKNCAdose]{PKNCAdose()}} allows
+omitting the dose amount or using \code{.}.
+\item Right of \code{~}, before \code{|} (\code{indep}): a single column name or \code{.}.
+\code{\link[=PKNCAconc]{PKNCAconc()}} requires a time column name; \code{\link[=PKNCAdose]{PKNCAdose()}} allows \code{.} when
+dosing times are not given.
+\item After \code{|} (\code{groups}, optional): column names joined with \code{+}, with at
+most one \code{/} separating the last group on its left (the default
+\code{subject} in \code{\link[=PKNCAconc]{PKNCAconc()}}) from the groups on its right (for example,
+\code{Study + Subject / Analyte}).  \code{\link[=PKNCAdose]{PKNCAdose()}} does not allow \code{/}.
+}
+
+Column names containing spaces or special characters may be wrapped in
+backticks (for example, \code{`my group`}).  Each column name may appear at
+most once across the formula (including across \code{/} and across \code{dep},
+\code{indep}, and \code{groups}); \code{.} is not a column name and may occur twice
+(\code{. ~ .}).  Repeating a column name, parentheses, function calls (such as
+\code{log(conc)} or \code{I(time/24)}), numbers, additional \code{/} or \code{|} operators,
+other operators (\code{*}, \code{:}, \code{-}, \code{^}), and multiple names on either side of
+\code{~} before \code{|} are not supported and signal
+\code{pknca_error_formula_structure}.
+}
+
 \section{Date-time input}{
 
 

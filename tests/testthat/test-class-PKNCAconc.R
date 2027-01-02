@@ -52,13 +52,134 @@ test_that("PKNCAconc", {
     info="All formula parameters must be in the data (groups)"
   )
 
-  # Number of variables
-  expect_error(PKNCAconc(tmp.conc, formula=conc+ID~time|treatment+ID),
-               regexp="The left hand side of the formula must have exactly one variable",
-               info="The right number of parameters in the formula (LHS)")
-  expect_error(PKNCAconc(tmp.conc, formula=conc~time+ID|treatment+ID),
-               regexp="The right hand side of the formula \\(excluding groups\\) must have exactly one variable",
-               info="The right number of parameters in the formula (RHS)")
+  # Formula structure and required LHS/RHS variables
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc + ID ~ time | treatment + ID),
+    regexp = "'conc \\+ ID'",
+    class = "pknca_error_formula_structure",
+    info = "Multiple variables on LHS fail formula structure check"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ time + ID | treatment + ID),
+    regexp = "'time \\+ ID'",
+    class = "pknca_error_formula_structure",
+    info = "Multiple variables on RHS fail formula structure check"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = ~ time | treatment + ID),
+    regexp = "The left hand side of the formula must have exactly one variable",
+    class = "pknca_error_conc_formula_lhs",
+    info = "PKNCAconc requires a concentration variable (cannot omit LHS)"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = . ~ time | treatment + ID),
+    regexp = "The left hand side of the formula must have exactly one variable",
+    class = "pknca_error_conc_formula_lhs",
+    info = "PKNCAconc requires a concentration variable (cannot use '.' on LHS)"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ . | treatment + ID),
+    regexp = "The right hand side of the formula \\(excluding groups\\) must have exactly one variable",
+    class = "pknca_error_conc_formula_rhs",
+    info = "PKNCAconc requires a time variable (cannot use '.' on RHS)"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = log(conc) ~ time | treatment + ID),
+    regexp = "'log\\(conc\\)'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ I(time / 24) | treatment + ID),
+    regexp = "'I\\(time/24\\)'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(
+      tmp.conc.analyte,
+      formula = conc ~ time | (treatment + ID) / analyte
+    ),
+    regexp = "'\\(treatment \\+ ID\\)'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(
+      tmp.conc.analyte,
+      formula = conc ~ time | treatment / ID / analyte
+    ),
+    regexp = "'treatment/ID/analyte'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ time | treatment + ID + ID),
+    regexp = "'ID'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(
+      tmp.conc.analyte,
+      formula = conc ~ time | treatment + ID / treatment
+    ),
+    regexp = "'treatment'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ time | time),
+    regexp = "'time'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ time | conc),
+    regexp = "'conc'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(tmp.conc, formula = conc ~ conc | ID),
+    regexp = "'conc'",
+    class = "pknca_error_formula_structure"
+  )
+
+  # Backticked column names work across LHS, RHS, and groups
+  d_bt <- data.frame(
+    `my conc` = c(0, 2, 1),
+    `my time` = c(0, 1, 2),
+    `my study` = "S1",
+    `my subject` = 1,
+    `my analyte` = "A",
+    check.names = FALSE
+  )
+  o_bt <- PKNCAconc(
+    d_bt,
+    formula = `my conc` ~ `my time` | `my study` + `my subject` / `my analyte`
+  )
+  expect_equal(o_bt$columns$concentration, "my conc")
+  expect_equal(o_bt$columns$time, "my time")
+  expect_equal(o_bt$columns$groups$group_vars, c("my study", "my subject"))
+  expect_equal(o_bt$columns$groups$group_analyte, "my analyte")
+  expect_equal(o_bt$columns$subject, "my subject")
+  expect_error(
+    PKNCAconc(
+      d_bt,
+      formula = `my conc` ~ `my time` | `my study` + `my study`
+    ),
+    regexp = "'my study'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(
+      d_bt,
+      formula = `my conc` ~ `my time` | `my study` + `my subject` / `my study`
+    ),
+    regexp = "'my study'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAconc(
+      d_bt,
+      formula = `my conc` ~ `my conc` | `my subject`
+    ),
+    regexp = "'my conc'",
+    class = "pknca_error_formula_structure"
+  )
 
   # Subject assignment
   expect_equal(PKNCAconc(tmp.conc.analyte, formula=conc~time|treatment+ID/analyte),

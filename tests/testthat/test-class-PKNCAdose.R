@@ -32,16 +32,108 @@ test_that("PKNCAdose", {
                regexp="formula for PKNCAdose may not include a slash",
                info="The formula string must not contain any slashes")
 
-  # Number of variables
-  expect_error(PKNCAdose(tmp.dose, formula=dose+ID~time|treatment+ID),
-               regexp="The left side of the formula must have zero or one variable",
-               info="The right number of parameters in the formula (LHS)")
-  expect_error(PKNCAdose(tmp.dose, formula=dose~time+ID|treatment+ID),
-               regexp="The right side of the formula \\(excluding groups\\) must have exactly one variable",
-               info="The right number of parameters in the formula (RHS)")
-  expect_error(PKNCAdose(tmp.dose, formula=~time+ID|treatment+ID),
-               regexp="The right side of the formula \\(excluding groups\\) must have exactly one variable",
-               info="The right number of parameters in the formula (RHS)")
+  # Formula structure checks
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose + ID ~ time | treatment + ID),
+    regexp = "'dose \\+ ID'",
+    class = "pknca_error_formula_structure",
+    info = "Multiple variables on LHS fail formula structure check"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ time + ID | treatment + ID),
+    regexp = "'time \\+ ID'",
+    class = "pknca_error_formula_structure",
+    info = "Multiple variables on RHS fail formula structure check"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = ~ time + ID | treatment + ID),
+    regexp = "'time \\+ ID'",
+    class = "pknca_error_formula_structure",
+    info = "Multiple variables on one-sided RHS fail formula structure check"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = log(dose) ~ time | treatment + ID),
+    regexp = "'log\\(dose\\)'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ I(time / 24) | treatment + ID),
+    regexp = "'I\\(time/24\\)'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ time | treatment * ID),
+    regexp = "'treatment \\* ID'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ time | treatment + ID + ID),
+    regexp = "'ID'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ time | time),
+    regexp = "'time'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = ~ time | time),
+    regexp = "'time'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ time | dose),
+    regexp = "'dose'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ . | dose),
+    regexp = "'dose'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(tmp.dose, formula = dose ~ dose | ID),
+    regexp = "'dose'",
+    class = "pknca_error_formula_structure"
+  )
+
+  # Backticked column names work in PKNCAdose formulas
+  d_dose_bt <- data.frame(
+    `my dose` = 100,
+    `my time` = 0,
+    `my group` = 1,
+    check.names = FALSE
+  )
+  o_dose_bt <- PKNCAdose(d_dose_bt, formula = `my dose` ~ `my time` | `my group`)
+  expect_equal(o_dose_bt$columns$dose, "my dose")
+  expect_equal(o_dose_bt$columns$time, "my time")
+  expect_equal(o_dose_bt$columns$groups$group_vars, "my group")
+  expect_error(
+    PKNCAdose(
+      d_dose_bt,
+      formula = `my dose` ~ `my time` | `my group` + `my group`
+    ),
+    regexp = "'my group'",
+    class = "pknca_error_formula_structure"
+  )
+  expect_error(
+    PKNCAdose(
+      d_dose_bt,
+      formula = `my dose` ~ `my dose` | `my group`
+    ),
+    regexp = "'my dose'",
+    class = "pknca_error_formula_structure"
+  )
+
+  # '.' is not a column name and may occur on both sides of '~'
+  o_dot_dot <- PKNCAdose(d_dose_bt, formula = . ~ .)
+  expect_equal(o_dot_dot$columns$dose, character())
+  expect_equal(o_dot_dot$columns$time, character())
+  expect_equal(o_dot_dot$columns$groups$group_vars, character())
+  o_dot_dot_grp <- PKNCAdose(tmp.dose, formula = . ~ . | treatment + ID)
+  expect_equal(o_dot_dot_grp$columns$dose, character())
+  expect_equal(o_dot_dot_grp$columns$time, character())
+  expect_equal(o_dot_dot_grp$columns$groups$group_vars, c("treatment", "ID"))
 
   # Accept "." on either side of the ~
   expect_equal(
