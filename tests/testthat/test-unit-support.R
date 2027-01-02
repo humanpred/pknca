@@ -6326,6 +6326,17 @@ test_that("factor unit columns are read as labels across auto intervals, difftim
   )
 })
 
+test_that("pknca_unit_reconcile_factor_cached() keeps keys containing '|' distinct", {
+  cache <- new.env(parent = emptyenv())
+  k1 <- pknca_interval_group_key(list(from = "a|b", to = "c"), c("from", "to"))
+  k2 <- pknca_interval_group_key(list(from = "a", to = "b|c"), c("from", "to"))
+  expect_false(identical(k1, k2))
+  cache[[k1]] <- 10
+  cache[[k2]] <- 20
+  expect_identical(pknca_unit_reconcile_factor_cached(cache, "a|b", "c"), 10)
+  expect_identical(pknca_unit_reconcile_factor_cached(cache, "a", "b|c"), 20)
+})
+
 test_that("abort_mr_units_unmatched() handles degenerate and partial-overlap inputs", {
   expect_null(PKNCA:::abort_mr_units_unmatched(data.frame(), data.frame()))
 

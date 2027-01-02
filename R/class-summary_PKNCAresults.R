@@ -191,7 +191,7 @@ summary.PKNCAresults <- function(object, ...,
   # requested.
   result_values[, names(result_values)] <- not_requested
   # Rows that will have results
-  result_groups <- unique(raw_results[, group_cols, drop = FALSE])
+  result_groups <- pknca_unique_rows(raw_results[, group_cols, drop = FALSE])
   # result_n will be the same as result_groups if summarize_n is FALSE and have
   # an "N" column added if summarize_n is TRUE.
   result_n <-
@@ -318,19 +318,18 @@ get_summary_PKNCAresults_count_N <- function(data, result_group, subject_col, su
         N = length(unique(.data[[subject_col]]))
       ) %>%
       dplyr::ungroup()
-    # Reorder the return value to be in the same order as the original groups
-    key_col <- pknca_unique_names(names(ret), ".pknca_group_key")[[1L]]
-    # This could fail if there are no groups.  But also, `summarize_n` should be
-    # FALSE in that case.  So, it shouldn't be a problem.
-    group_key <- do.call(paste, result_group)
-    ret[[key_col]] <-
-      factor(
-        do.call(paste, ret[, names(result_group)]),
-        levels = group_key,
-        ordered = TRUE
+    # Align subject counts to result_group row order by comparing group columns
+    if (ncol(result_group) > 0L) {
+      ret <- pknca_join_keyed(
+        x = result_group,
+        y = ret,
+        by = names(result_group),
+        relationship = "one-to-one",
+        type = "left"
       )
-    ret <- ret[order(ret[[key_col]]), ]
-    ret[[key_col]] <- NULL
+    } else if (nrow(result_group) == 0L) {
+      ret <- ret[0L, , drop = FALSE]
+    }
 
     ret$N <- as.character(ret$N)
     if (anyNA(ret$N)) {
@@ -506,11 +505,16 @@ summarize_PKNCAresults_group <- function(data,
                                          options = list()) {
   ret <- result_value_template
 
+  data_by <- intersect(names(data), names(current_group))
   current_data <-
-    join_unify_factor_keys(
-      data, current_group,
-      by = intersect(names(data), names(current_group)), join_fun = dplyr::inner_join
-    )
+    if (length(data_by) == 0L) {
+      data
+    } else {
+      join_unify_factor_keys(
+        data, current_group,
+        by = data_by, join_fun = dplyr::inner_join
+      )
+    }
   if (nrow(current_data) == 0) {
     # I don't think that a user can get here
     # nocov start
@@ -523,11 +527,16 @@ summarize_PKNCAresults_group <- function(data,
     return(ret)
     # nocov end
   }
+  interval_by <- intersect(names(intervals), names(current_group))
   current_interval <-
-    join_unify_factor_keys(
-      intervals, current_group,
-      by = intersect(names(intervals), names(current_group)), join_fun = dplyr::inner_join
-    )
+    if (length(interval_by) == 0L) {
+      intervals
+    } else {
+      join_unify_factor_keys(
+        intervals, current_group,
+        by = interval_by, join_fun = dplyr::inner_join
+      )
+    }
   interval_param_cols <- intersect(
     names(current_interval),
     setdiff(

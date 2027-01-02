@@ -4470,3 +4470,140 @@ test_that("assert_group_cols_not_ref() and secondary_ref_group_col_names() handl
     c("arm_ref_ref", "PCSPEC_ref")
   )
 })
+
+test_that("secondary_override_keys() distinguishes overrides that format identically", {
+  ov <- list(
+    list(a = "1, b=2"),
+    list(a = "1", b = "2"),
+    list(a = "1, b=2", c = "3"),
+    list(a = "1", b = "2, c=3"),
+    list(a = "1\rb\r2"),
+    list(a = NA_character_),
+    list(a = "NA"),
+    list(a = "\001NA\001"),
+    stats::setNames(list(""), ""),
+    list(),
+    NULL
+  )
+  keys <- secondary_override_keys(ov)
+  expect_identical(length(keys), length(ov))
+  expect_true(is.na(keys[11L]))
+  expect_identical(length(unique(keys[1:10])), 10L)
+  expect_identical(secondary_override_keys(list()), character(0))
+})
+
+test_that("pk.nca() reports equidistant reference ties and keeps distinct references whose formatted overrides collide", {
+  # Two equidistant candidates whose formatted override text is identical:
+  # (a="1, b=2", c="3") and (a="1", b="2, c=3") both format as "a=1, b=2, c=3".
+  d_tie <- data.frame(
+    a = rep(c("0", "1, b=2", "1"), each = 2),
+    b = rep(c("0", "0", "2, c=3"), each = 2),
+    c = rep(c("0", "3", "0"), each = 2),
+    tag = rep(c("test", "ref", "ref"), each = 2),
+    time = rep(c(0, 1), 3),
+    conc = c(10, 5, 20, 10, 30, 15),
+    stringsAsFactors = FALSE
+  )
+  o_conc_tie <- PKNCAconc(d_tie, conc ~ time | a + b + c + tag, subject = "tag")
+  iv_tie <- data.frame(
+    a = "0", b = "0", c = "0", tag = "test",
+    start = 0, end = 1, ratio.cmax = TRUE,
+    stringsAsFactors = FALSE
+  )
+  o_data_tie <- PKNCAdata(
+    o_conc_tie,
+    intervals = iv_tie,
+    group_ref = data.frame(tag = "ref")
+  )
+  expect_warning(
+    res_tie <- suppressWarnings(
+      pk.nca(o_data_tie),
+      classes = "pknca_warning_no_intervals"
+    ),
+    class = "pknca_warning_secondary_auto_reference",
+    regexp = "More than one reference profile is equally close"
+  )
+  df_tie <- as.data.frame(res_tie)
+  row_tie <- df_tie[df_tie$PPTESTCD == "ratio.cmax", , drop = FALSE]
+  expect_identical(nrow(row_tie), 1L)
+  expect_true(is.na(row_tie$PPORRES))
+  expect_match(
+    row_tie$exclude,
+    "More than one reference profile is equally close",
+    fixed = TRUE
+  )
+
+  # One intervals row covering two subjects whose individual references have
+  # overrides that format identically: each subject links to its own reference.
+  d_multi <- data.frame(
+    sub = rep(c(1L, 1L, 2L, 2L), each = 2),
+    a = rep(c("0", "1, b=2", "0", "1"), each = 2),
+    b = rep(c("0", "0", "0", "2, c=3"), each = 2),
+    c = rep(c("0", "3", "0", "0"), each = 2),
+    tag = rep(c("test", "ref", "test", "ref"), each = 2),
+    time = rep(c(0, 1), 4),
+    conc = c(10, 5, 20, 10, 10, 5, 40, 20),
+    stringsAsFactors = FALSE
+  )
+  o_conc_multi <- PKNCAconc(
+    d_multi,
+    conc ~ time | a + b + c + tag + sub,
+    subject = "sub"
+  )
+  o_data_multi <- PKNCAdata(
+    o_conc_multi,
+    intervals = iv_tie,
+    group_ref = data.frame(tag = "ref")
+  )
+  res_multi <- expect_no_warning(
+    suppressMessages(
+      pk.nca(o_data_multi),
+      classes = "pknca_message_secondary_ref_created"
+    )
+  )
+  df_multi <- as.data.frame(res_multi)
+  ratios <- df_multi[df_multi$PPTESTCD == "ratio.cmax", , drop = FALSE]
+  ratios <- ratios[order(ratios$sub), , drop = FALSE]
+  expect_identical(ratios$sub, c(1L, 2L))
+  expect_equal(ratios$PPORRES, c(0.5, 0.25))
+  expect_identical(ratios$a_ref, c("1, b=2", "1"))
+  expect_identical(ratios$b_ref, c("0", "2, c=3"))
+  expect_identical(ratios$c_ref, c("3", "0"))
+})
+
+test_that("secondary_instances() preserves class and row count without group columns", {
+  df_res <- data.frame(PPTESTCD = c("cmax", "auclast", "cmax"), PPORRES = 1:3)
+  tb_res <- tibble::as_tibble(df_res)
+
+  expect_identical(
+    secondary_instances(df_res, c(FALSE, FALSE, FALSE), character(0)),
+    data.frame()
+  )
+  expect_identical(
+    secondary_instances(df_res, c(TRUE, FALSE, FALSE), character(0)),
+    data.frame(row.names = 1L)
+  )
+  expect_identical(
+    secondary_instances(df_res, c(TRUE, TRUE, TRUE), character(0)),
+    data.frame(row.names = 1L)
+  )
+
+  expect_identical(
+    secondary_instances(tb_res, c(FALSE, FALSE, FALSE), character(0)),
+    tibble::tibble()
+  )
+  expect_identical(
+    secondary_instances(tb_res, c(TRUE, FALSE, FALSE), character(0)),
+    tibble::tibble(.rows = 1L)
+  )
+  expect_identical(
+    secondary_instances(tb_res, c(TRUE, TRUE, TRUE), character(0)),
+    tibble::tibble(.rows = 1L)
+  )
+
+  # Non-empty group columns deduplicate by value
+  expect_identical(
+    secondary_instances(tb_res, c(TRUE, TRUE, TRUE), "PPTESTCD"),
+    tibble::tibble(PPTESTCD = c("cmax", "auclast"))
+  )
+})

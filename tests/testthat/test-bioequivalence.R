@@ -5047,3 +5047,78 @@ test_that("be_dataset omits unusable arms from design_rows while keeping missed 
     character()
   )
 })
+
+test_that("be_fit_model_isc() and .be_lmer_cache_key() do not collide on pasted labels", {
+  # Non-replicated 2x2 crossover where subject "1 A" + trt "B" and
+  # subject "1" + trt "A B" paste to the same string "1 A B"
+  ds_ep <- data.frame(
+    PPTESTCD = "cmax",
+    .subject = factor(rep(c("1 A", "1", "2 A", "2"), each = 2L)),
+    .sequence = factor(rep(c("B-A B", "A B-B"), each = 4L)),
+    .period = factor(rep(c(1L, 2L), 4L)),
+    .trt = factor(
+      c("B", "A B", "B", "A B", "A B", "B", "A B", "B"),
+      levels = c("B", "A B")
+    ),
+    .logval = c(4.6, 4.7, 4.5, 4.65, 4.8, 4.72, 4.4, 4.35)
+  )
+  fit <- be_fit_model_isc(ds_ep, scaling = FALSE)
+  expect_null(fit$fda)
+
+  # Non-replicated 2x2 crossover where subject "A\rB" + trt "C" and
+  # subject "A" + trt "B\rC" share a "\r"-joined string
+  ds_ep_cr <- ds_ep
+  ds_ep_cr$.subject <- factor(rep(c("A\rB", "A", "D\rB", "D"), each = 2L))
+  ds_ep_cr$.trt <- factor(
+    c("C", "B\rC", "C", "B\rC", "B\rC", "C", "B\rC", "C"),
+    levels = c("C", "B\rC")
+  )
+  fit_cr <- be_fit_model_isc(ds_ep_cr, scaling = FALSE)
+  expect_null(fit_cr$fda)
+
+  # Cache key distinguishes separator characters in endpoint / treatment levels
+  ds_k1 <- data.frame(
+    PPTESTCD = "cmax|trt:A",
+    .trt = factor("B")
+  )
+  ds_k2 <- data.frame(
+    PPTESTCD = "cmax",
+    .trt = factor("A|trt:B")
+  )
+  expect_false(identical(.be_lmer_cache_key(ds_k1), .be_lmer_cache_key(ds_k2)))
+  ds_k3 <- data.frame(
+    PPTESTCD = c("cmax\rA", "B"),
+    .trt = factor("R")
+  )
+  ds_k4 <- data.frame(
+    PPTESTCD = c("cmax", "A\rB"),
+    .trt = factor("R")
+  )
+  expect_false(identical(.be_lmer_cache_key(ds_k3), .be_lmer_cache_key(ds_k4)))
+
+  # Boundary shift between endpoints and treatments, and "\r" across them
+  ds_k5 <- data.frame(
+    PPTESTCD = c("cmax", "A"),
+    .trt = factor("B")
+  )
+  ds_k6 <- data.frame(
+    PPTESTCD = "cmax",
+    .trt = factor(c("A", "B"))
+  )
+  expect_false(identical(.be_lmer_cache_key(ds_k5), .be_lmer_cache_key(ds_k6)))
+  ds_k7 <- data.frame(
+    PPTESTCD = "cmax\rA",
+    .trt = factor("B")
+  )
+  ds_k8 <- data.frame(
+    PPTESTCD = "cmax",
+    .trt = factor("A\rB")
+  )
+  expect_identical(.be_lmer_cache_key(ds_k7), "1\rcmax\001\rA\rB")
+  expect_identical(.be_lmer_cache_key(ds_k8), "1\rcmax\rA\001\rB")
+  ds_k9 <- data.frame(PPTESTCD = NA_character_, .trt = factor("R"))
+  ds_k10 <- data.frame(PPTESTCD = "NA", .trt = factor("R"))
+  expect_false(identical(.be_lmer_cache_key(ds_k9), .be_lmer_cache_key(ds_k10)))
+  ds_empty <- data.frame(PPTESTCD = character(0), .trt = factor(character(0)))
+  expect_identical(.be_lmer_cache_key(ds_empty), "0")
+})
