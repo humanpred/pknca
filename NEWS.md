@@ -2458,9 +2458,13 @@ analysis that relied on the generated intervals:
   applications that repeat an analysis with small changes such as excluding a
   point (#416, @billdenney).  It handles analyses without dosing data,
   ungrouped data, and group deletions (returning only the remaining groups, or
-  raising `pknca_error_no_results` when no groups with results remain).  It
-  drops the rows that `normalize()` added, with a warning, so normalize the
-  updated results again.
+  raising `pknca_error_no_results` when no groups with results remain).  Sparse
+  results (`PKNCAconc(..., sparse = TRUE)`) are always recalculated in full when
+  the concentration or dose data change (signaling
+  `pknca_warning_full_recalculation`), and return unchanged with
+  `pknca_message_no_changes` when the data do not change.  It drops the rows
+  that `normalize()` added, with a warning, so normalize the updated results
+  again.
 
 * `filter()` on a `PKNCAresults` object whose expressions use only group columns
   (the columns after the `|` in the formula) is evaluated once on the results,

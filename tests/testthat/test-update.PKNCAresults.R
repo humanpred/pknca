@@ -1379,6 +1379,226 @@ test_that("update internal helpers handle empty, mismatched-class, and ungrouped
   expect_identical(kept, res_df)
 })
 
+make_sparse_update_inputs <- function() {
+  d_conc <- data.frame(
+    treatment = rep(c("A", "B"), each = 6),
+    ID = seq_len(12),
+    time = rep(c(0, 0, 1, 1, 4, 4), 2),
+    conc = c(0, 0, 10, 12, 4, 6, 0, 0, 20, 22, 8, 10),
+    stringsAsFactors = FALSE
+  )
+  d_dose <- data.frame(
+    treatment = c("A", "B"),
+    time = c(0, 0),
+    dose = c(100, 100),
+    stringsAsFactors = FALSE
+  )
+  list(conc = d_conc, dose = d_dose)
+}
+
+test_that("update() recalculates sparse results in full on dose, conc, or both changes", {
+  inp <- make_sparse_update_inputs()
+  d_conc1 <- inp$conc
+  d_conc2 <- d_conc1
+  d_conc2$conc[3] <- 16
+  d_dose1 <- inp$dose
+  d_dose2 <- d_dose1
+  d_dose2$dose[1] <- 200
+
+  o_conc1 <- PKNCAconc(d_conc1, conc ~ time | treatment + ID, sparse = TRUE)
+  o_conc2 <- PKNCAconc(d_conc2, conc ~ time | treatment + ID, sparse = TRUE)
+  o_dose1 <- PKNCAdose(d_dose1, dose ~ time | treatment)
+  o_dose2 <- PKNCAdose(d_dose2, dose ~ time | treatment)
+
+  interval_cases <- list(
+    no_groups = data.frame(start = 0, end = 4, auclast = TRUE, cl.last = TRUE),
+    with_groups = data.frame(
+      treatment = c("A", "B"),
+      start = c(0, 0),
+      end = c(4, 4),
+      auclast = c(TRUE, TRUE),
+      cl.last = c(TRUE, TRUE),
+      stringsAsFactors = FALSE
+    )
+  )
+
+  for (iv in interval_cases) {
+    dat_base <- PKNCAdata(o_conc1, o_dose1, intervals = iv)
+    dat_dose <- PKNCAdata(o_conc1, o_dose2, intervals = iv)
+    dat_conc <- PKNCAdata(o_conc2, o_dose1, intervals = iv)
+    dat_both <- PKNCAdata(o_conc2, o_dose2, intervals = iv)
+
+    res_base <- suppressMessages(pk.nca(dat_base))
+
+    # No change: no warning, pknca_message_no_changes, identical results
+    expect_no_warning(
+      expect_message(
+        res_none <- update(res_base, dat_base),
+        class = "pknca_message_no_changes"
+      )
+    )
+    expect_identical(as.data.frame(res_none), as.data.frame(res_base))
+
+    # Dose-only change: full recalculation, 8 rows (no duplicated treatment B)
+    expect_warning(
+      res_upd_dose <- suppressMessages(update(res_base, dat_dose)),
+      class = "pknca_warning_full_recalculation",
+      regexp = "sparse PK results are always recalculated in full"
+    )
+    res_full_dose <- suppressMessages(pk.nca(dat_dose))
+    df_upd_dose <- as.data.frame(res_upd_dose)
+    expect_identical(nrow(df_upd_dose), 8L)
+    expect_equal(df_upd_dose, as.data.frame(res_full_dose), tolerance = 1e-12)
+    expect_equal(
+      df_upd_dose$PPORRES[df_upd_dose$treatment == "A" & df_upd_dose$PPTESTCD == "auclast"],
+      29.5,
+      tolerance = 1e-12
+    )
+    expect_equal(
+      df_upd_dose$PPORRES[df_upd_dose$treatment == "A" & df_upd_dose$PPTESTCD == "cl.last"],
+      200 / 29.5,
+      tolerance = 1e-12
+    )
+    expect_equal(
+      df_upd_dose$PPORRES[df_upd_dose$treatment == "B" & df_upd_dose$PPTESTCD == "cl.last"],
+      100 / 55.5,
+      tolerance = 1e-12
+    )
+
+    # Concentration-only change: full recalculation matching pk.nca()
+    expect_warning(
+      res_upd_conc <- suppressMessages(update(res_base, dat_conc)),
+      class = "pknca_warning_full_recalculation",
+      regexp = "sparse PK results are always recalculated in full"
+    )
+    res_full_conc <- suppressMessages(pk.nca(dat_conc))
+    df_upd_conc <- as.data.frame(res_upd_conc)
+    expect_identical(nrow(df_upd_conc), 8L)
+    expect_equal(df_upd_conc, as.data.frame(res_full_conc), tolerance = 1e-12)
+    expect_equal(
+      df_upd_conc$PPORRES[df_upd_conc$treatment == "A" & df_upd_conc$PPTESTCD == "auclast"],
+      35.5,
+      tolerance = 1e-12
+    )
+    expect_equal(
+      df_upd_conc$PPORRES[df_upd_conc$treatment == "A" & df_upd_conc$PPTESTCD == "cl.last"],
+      100 / 35.5,
+      tolerance = 1e-12
+    )
+
+    # Both concentration and dose changed: full recalculation matching pk.nca()
+    expect_warning(
+      res_upd_both <- suppressMessages(update(res_base, dat_both)),
+      class = "pknca_warning_full_recalculation",
+      regexp = "sparse PK results are always recalculated in full"
+    )
+    res_full_both <- suppressMessages(pk.nca(dat_both))
+    df_upd_both <- as.data.frame(res_upd_both)
+    expect_identical(nrow(df_upd_both), 8L)
+    expect_equal(df_upd_both, as.data.frame(res_full_both), tolerance = 1e-12)
+    expect_equal(
+      df_upd_both$PPORRES[df_upd_both$treatment == "A" & df_upd_both$PPTESTCD == "auclast"],
+      35.5,
+      tolerance = 1e-12
+    )
+    expect_equal(
+      df_upd_both$PPORRES[df_upd_both$treatment == "A" & df_upd_both$PPTESTCD == "cl.last"],
+      200 / 35.5,
+      tolerance = 1e-12
+    )
+  }
+})
+
+test_that("update() and strip_source_data() handle sparse metadata, switches, and degenerate inputs", {
+  inp <- make_sparse_update_inputs()
+  iv <- data.frame(start = 0, end = 4, cmax = TRUE)
+  o_conc_sparse <- PKNCAconc(inp$conc, conc ~ time | treatment + ID, sparse = TRUE)
+  o_conc_dense <- PKNCAconc(inp$conc, conc ~ time | treatment + ID, sparse = FALSE)
+  o_dose <- PKNCAdose(inp$dose, dose ~ time | treatment)
+
+  dat_sparse <- PKNCAdata(o_conc_sparse, o_dose, intervals = iv)
+  dat_dense <- PKNCAdata(o_conc_dense, o_dose, intervals = iv)
+
+  # strip_source_data() strips data_sparse while distinguishing sparse vs dense
+  d_conc2 <- inp$conc
+  d_conc2$conc[3] <- 16
+  dat_sparse_edit <- PKNCAdata(
+    PKNCAconc(d_conc2, conc ~ time | treatment + ID, sparse = TRUE),
+    o_dose,
+    intervals = iv
+  )
+  expect_identical(
+    PKNCA:::strip_source_data(dat_sparse),
+    PKNCA:::strip_source_data(dat_sparse_edit)
+  )
+  expect_false(identical(
+    PKNCA:::strip_source_data(dat_sparse),
+    PKNCA:::strip_source_data(dat_dense)
+  ))
+
+  # Switching from sparse to dense signals non-data change full recalculation
+  res_sparse <- pk.nca(dat_sparse)
+  expect_warning(
+    res_switched <- update(res_sparse, dat_dense),
+    class = "pknca_warning_full_recalculation",
+    regexp = "changes detected in data other than source concentration or dose data"
+  )
+  expect_equal(as.data.frame(res_switched), as.data.frame(pk.nca(dat_dense)))
+
+  # Sparse data without doses: conc change recalculates in full; no change keeps
+  dat_nodose <- PKNCAdata(o_conc_sparse, intervals = iv)
+  res_nodose <- pk.nca(dat_nodose)
+  expect_message(
+    update(res_nodose, dat_nodose),
+    class = "pknca_message_no_changes"
+  )
+  dat_nodose_edit <- PKNCAdata(
+    PKNCAconc(d_conc2, conc ~ time | treatment + ID, sparse = TRUE),
+    intervals = iv
+  )
+  expect_warning(
+    res_nodose_upd <- update(res_nodose, dat_nodose_edit),
+    class = "pknca_warning_full_recalculation",
+    regexp = "sparse PK results are always recalculated in full"
+  )
+  expect_equal(as.data.frame(res_nodose_upd), as.data.frame(pk.nca(dat_nodose_edit)))
+
+  # Degenerate sparse inputs: single time point with NA concentration and empty data
+  d_single <- data.frame(ID = c(1L, 2L, 3L), time = c(0, 0, 0), conc = c(4, 6, NA_real_))
+  dat_single <- PKNCAdata(
+    PKNCAconc(d_single, conc ~ time | ID, sparse = TRUE),
+    intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+  )
+  res_single <- pk.nca(dat_single)
+  expect_equal(as.data.frame(res_single)$PPORRES, 5)
+
+  d_single2 <- d_single
+  d_single2$conc[1] <- 8
+  dat_single2 <- PKNCAdata(
+    PKNCAconc(d_single2, conc ~ time | ID, sparse = TRUE),
+    intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+  )
+  expect_warning(
+    res_single_upd <- update(res_single, dat_single2),
+    class = "pknca_warning_full_recalculation",
+    regexp = "sparse PK results are always recalculated in full"
+  )
+  expect_equal(as.data.frame(res_single_upd)$PPORRES, 7)
+
+  dat_empty <- dat_single
+  dat_empty$conc$data_sparse <- dat_empty$conc$data_sparse[0, , drop = FALSE]
+  expect_warning(
+    expect_error(
+      suppressWarnings(
+        update(res_single, dat_empty),
+        classes = "pknca_warning_no_results"
+      ),
+      class = "pknca_error_no_results"
+    ),
+    class = "pknca_warning_full_recalculation"
+  )
+})
+
 test_that("update() with units handles full-subject exclusion and empty recalculation", {
   d_conc <- data.frame(
     ID = c(1, 1, 1, 2, 2, 2),
