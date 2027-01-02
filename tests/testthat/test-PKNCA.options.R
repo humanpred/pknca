@@ -2406,6 +2406,10 @@ test_that("is_default_single_dose_aucs skips re-checking customized 2-row tables
 })
 
 test_that("mark_pknca_options_merged records user_names and unmark clears it", {
+  marked_default <- PKNCA:::mark_pknca_options_merged(list(a = 1, b = 2))
+  expect_false("pknca_user_options" %in% names(attributes(marked_default)))
+  expect_null(attr(marked_default, "pknca_user_options", exact = TRUE))
+
   marked <- PKNCA:::mark_pknca_options_merged(
     list(a = 1, b = 2),
     user_names = "a"

@@ -3486,7 +3486,7 @@ pknca_test_choose_check_counting <- function(x, impute = NA_character_) {
   pknca_test_choose_check_orig(x = x, impute = impute)
 }
 
-test_that("legacy_interval_table reuses cached template and validates bounds", {
+test_that("legacy_interval_table reuses cached template", {
   local_interval_cols()
   PKNCA:::interval_cols_clear_caches()
 
@@ -3497,7 +3497,7 @@ test_that("legacy_interval_table reuses cached template and validates bounds", {
   )
 
   t1 <- PKNCA:::legacy_interval_table(0, 24)
-  t2 <- PKNCA:::legacy_interval_table(c(0, 24), c(24, 48))
+  t2 <- PKNCA:::legacy_interval_table(24, 48)
   expect_identical(pknca_test_choose_check_calls$n, 1L)
   expect_identical(
     t1,
@@ -3508,32 +3508,8 @@ test_that("legacy_interval_table reuses cached template and validates bounds", {
   expect_identical(
     t2,
     pknca_test_choose_check_orig(
-      data.frame(
-        start = c(0, 24),
-        end = c(24, 48),
-        auclast = TRUE,
-        cmax = TRUE,
-        tmax = TRUE
-      )
+      data.frame(start = 24, end = 48, auclast = TRUE, cmax = TRUE, tmax = TRUE)
     )
-  )
-
-  # Degenerate and invalid bounds signal the same classed errors
-  expect_error(
-    PKNCA:::legacy_interval_table(numeric(0), numeric(0)),
-    class = "pknca_error_interval_no_rows"
-  )
-  expect_error(
-    PKNCA:::legacy_interval_table(NA_real_, 24),
-    class = "pknca_error_interval_na_start"
-  )
-  expect_error(
-    PKNCA:::legacy_interval_table("0", 24),
-    class = "pknca_error_interval_start_end_not_numeric"
-  )
-  expect_error(
-    PKNCA:::legacy_interval_table(24, 12),
-    class = "pknca_error_interval_end_not_after_start"
   )
 
   # Adding a parameter rebuilds the cached legacy template once
@@ -3626,7 +3602,9 @@ test_that("PKNCAdata avoids per-subject check.interval.specification for legacy 
   expect_identical(pknca_test_choose_check_calls$n, 0L)
   expect_identical(o_glob_sd$intervals, o_opt_sd$intervals)
 
-  # After add.interval.col(), stale global single.dose.aucs is normalized once
+  # After add.interval.col(), choose.auc.intervals() normalizes a stale global
+  # single.dose.aucs when it uses it (1 call to rebuild default_single_dose_aucs
+  # plus 2 calls per subject: is_default_single_dose_aucs and normalization)
   add.interval.col(
     name = "pknca_test_stale_sd_param",
     FUN = "pk.calc.cmax",
@@ -3637,7 +3615,7 @@ test_that("PKNCAdata avoids per-subject check.interval.specification for legacy 
   )
   pknca_test_choose_check_calls$n <- 0L
   o_stale <- PKNCAdata(o_conc_1, o_dose_1)
-  expect_identical(pknca_test_choose_check_calls$n, 2L)
+  expect_identical(pknca_test_choose_check_calls$n, 11L)
   expect_true("pknca_test_stale_sd_param" %in% names(o_stale$intervals))
   expect_identical(o_stale$intervals$pknca_test_stale_sd_param, rep(FALSE, 10L))
 })

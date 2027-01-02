@@ -358,15 +358,11 @@ merge_pknca_options <- function(options = list(), base = PKNCA.options()) {
 # lists remain plain lists.  When `user_names` is given, it records which
 # option names were explicitly supplied by the user.
 mark_pknca_options_merged <- function(options, user_names = NULL) {
-  if (is.null(user_names)) {
-    structure(options, class = "pknca_options_merged")
-  } else {
-    structure(
-      options,
-      class = "pknca_options_merged",
-      pknca_user_options = user_names
-    )
-  }
+  structure(
+    options,
+    class = "pknca_options_merged",
+    pknca_user_options = user_names
+  )
 }
 
 # Remove the internal `pknca_options_merged` marker before passing options to
