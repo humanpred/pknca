@@ -102,14 +102,20 @@ PK):
   add nothing.  Each piece before an interior IV bolus needs a concentration
   directly before that bolus (a post-bolus sample at the bolus time does not
   count) unless the piece ends in BLQ, in which case the concentration before
-  the bolus is `0` and nothing is missing.  Without one, `*.inf.*` (both dense
-  and sparse, with the extrapolated term included in the sparse standard error)
-  extrapolates to the bolus with `lambda.z`, while `aucivlast`, `aucivall`,
-  `aucivint.last`, `aucivint.all`, the matching AUMCs, and their sparse
-  estimators return `NA` with the reason `"No concentration directly before the
-  IV bolus dose at <time>; the AUCs to infinity extrapolate to it"`.  This
-  applies equally to an infusion followed by a bolus and to a bolus during an
-  infusion.
+  the bolus is `0` and nothing is missing.  Without one, every estimator
+  (`aucivlast`, `aucivall`, `aucivint.last`, `aucivint.all`, `*.inf.*`, the
+  matching AUMCs, and their sparse estimators, with the extrapolated term
+  included in the sparse standard error) extrapolates from the last
+  concentration of that piece to the bolus with `lambda.z`, and returns `NA`
+  with the reason `"No concentration directly before the IV bolus dose at
+  <time>, and no half-life to extrapolate to it"` when no half-life is
+  available.  This applies equally to an infusion followed by a bolus and to a
+  bolus during an infusion.  When `lambda.z` did not enter a result (one bolus,
+  an infusion, or several boluses with a sample or BLQ before each), `lambda.z`
+  is marked unused (`exclude_unused_args`) and half-life QC rules leave the
+  result and its dependents untouched; when `lambda.z` did enter the result
+  (recorded as `"Extrapolation: half-life"` in `PPANMETH`), half-life QC rules
+  exclude them when the half-life is excluded.
 - **Interval not starting at an IV dose or missing dose times:** an interval
   that does not start at an IV dose returns `NA` with the exclusion reason
   `"The interval does not start at an IV dose"` (or `"dose time is missing"`

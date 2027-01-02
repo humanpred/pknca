@@ -40,7 +40,12 @@
 #'     as `cl.int.inf.*`, `cav.int.inf.*`, `mrt.int.inf.*`, `vss.int.inf.*`,
 #'     `kel.int.inf.*`, and `thalf.eff.int.inf.*`).  Parameters that also depend
 #'     on the half-life by another route (such as `vz.int.inf.*`, which depends
-#'     on `lambda.z` directly, or `aucinf.*`) are still excluded.
+#'     on `lambda.z` directly, or `aucinf.*`) are still excluded.  The IV AUCs
+#'     and AUMCs to last or all (`aucivlast`, `aucivall`, `aucivint.last`,
+#'     `aucivint.all`, and the matching `aumciv*`) and parameters calculated
+#'     only from them are excluded by half-life QC rules only when `lambda.z`
+#'     entered the calculation to extrapolate before a later IV bolus (recorded
+#'     as `"Extrapolation: half-life"` in `PPANMETH`).
 #' @section Tmax coverage:
 #'
 #'   `exclude_nca_tmax_coverage()` compares each subject's samples with the
@@ -312,19 +317,81 @@ exclude_nca_options_used <- function(fun) {
 # "half.life" with the interval AUC/AUMC roots removed, so any parameter
 # reachable only through those roots is omitted while any parameter reachable by
 # another route is kept.
-exclude_nca_halflife_affected_parameters <- function() {
+# IV AUCs and AUMCs to last or all that take `lambda.z` only to extrapolate a
+# gap before an interior IV bolus.  Half-life QC rules exclude them (and
+# parameters reached from half.life only through them) only when their
+# `PPANMETH` records `"Extrapolation: half-life"`.
+exclude_nca_conditional_halflife_roots <- function(
+  all_intervals = get.interval.cols()
+) {
+  grep(
+    x = names(all_intervals),
+    pattern = "^aum?civ(int\\.)?(last|all)$",
+    value = TRUE
+  )
+}
+
+# Parameters in a result slice `x` that depend on a conditional half-life root
+# whose `PPANMETH` records that the half-life entered its result.
+exclude_nca_halflife_used_deps <- function(x) {
+  if (!("PPANMETH" %in% names(x)) || nrow(x) == 0L) {
+    return(character(0))
+  }
   all_intervals <- get.interval.cols()
-  # Every interval AUC and AUMC (aucint.*, aumcint.*, aucivint.*, aumcivint.*),
-  # found by name so a newly registered one is included.  Those that do not
-  # use the half-life (such as aucint.last) lead to nothing that half.life
-  # reaches, so removing them changes nothing.
-  interval_auc_roots <-
-    grep(x = names(all_intervals), pattern = "^aum?c(iv)?int\\.", value = TRUE)
+  roots <- exclude_nca_conditional_halflife_roots(all_intervals)
+  hl_tag <- paste0(pknca_extrap_method_prefix, pknca_extrap_method_halflife)
+  used_roots <- unique(as.character(x$PPTESTCD[
+    x$PPTESTCD %in% roots &
+      grepl(hl_tag, as.character(x$PPANMETH), fixed = TRUE)
+  ]))
+  if (length(used_roots) == 0L) {
+    return(character(0))
+  }
+  deps <- deps_union(used_roots, all_intervals)
+  renames <- parameter_renames(all_intervals)
+  unique(unlist(
+    lapply(X = deps, FUN = parameter_and_deprecated_names, renames = renames)
+  ))
+}
+
+# Extend a half-life QC rule's per-slice exclusion vector to conditional
+# half-life roots (and their dependents) when half-life entered them.
+exclude_nca_apply_halflife_conditional <- function(ret, x) {
+  if (any(!is.na(ret))) {
+    extra <- exclude_nca_halflife_used_deps(x)
+    if (length(extra) > 0L) {
+      reason <- ret[!is.na(ret)][1L]
+      ret[is.na(ret) & x$PPTESTCD %in% extra] <- reason
+    }
+  }
+  ret
+}
+
+# Wrap a half-life QC rule with runtime conditional exclusion while preserving
+# its self-description attributes.
+exclude_nca_halflife_conditional <- function(FUN) {
+  ret_fun <- function(x, ...) {
+    exclude_nca_apply_halflife_conditional(FUN(x, ...), x)
+  }
+  ret_fun <- exclude_nca_describe(
+    ret_fun,
+    affected = exclude_nca_affected_parameters(FUN),
+    options = exclude_nca_options_used(FUN),
+    judged_by = exclude_nca_judged_by(FUN)
+  )
+  attr(ret_fun, "pknca_halflife_conditional") <- TRUE
+  ret_fun
+}
+
+# Search the dependency graph from `"half.life"` with `excluded_roots` removed.
+pknca_halflife_deps_excluding <- function(
+  excluded_roots, all_intervals = get.interval.cols()
+) {
   # The dependency index is built from the full registry, so a companion
   # parameter (FUN = NA) depending on a removed root still resolves cleanly;
-  # the search then runs on the subgraph without the interval AUC/AUMC roots.
+  # the search then runs on the subgraph without the omitted roots.
   index <- parameter_deps_index()
-  keep <- setdiff(names(all_intervals), interval_auc_roots)
+  keep <- setdiff(names(all_intervals), excluded_roots)
   mask_edge <- index$from %in% keep & index$to %in% keep
   index_keep <-
     list(
@@ -333,6 +400,35 @@ exclude_nca_halflife_affected_parameters <- function() {
       to = index$to[mask_edge]
     )
   sort(get.parameter.deps_helper_searchdeps("half.life", index_keep))
+}
+
+# Parameters whose dependency on half.life is not solely through conditional
+# IV AUC/AUMC roots (cached in interval.cols_derived per registry state).
+pknca_unconditional_halflife_params <- function() {
+  all_intervals <- get.interval.cols()
+  cached <- interval_cols_derived(all_intervals)$unconditional_halflife$params
+  if (!is.null(cached)) {
+    return(cached)
+  }
+  val <- pknca_halflife_deps_excluding(
+    exclude_nca_conditional_halflife_roots(all_intervals),
+    all_intervals = all_intervals
+  )
+  set_interval_cols_derived("unconditional_halflife", list(params = val))
+  val
+}
+
+exclude_nca_halflife_affected_parameters <- function() {
+  all_intervals <- get.interval.cols()
+  # Every interval AUC and AUMC (aucint.*, aumcint.*, aucivint.*, aumcivint.*)
+  # and the conditional IV AUC/AUMC roots (aucivlast, aucivall, aumcivlast,
+  # aumcivall) are omitted from the static affected set.  Conditional roots are
+  # added back per interval at run time when half-life entered their result.
+  excluded_roots <- union(
+    grep(x = names(all_intervals), pattern = "^aum?c(iv)?int\\.", value = TRUE),
+    exclude_nca_conditional_halflife_roots(all_intervals)
+  )
+  pknca_halflife_deps_excluding(excluded_roots, all_intervals = all_intervals)
 }
 
 # Parameters (with their deprecated names) that only a Tobit or only a
@@ -403,14 +499,16 @@ exclude_nca_halflife_method <- function(FUN, expected_method, rule_name, suggest
       rule_name = rule_name,
       suggested_rules = suggested_rules
     )
-    FUN(x, ...)
+    exclude_nca_apply_halflife_conditional(FUN(x, ...), x)
   }
-  exclude_nca_describe(
+  ret_fun <- exclude_nca_describe(
     ret_fun,
     affected = exclude_nca_affected_parameters(FUN),
     options = exclude_nca_options_used(FUN),
     judged_by = exclude_nca_judged_by(FUN)
   )
+  attr(ret_fun, "pknca_halflife_conditional") <- TRUE
+  ret_fun
 }
 
 #' @eval pknca_rd_exclude_rule("exclude_nca_span.ratio")
@@ -419,10 +517,12 @@ exclude_nca_span.ratio <- function(min.span.ratio) {
   if (missing(min.span.ratio)) {
     min.span.ratio <- exclude_nca_option("min.span.ratio")
   }
-  exclude_nca_by_param(
-    parameter = "span.ratio",
-    min_thr = min.span.ratio,
-    affected_parameters = exclude_nca_halflife_affected_parameters()
+  exclude_nca_halflife_conditional(
+    exclude_nca_by_param(
+      parameter = "span.ratio",
+      min_thr = min.span.ratio,
+      affected_parameters = exclude_nca_halflife_affected_parameters()
+    )
   )
 }
 pknca_register_exclude_rule(

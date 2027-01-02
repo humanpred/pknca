@@ -601,6 +601,21 @@ test_that("get.parameter.deps() tells apart calls that differ only in a number's
   expect_equal(get.parameter.deps("pknca_test_deps_b_"), "pknca_test_deps_b_")
 })
 
+test_that("get.parameter.deps() keeps sparse companions of shared-FUN IV AUCs distinct", {
+  deps_inf <- get.parameter.deps("aucivinf.obs")
+  expect_true(all(c("aucivinf.obs_se", "aucivinf.obs_df") %in% deps_inf))
+  expect_false(any(
+    c("aucivlast_se", "aucivlast_df", "aucivall_se", "aucivall_df") %in% deps_inf
+  ))
+
+  deps_m_inf <- get.parameter.deps("aumcivinf.obs")
+  expect_true(all(c("aumcivinf.obs_se", "aumcivinf.obs_df") %in% deps_m_inf))
+  expect_false(any(
+    c("aumcivlast_se", "aumcivlast_df", "aumcivall_se", "aumcivall_df") %in%
+      deps_m_inf
+  ))
+})
+
 pknca_test_capture_state <- new.env(parent = emptyenv())
 
 pknca_test_handle_warning <- function(w) {

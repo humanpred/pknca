@@ -466,9 +466,16 @@ get.parameter.deps_helper_funmap <- function(x, all_intervals) {
     # For columnns like "start" and "end"
     retfun <- NA
   } else if (length(x$depends) == 1) {
-    # When the value is calculated by the same function as
-    # another parameter.
-    retfun <- interval_col_fun(all_intervals[[x$depends]])
+    # When the value is calculated by the same function as another parameter.
+    # A sparse companion (parent has FUN_sparse) is produced by that sparse
+    # estimator, keeping companions of parameters that share a dense FUN apart.
+    parent <- all_intervals[[x$depends]]
+    retfun <-
+      if (!is.null(parent$FUN_sparse) && !is.na(parent$FUN_sparse)) {
+        parent$FUN_sparse
+      } else {
+        interval_col_fun(parent)
+      }
   } else {
     # It would probably take malicious code to get here (an
     # example of malicious code could be altering the

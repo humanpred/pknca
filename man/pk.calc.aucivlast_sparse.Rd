@@ -13,6 +13,10 @@ pk.calc.aucivlast_sparse(
   conc,
   time,
   subject,
+  lambda.z = NA,
+  lambda.z.time.first = NA,
+  lambda.z.time.last = NA,
+  lambda.z.n.points = NA,
   start = NULL,
   end = NULL,
   time.dose = NULL,
@@ -28,6 +32,10 @@ pk.calc.aucivall_sparse(
   conc,
   time,
   subject,
+  lambda.z = NA,
+  lambda.z.time.first = NA,
+  lambda.z.time.last = NA,
+  lambda.z.n.points = NA,
   start = NULL,
   end = NULL,
   time.dose = NULL,
@@ -62,6 +70,10 @@ pk.calc.aumcivlast_sparse(
   conc,
   time,
   subject,
+  lambda.z = NA,
+  lambda.z.time.first = NA,
+  lambda.z.time.last = NA,
+  lambda.z.n.points = NA,
   start = NULL,
   end = NULL,
   time.dose = NULL,
@@ -77,6 +89,10 @@ pk.calc.aumcivall_sparse(
   conc,
   time,
   subject,
+  lambda.z = NA,
+  lambda.z.time.first = NA,
+  lambda.z.time.last = NA,
+  lambda.z.n.points = NA,
   start = NULL,
   end = NULL,
   time.dose = NULL,
@@ -118,6 +134,12 @@ missing subject marks an imputed concentration (such as the zero that the
 every subject is missing has a known concentration, which enters sparse
 estimates but not their variance.}
 
+\item{lambda.z}{The elimination rate of the mean profile}
+
+\item{lambda.z.time.first, lambda.z.time.last, lambda.z.n.points}{The first
+and last time and the number of points of the half-life fit to the mean
+profile}
+
 \item{start, end, time.dose, route, duration.dose, conc.measured, time.measured}{Optional dosing and interval inputs; when \code{time.dose} is supplied, follow
 the same IV bolus / infusion / multi-dose rule as \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}}
 (supplying \code{start}, \code{end}, \code{route}, or \code{duration.dose} without \code{time.dose}
@@ -130,12 +152,6 @@ is accepted; any other argument raises
 
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}
-
-\item{lambda.z}{The elimination rate of the mean profile}
-
-\item{lambda.z.time.first, lambda.z.time.last, lambda.z.n.points}{The first
-and last time and the number of points of the half-life fit to the mean
-profile}
 }
 \value{
 A data.frame with the point estimate, its standard error, and the
@@ -164,9 +180,8 @@ interpolation rule otherwise), intervals not starting at an IV dose return
 \code{NA}, and intervals with multiple doses back-extrapolate after each IV bolus
 while infusions add nothing.  Without a concentration directly before a
 later IV bolus (not a post-bolus sample, unless the preceding piece ends in
-BLQ), \code{aucivinf.obs} and \code{aumcivinf.obs} extrapolate to the bolus with
-\code{lambda.z} (including that term in the standard error), while \code{aucivlast},
-\code{aucivall}, \code{aumcivlast}, and \code{aumcivall} return \code{NA}.
+BLQ), all six estimators extrapolate to the bolus with \code{lambda.z} (including
+that term in the standard error), and return \code{NA} without a half-life.
 }
 \details{
 The sparse variance theory is defined for the linear trapezoidal

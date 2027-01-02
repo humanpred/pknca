@@ -177,8 +177,8 @@ after each IV bolus while infusions in between add nothing.  The piece
 before a later IV bolus needs a concentration directly before that bolus
 (a post-bolus sample at the bolus time does not count) unless that piece
 ends in BLQ, in which case the concentration before the bolus is \code{0}.
-Without one, \code{auc.type = "AUCinf"} extrapolates to the bolus with
-\code{lambda.z}, while \code{"AUClast"} and \code{"AUCall"} return \code{NA}.
+Without one, every \code{auc.type} extrapolates to the bolus with \code{lambda.z},
+and returns \code{NA} without a half-life.
 \item When the interval does not start at an IV dose, \code{NA} is returned
 with the reason \code{"The interval does not start at an IV dose"}.
 }

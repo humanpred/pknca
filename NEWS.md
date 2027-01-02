@@ -21,8 +21,9 @@ the dosing including dose amount and route.
   `aucivint.*`, and `aumcivint.*` (previously an error in 0.12.1),
   back-extrapolating `C0` after each IV bolus in the interval while leaving
   infusions unchanged.  Without a concentration directly before a later IV
-  bolus (or BLQ at the end of the preceding profile), `*.inf.*` extrapolates
-  to it with `lambda.z` and the other estimators return `NA`.
+  bolus (or BLQ at the end of the preceding profile), every estimator (dense
+  and sparse) extrapolates to it with `lambda.z` and returns `NA` without a
+  half-life.
 
 * Descriptions (`desc`), LaTeX formulas (`formula`), and the CDISC test names
   (`PPTEST`) of PKNCA's own codes for the combinatorial parameter families

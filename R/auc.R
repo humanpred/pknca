@@ -649,7 +649,8 @@ sparse_auxc_result <- function(conc, time, subject, lambda.z = NA,
                                lambda.z.n.points = NA, moment, extrapolate,
                                auc.type = "AUClast", bolus_times = numeric(0),
                                start_conc = NA_real_, start_exclude = NULL,
-                               time_offset = 0, name, ..., options) {
+                               time_offset = 0, name, ..., options,
+                               mark_lz_unused = TRUE) {
   # The errors name the argument of the exported estimator that called this
   call <- rlang::caller_env()
   dots <- sparse_check_dots(..., call = call)
@@ -685,22 +686,33 @@ sparse_auxc_result <- function(conc, time, subject, lambda.z = NA,
       hl_method=PKNCA.choose.option(name="hl_method", options=options),
       conc.blq=dots$conc.blq, options=options, .call = call
     )
-  unify_sparse_result(
+  used_hl <- isTRUE(result$used_hl)
+  ret <- unify_sparse_result(
     data.frame(result$estimate, result$se, result$df),
-    name=name,
-    method=
+    name = name,
+    method =
       c(
         "AUC: linear", "Sparse: arithmetic mean, <=50% BLQ",
         if (!is.na(result$c0_method)) {
           paste0("Sparse C0: ", result$c0_method, " on the mean profile")
         },
-        if (extrapolate && lambda_z_se == "delta") {
+        if (!extrapolate && used_hl) {
+          paste0(pknca_extrap_method_prefix, pknca_extrap_method_halflife)
+        },
+        if (used_hl && lambda_z_se == "delta") {
           "Sparse SE: delta method for lambda.z"
-        } else if (extrapolate) {
+        } else if (used_hl) {
           "Sparse SE: lambda.z treated as known (Yuan 1993)"
         }
       )
   )
+  if (!extrapolate && !used_hl && mark_lz_unused) {
+    attr(ret, "exclude_unused_args") <- c(
+      "lambda.z", "lambda.z.time.first", "lambda.z.time.last",
+      "lambda.z.n.points"
+    )
+  }
+  ret
 }
 
 # Add the columns to the interval specification

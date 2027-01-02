@@ -3671,10 +3671,17 @@ auciv_test_two_bolus_conc <- function(t) {
   10 * exp(-0.15 * t) + ifelse(t > 24, 10 * exp(-0.15 * (t - 24)), 0)
 }
 
-test_that("IV AUCs require an IV dose at interval start and a concentration before later boluses", {
+test_that("IV AUCs extrapolate a gap before a later IV bolus with lambda.z and return NA without a half-life", {
   pars_no_inf <- c(
     "aucivlast", "aucivall", "aucivint.last", "aucivint.all",
     "aumcivlast", "aumcivall", "aumcivint.last", "aumcivint.all"
+  )
+  pars_auc_fin <- c(
+    "aucivlast", "aucivall", "aucivint.last", "aucivint.all", "aucivint.inf.obs"
+  )
+  pars_aumc_fin <- c(
+    "aumcivlast", "aumcivall", "aumcivint.last", "aumcivint.all",
+    "aumcivint.inf.obs"
   )
   pars_inf <- c(
     "aucivinf.obs", "aucivint.inf.obs", "aumcivinf.obs", "aumcivint.inf.obs"
@@ -3683,30 +3690,45 @@ test_that("IV AUCs require an IV dose at interval start and a concentration befo
   a <- c(1, 2, 4, 8, 12)
   b <- c(25, 26, 28, 32, 36, 48)
   expected_auc_0_48 <- 131.4619794496
+  expected_aumc_0_48 <- 2386.5882099127
   expected_auc_inf <- 400 / 3
+  expected_aumc_inf <- 2488.8888888889
   reason_24 <- paste0(
-    "No concentration directly before the IV bolus dose at 24; ",
-    "the AUCs to infinity extrapolate to it"
+    "No concentration directly before the IV bolus dose at 24, ",
+    "and no half-life to extrapolate to it"
   )
 
-  # Sample at 24 h (predose trough): all estimators succeed and match truth
+  # Sample at 24 h (predose trough): all estimators match truth without using
+  # half-life for the gap
   t24 <- c(a, 24, b)
   r24 <- auciv_test_run_profile(
     t24, auciv_test_two_bolus_conc(t24), c(0, 24), 0, pars, end = 48
   )
-  for (p in c("aucivlast", "aucivall", "aucivint.last", "aucivint.all",
-              "aucivint.inf.obs")) {
+  for (p in pars_auc_fin) {
     expect_equal(r24$values[[p]], expected_auc_0_48, tolerance = 1e-8, info = p)
   }
+  for (p in pars_aumc_fin) {
+    expect_equal(r24$values[[p]], expected_aumc_0_48, tolerance = 1e-6, info = p)
+  }
   expect_equal(r24$values[["aucivinf.obs"]], expected_auc_inf, tolerance = 1e-8)
+  expect_equal(r24$values[["aumcivinf.obs"]], expected_aumc_inf, tolerance = 1e-6)
 
-  # Samples ending at 23.9, 23, and 12 h before the bolus at 24 h, plus a
-  # post-bolus sample at 24 h: non-inf estimators return NA with exact reason,
-  # while *.inf.* extrapolate to 24 h with lambda.z
+  # Table of spec item 1: samples ending at 23.9, 23, and 12 h before the bolus
+  # at 24 h, plus a post-bolus sample at 24 h; every estimator extrapolates the
+  # gap with lambda.z and gives the exact same AUC and AUMC as at 24 h
   gap_cases <- list(
-    at23.9 = list(t = c(a, 23.9, b), c = auciv_test_two_bolus_conc(c(a, 23.9, b))),
-    at23 = list(t = c(a, 23, b), c = auciv_test_two_bolus_conc(c(a, 23, b))),
-    at12 = list(t = c(a, b), c = auciv_test_two_bolus_conc(c(a, b))),
+    at23.9 = list(
+      t = c(a, 23.9, b),
+      c = auciv_test_two_bolus_conc(c(a, 23.9, b))
+    ),
+    at23 = list(
+      t = c(a, 23, b),
+      c = auciv_test_two_bolus_conc(c(a, 23, b))
+    ),
+    at12 = list(
+      t = c(a, b),
+      c = auciv_test_two_bolus_conc(c(a, b))
+    ),
     post24 = list(
       t = t24,
       c = 10 * exp(-0.15 * t24) +
@@ -3717,17 +3739,27 @@ test_that("IV AUCs require an IV dose at interval start and a concentration befo
     res <- auciv_test_run_profile(
       gap_cases[[nm]]$t, gap_cases[[nm]]$c, c(0, 24), 0, pars, end = 48
     )
-    for (p in pars_no_inf) {
-      expect_identical(unname(res$values[[p]]), NA_real_, info = paste(nm, p))
-      expect_identical(unname(res$exclude[[p]]), reason_24, info = paste(nm, p))
+    for (p in pars_auc_fin) {
+      expect_equal(
+        res$values[[p]], expected_auc_0_48,
+        tolerance = 1e-8, info = paste(nm, p)
+      )
+      expect_identical(unname(res$exclude[[p]]), NA_character_, info = paste(nm, p))
     }
-    expect_equal(
-      res$values[["aucivint.inf.obs"]], expected_auc_0_48,
-      tolerance = 1e-8, info = nm
-    )
+    for (p in pars_aumc_fin) {
+      expect_equal(
+        res$values[[p]], expected_aumc_0_48,
+        tolerance = 1e-6, info = paste(nm, p)
+      )
+      expect_identical(unname(res$exclude[[p]]), NA_character_, info = paste(nm, p))
+    }
     expect_equal(
       res$values[["aucivinf.obs"]], expected_auc_inf,
       tolerance = 1e-8, info = nm
+    )
+    expect_equal(
+      res$values[["aumcivinf.obs"]], expected_aumc_inf,
+      tolerance = 1e-6, info = nm
     )
   }
 
@@ -3756,40 +3788,83 @@ test_that("IV AUCs require an IV dose at interval start and a concentration befo
     )
   }
 
-  # Infusion at 0 (dur 2) followed by bolus at 24 without sample at 24
+  # Infusion at 0 (dur 2) followed by bolus at 24 without sample at 24:
+  # all finite-interval AUC/AUMC estimators match *.inf.*
   t_ib <- c(0, 1, 2, 3, 4, 8, 12, 25, 26, 28, 32, 36, 48)
   c_ib <- auciv_test_analytic_conc(t_ib, 2) +
     auciv_test_analytic_conc(t_ib, 0, t0 = 24)
   r_ib <- auciv_test_run_profile(
     t_ib, c_ib, c(0, 24), c(2, 0), pars, end = 48
   )
-  for (p in pars_no_inf) {
-    expect_identical(unname(r_ib$values[[p]]), NA_real_, info = p)
-    expect_identical(unname(r_ib$exclude[[p]]), reason_24, info = p)
+  for (p in pars_auc_fin) {
+    expect_equal(r_ib$values[[p]], 131.3458246794, tolerance = 1e-6, info = p)
+    expect_equal(r_ib$values[[p]], r_ib$values[["aucivint.inf.obs"]], tolerance = 1e-12, info = p)
   }
-  expect_true(is.finite(r_ib$values[["aucivint.inf.obs"]]))
-  expect_true(is.finite(r_ib$values[["aucivinf.obs"]]))
+  for (p in pars_aumc_fin) {
+    expect_equal(r_ib$values[[p]], 2454.13877087, tolerance = 1e-4, info = p)
+    expect_equal(r_ib$values[[p]], r_ib$values[["aumcivint.inf.obs"]], tolerance = 1e-12, info = p)
+  }
+  expect_equal(r_ib$values[["aucivinf.obs"]], 133.2254203897, tolerance = 1e-6)
+  expect_equal(r_ib$values[["aumcivinf.obs"]], 2556.89205543, tolerance = 1e-4)
 
-  # Bolus at 2 during 0-4 h infusion without sample at 2
+  # Bolus at 2 during 0-4 h infusion without sample at 2:
+  # all finite-interval AUC/AUMC estimators extrapolate to 2 with lambda.z
   t_bd <- c(0, 0.5, 1, 2.25, 3, 4, 5, 6, 8, 12, 24)
   c_bd <- auciv_test_analytic_conc(t_bd, 4) +
     auciv_test_analytic_conc(t_bd, 0, t0 = 2)
   r_bd <- auciv_test_run_profile(
     t_bd, c_bd, c(0, 2), c(4, 0), pars, end = 24
   )
-  reason_2 <- paste0(
-    "No concentration directly before the IV bolus dose at 2; ",
-    "the AUCs to infinity extrapolate to it"
-  )
-  for (p in pars_no_inf) {
-    expect_identical(unname(r_bd$values[[p]]), NA_real_, info = p)
-    expect_identical(unname(r_bd$exclude[[p]]), reason_2, info = p)
+  for (p in pars_auc_fin) {
+    expect_equal(r_bd$values[[p]], 127.1870435281, tolerance = 1e-6, info = p)
+    expect_equal(r_bd$values[[p]], r_bd$values[["aucivint.inf.obs"]], tolerance = 1e-12, info = p)
   }
-  expect_true(is.finite(r_bd$values[["aucivint.inf.obs"]]))
-  expect_true(is.finite(r_bd$values[["aucivinf.obs"]]))
+  for (p in pars_aumc_fin) {
+    expect_equal(r_bd$values[[p]], 1001.79753835, tolerance = 1e-4, info = p)
+    expect_equal(r_bd$values[[p]], r_bd$values[["aumcivint.inf.obs"]], tolerance = 1e-12, info = p)
+  }
+  expect_equal(r_bd$values[["aucivinf.obs"]], 132.1417597435, tolerance = 1e-6)
+  expect_equal(r_bd$values[["aumcivinf.obs"]], 1153.74574636, tolerance = 1e-4)
+
+  # Gap before second bolus with no half-life (only 2 points after 24 h):
+  # NA with the missing-prebolus reason (plus the half-life failure reason in
+  # pk.nca(), and the exact standalone reason in direct calls)
+  t_nohl <- c(1, 2, 4, 8, 12, 25, 26)
+  c_nohl <- auciv_test_two_bolus_conc(t_nohl)
+  r_nohl <- auciv_test_run_profile(
+    t_nohl, c_nohl, c(0, 24), 0, pars, end = 48
+  )
+  expected_nohl_exc <- paste0(
+    "Too few points for half-life calculation (min.hl.points=3 with only 1 points); ",
+    reason_24
+  )
+  for (p in pars) {
+    expect_identical(unname(r_nohl$values[[p]]), NA_real_, info = p)
+    expect_identical(unname(r_nohl$exclude[[p]]), expected_nohl_exc, info = p)
+  }
+  # Direct call with lambda.z = NA gives the exact standalone reason
+  direct_nohl <- pk.calc.auciv(
+    conc = c_nohl, time = t_nohl, auc = NA_real_,
+    start = 0, end = 48, time.dose = c(0, 24),
+    route = c("intravascular", "intravascular"), duration.dose = c(0, 0),
+    lambda.z = NA_real_
+  )
+  expect_identical(as.numeric(direct_nohl), NA_real_)
+  expect_identical(attr(direct_nohl, "exclude", exact = TRUE), reason_24)
+  # Direct call to pk.calc.auxciv.int() without fun_auxcint aborts on a gap
+  expect_error(
+    pk.calc.auxciv.int(
+      conc = c_nohl, time = t_nohl, start = 0, end = 48,
+      time.dose = c(0, 24), route = c("intravascular", "intravascular"),
+      duration.dose = c(0, 0), auxc = 100,
+      fun_auxcint_last = pk.calc.aucint.last, lambda.z = 0.15
+    ),
+    class = "pknca_error_auxciv_int_fun_missing"
+  )
 
   # BLQ at end of piece before second bolus (last sample before 24 is 0 at 12):
-  # concentration before bolus is 0 and nothing is missing
+  # concentration before bolus is 0 and nothing is missing, even without a
+  # half-life
   t_blq <- c(1, 2, 4, 12, 25, 26, 28, 32, 36, 48)
   c_blq <- c(8, 4, 2, 0, 10, 8, 5, 2.5, 1.2, 0.3)
   r_blq <- auciv_test_run_profile(
@@ -3804,6 +3879,254 @@ test_that("IV AUCs require an IV dose at interval start and a concentration befo
   }
   expect_equal(r_blq$values[["aucivinf.obs"]], 98.8185576014, tolerance = 1e-8)
   expect_equal(r_blq$values[["aumcivinf.obs"]], 2063.76623844, tolerance = 1e-6)
+
+  # Same BLQ before second bolus with only 2 points after 24 h (no half-life):
+  # non-inf estimators still succeed with no half-life exclusion or warning.
+  # Piece 1 (bolus at 0, c0 = 16): linear AUC = 32, AUMC = 60.
+  # Piece 2 (bolus at 24, c0 = 12.5): linear AUC = 20.25, AUMC = 504.
+  t_blq_nohl <- c(1, 2, 4, 12, 25, 26)
+  c_blq_nohl <- c(8, 4, 2, 0, 10, 8)
+  iv_blq_nohl <- data.frame(start = 0, end = 26)
+  iv_blq_nohl[pars_no_inf] <- TRUE
+  blq_warns <- collect_conditions(
+    pk.nca(suppressWarnings(PKNCAdata(
+      PKNCAconc(data.frame(id = 1, t = t_blq_nohl, c = c_blq_nohl), c ~ t | id),
+      PKNCAdose(data.frame(id = 1, t = c(0, 24), d = 100), d ~ t | id, route = "intravascular"),
+      intervals = iv_blq_nohl,
+      options = list(auc.method = "linear")
+    ))),
+    "warning"
+  )
+  expect_false(any(grepl(
+    "half-life",
+    vapply(blq_warns$conditions, conditionMessage, ""),
+    fixed = TRUE
+  )))
+  res_blq_nohl <- as.data.frame(blq_warns$value, filter_requested = TRUE)
+  val_blq_nohl <- stats::setNames(res_blq_nohl$PPORRES, res_blq_nohl$PPTESTCD)
+  exc_blq_nohl <- stats::setNames(res_blq_nohl$exclude, res_blq_nohl$PPTESTCD)
+  for (p in c("aucivlast", "aucivall", "aucivint.last", "aucivint.all")) {
+    expect_equal(val_blq_nohl[[p]], 52.25, tolerance = 1e-10, info = p)
+    expect_identical(unname(exc_blq_nohl[[p]]), NA_character_, info = p)
+  }
+  for (p in c("aumcivlast", "aumcivall", "aumcivint.last", "aumcivint.all")) {
+    expect_equal(val_blq_nohl[[p]], 564, tolerance = 1e-10, info = p)
+    expect_identical(unname(exc_blq_nohl[[p]]), NA_character_, info = p)
+  }
+})
+
+auciv_test_run_hl_guard <- function(times, conc, dose_t, dur, end,
+                                    params, exclude_hl = FALSE,
+                                    lloq = NULL, options = list()) {
+  d_c <- data.frame(id = 1L, time = times, conc = conc)
+  if (exclude_hl) {
+    d_c$excl_hl <- TRUE
+  }
+  d_d <- data.frame(id = 1L, time = dose_t, dose = 100, dur = dur)
+  iv <- data.frame(start = 0, end = end)
+  iv[params] <- TRUE
+  conc_args <- list(data = d_c, formula = conc ~ time | id)
+  if (exclude_hl) {
+    conc_args$exclude_half.life <- "excl_hl"
+  }
+  if (!is.null(lloq)) {
+    conc_args$lloq <- lloq
+  }
+  o_conc <- do.call(PKNCAconc, conc_args)
+  o_dose <- PKNCAdose(
+    d_d, dose ~ time | id, route = "intravascular", duration = "dur"
+  )
+  o_data <- suppressWarnings(PKNCAdata(
+    o_conc, o_dose, intervals = iv, options = options
+  ))
+  pk.nca(o_data)
+}
+
+test_that("an unused half-life does not affect IV AUCs, derived parameters, methods, warnings, or exclusions", {
+  check_params <- c(
+    "aucivlast", "aucivall", "aucivint.last", "aucivint.all",
+    "aumcivlast", "aumcivall", "aumcivint.last", "aumcivint.all",
+    "cl.iv.last", "mrt.iv.last", "vss.iv.last", "cav.iv.last", "deg.fluc.iv",
+    "cl.ivint.last", "mrt.ivint.last", "vss.ivint.last", "cav.ivint.last"
+  )
+  all_params <- c(check_params, "half.life", "span.ratio", "r.squared", "tmax")
+  a <- c(1, 2, 4, 8, 12)
+  b <- c(25, 26, 28, 32, 36, 48)
+  scenarios <- list(
+    one_bolus = list(
+      t = c(1, 2, 4, 8, 12, 24),
+      c = auciv_test_analytic_conc(c(1, 2, 4, 8, 12, 24), 0),
+      td = 0, dur = 0, end = 24
+    ),
+    infusion = list(
+      t = c(0, 1, 2, 4, 8, 12, 24),
+      c = auciv_test_analytic_conc(c(0, 1, 2, 4, 8, 12, 24), 2),
+      td = 0, dur = 2, end = 24
+    ),
+    two_boluses_with_trough = list(
+      t = c(a, 24, b),
+      c = auciv_test_two_bolus_conc(c(a, 24, b)),
+      td = c(0, 24), dur = c(0, 0), end = 48
+    )
+  )
+
+  for (nm in names(scenarios)) {
+    sc <- scenarios[[nm]]
+    # 1. With only check_params requested, no half-life warning is emitted even
+    #    when every point is excluded from half-life, and values/exclusions/
+    #    methods of requested parameters are identical with and without a
+    #    calculable half-life
+    c_ok <- collect_conditions(
+      auciv_test_run_hl_guard(
+        sc$t, sc$c, sc$td, sc$dur, sc$end, check_params, exclude_hl = FALSE
+      ),
+      "warning"
+    )
+    c_nohl <- collect_conditions(
+      auciv_test_run_hl_guard(
+        sc$t, sc$c, sc$td, sc$dur, sc$end, check_params, exclude_hl = TRUE
+      ),
+      "warning"
+    )
+    expect_false(
+      any(grepl(
+        "half-life",
+        vapply(c_ok$conditions, conditionMessage, ""),
+        fixed = TRUE
+      )),
+      info = nm
+    )
+    expect_false(
+      any(grepl(
+        "half-life",
+        vapply(c_nohl$conditions, conditionMessage, ""),
+        fixed = TRUE
+      )),
+      info = nm
+    )
+    res_ok <- c_ok$value
+    res_nohl <- c_nohl$value
+    df_ok <- as.data.frame(res_ok, filter_requested = TRUE)
+    df_nohl <- as.data.frame(res_nohl, filter_requested = TRUE)
+    expect_equal(df_nohl$PPORRES, df_ok$PPORRES, info = nm)
+    expect_identical(df_nohl$exclude, df_ok$exclude, info = nm)
+    expect_identical(df_nohl$PPANMETH, df_ok$PPANMETH, info = nm)
+    expect_true(all(is.na(df_ok$exclude)), info = nm)
+    expect_false(
+      any(grepl("Extrapolation: half-life", df_ok$PPANMETH, fixed = TRUE)),
+      info = nm
+    )
+
+    # 2. Half-life QC rules and tmax_early do not exclude any of check_params
+    #    when half-life did not enter them (both log-linear and Tobit rules)
+    res_full <- suppressWarnings(auciv_test_run_hl_guard(
+      sc$t, sc$c, sc$td, sc$dur, sc$end, all_params, exclude_hl = FALSE
+    ))
+    hl_rules <- list(
+      exclude_nca_span.ratio(min.span.ratio = 100),
+      exclude_nca_min.hl.r.squared(min.hl.r.squared = 1),
+      exclude_nca_min.hl.adj.r.squared(min.hl.adj.r.squared = 1),
+      exclude_nca_tmax_early(tmax_early = 0)
+    )
+    for (rule in hl_rules) {
+      ex_df <- as.data.frame(exclude(res_full, FUN = rule))
+      ex_chk <- ex_df[ex_df$PPTESTCD %in% check_params, , drop = FALSE]
+      expect_true(all(is.na(ex_chk$exclude)), info = nm)
+    }
+
+    # Tobit half-life QC rules also leave check_params untouched
+    res_tobit <- suppressWarnings(auciv_test_run_hl_guard(
+      sc$t, sc$c, sc$td, sc$dur, sc$end, all_params, exclude_hl = FALSE,
+      lloq = 0.01, options = list(hl_method = "tobit")
+    ))
+    for (rule in list(
+      exclude_nca_max.hl.tobit.residual(0),
+      exclude_nca_max.hl.adj.tobit.residual(0)
+    )) {
+      ex_df <- as.data.frame(exclude(res_tobit, FUN = rule))
+      ex_chk <- ex_df[ex_df$PPTESTCD %in% check_params, , drop = FALSE]
+      expect_true(all(is.na(ex_chk$exclude)), info = nm)
+    }
+
+    # 3. Filtering out half-life judging rows produces no missing-parameter
+    #    warning for check_params
+    res_filtered <- res_ok
+    res_filtered$result <- res_filtered$result[
+      !(res_filtered$result$PPTESTCD %in% c(
+        "half.life", "span.ratio", "r.squared", "adj.r.squared",
+        "tobit.residual", "adj.tobit.residual"
+      )),
+      ,
+      drop = FALSE
+    ]
+    for (rule in list(
+      exclude_nca_span.ratio(2),
+      exclude_nca_min.hl.r.squared(0.9),
+      exclude_nca_min.hl.adj.r.squared(0.9)
+    )) {
+      expect_no_warning(exclude(res_filtered, FUN = rule))
+    }
+  }
+
+  # 4. When half-life WAS used (two boluses with a gap at 12..24 h),
+  #    PPANMETH records "Extrapolation: half-life", every half-life QC rule
+  #    excludes the IV AUCs and all parameters calculated from them, and a
+  #    missing judging parameter warns pknca_warning_exclude_parameter_missing.
+  #    Perturb one terminal point so r.squared < 1 and tobit.residual > 0.
+  t_gap <- c(a, b)
+  c_gap <- auciv_test_two_bolus_conc(t_gap)
+  c_gap[t_gap == 36] <- c_gap[t_gap == 36] * 1.25
+  res_gap <- suppressWarnings(auciv_test_run_hl_guard(
+    t_gap, c_gap, c(0, 24), c(0, 0), 48, all_params, exclude_hl = FALSE
+  ))
+  df_gap <- as.data.frame(res_gap)
+  for (p in c(
+    "aucivlast", "aucivall", "aucivint.last", "aucivint.all",
+    "aumcivlast", "aumcivall", "aumcivint.last", "aumcivint.all"
+  )) {
+    expect_match(
+      df_gap$PPANMETH[df_gap$PPTESTCD == p],
+      "Extrapolation: half-life",
+      fixed = TRUE,
+      info = p
+    )
+  }
+  gap_rules <- list(
+    list(fun = exclude_nca_span.ratio(min.span.ratio = 100), reason = "span.ratio < 100"),
+    list(fun = exclude_nca_min.hl.r.squared(min.hl.r.squared = 1), reason = "r.squared < 1"),
+    list(fun = exclude_nca_min.hl.adj.r.squared(min.hl.adj.r.squared = 1), reason = "adj.r.squared < 1")
+  )
+  for (gr in gap_rules) {
+    ex_df <- as.data.frame(exclude(res_gap, FUN = gr$fun))
+    ex_map <- stats::setNames(ex_df$exclude, ex_df$PPTESTCD)
+    for (p in check_params) {
+      expect_identical(unname(ex_map[[p]]), gr$reason, info = paste(gr$reason, p))
+    }
+  }
+
+  # Tobit half-life exclusion on a gap profile also excludes check_params
+  res_gap_tobit <- suppressWarnings(auciv_test_run_hl_guard(
+    t_gap, c_gap, c(0, 24), c(0, 0), 48, all_params, exclude_hl = FALSE,
+    lloq = 0.01, options = list(hl_method = "tobit")
+  ))
+  for (rule in list(
+    exclude_nca_max.hl.tobit.residual(0),
+    exclude_nca_max.hl.adj.tobit.residual(0)
+  )) {
+    ex_df <- as.data.frame(exclude(res_gap_tobit, FUN = rule))
+    ex_chk <- ex_df[ex_df$PPTESTCD %in% check_params, , drop = FALSE]
+    expect_true(all(!is.na(ex_chk$exclude)))
+  }
+
+  # Filtering out span.ratio when half-life WAS used signals missing-parameter warning
+  res_gap_no_span <- res_gap
+  res_gap_no_span$result <- res_gap_no_span$result[
+    res_gap_no_span$result$PPTESTCD != "span.ratio", , drop = FALSE
+  ]
+  expect_warning(
+    exclude(res_gap_no_span, FUN = exclude_nca_span.ratio(2)),
+    class = "pknca_warning_exclude_parameter_missing"
+  )
 })
 
 test_that("direct pk.calc.auciv() and pk.calc.aumciv() validate mode, c0, and dots", {

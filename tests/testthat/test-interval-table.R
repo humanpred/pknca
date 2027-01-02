@@ -31,13 +31,13 @@ test_that("single dose, IV bolus, uses the C0-back-extrapolated family and split
   expect_equal(nrow(ret), 2L)
   # IV bolus uses the C0-back-extrapolated AUC and clearance family; c0 is
   # calculated from the unimputed data on its own row
+  expect_equal(params_of(ret, 1), "c0")
   expect_equal(
-    params_of(ret, 1),
+    params_of(ret, 2),
     sort(c("aucivlast", "aucivinf.obs", "aucivpext.inf.obs", "aucivpbext.inf.obs",
            "cl.iv.inf.obs", "cmax", "tmax", "count.conc", "half.life"))
   )
-  expect_equal(params_of(ret, 2), "c0")
-  expect_equal(ret$impute, c("start_predose_conc0", NA_character_))
+  expect_equal(ret$impute, c(NA_character_, "start_predose_conc0"))
 })
 
 test_that("single dose, IV infusion, adds ceoi and no c0", {
@@ -501,10 +501,10 @@ test_that("length-n extra columns map to intervals without splitting parameters"
   expect_equal(ret_iv$start, c(0, 0, 24, 24))
   expect_equal(ret_iv$end, c(24, 24, 48, 48))
   expect_equal(ret_iv$treatment, c("A", "A", "B", "B"))
-  expect_equal(params_of(ret_iv, 1), expected_iv)
-  expect_equal(params_of(ret_iv, 2), "c0")
-  expect_equal(params_of(ret_iv, 3), expected_iv)
-  expect_equal(params_of(ret_iv, 4), "c0")
+  expect_equal(params_of(ret_iv, 1), "c0")
+  expect_equal(params_of(ret_iv, 2), expected_iv)
+  expect_equal(params_of(ret_iv, 3), "c0")
+  expect_equal(params_of(ret_iv, 4), expected_iv)
 })
 
 test_that("extra columns preserve factor, Date, POSIXct, and NA values", {
@@ -1881,7 +1881,7 @@ test_that("sparse IV bolus intervals with default imputation calculate C0-back-e
     pknca_interval_table(0, Inf, dosing = "single", route = "iv_bolus", sparse = TRUE),
     ignore_attr = "row.names"
   )
-  expect_equal(dat_sp$intervals$impute, c("start_predose_conc0", NA_character_))
+  expect_equal(dat_sp$intervals$impute, c(NA_character_, "start_predose_conc0"))
   res_sp <- as.data.frame(suppressMessages(pk.nca(dat_sp)))
   val_sp <- stats::setNames(res_sp$PPORRES, res_sp$PPTESTCD)
   expect_equal(val_sp[["c0"]], 100, tolerance = 1e-6)
@@ -1999,26 +1999,26 @@ test_that("pknca_interval_table() places every c0-only parameter on the impute =
   expect_equal(nrow(tbl), 2L)
   expect_equal(tbl$start, c(0, 0))
   expect_equal(tbl$end, c(24, 24))
-  expect_equal(tbl$impute, c("start_predose_conc0", NA_character_))
+  expect_equal(tbl$impute, c(NA_character_, "start_predose_conc0"))
+  expect_equal(params_of(tbl, 1), c("c0", "mr.c0", "ratio.c0"))
   expect_equal(
-    params_of(tbl, 1),
+    params_of(tbl, 2),
     sort(c(
       "aucivlast", "aucivinf.obs", "aucivpext.inf.obs", "aucivpbext.inf.obs",
       "cl.iv.inf.obs", "cmax", "tmax", "count.conc", "half.life"
     ))
   )
-  expect_equal(params_of(tbl, 2), c("c0", "mr.c0", "ratio.c0"))
   # Exact values of the key columns on both rows
   expect_equal(
     tbl[, c("start", "end", "impute", "c0", "ratio.c0", "mr.c0", "aucivlast")],
     data.frame(
       start = c(0, 0),
       end = c(24, 24),
-      impute = c("start_predose_conc0", NA_character_),
-      c0 = c(FALSE, TRUE),
-      ratio.c0 = c(FALSE, TRUE),
-      mr.c0 = c(FALSE, TRUE),
-      aucivlast = c(TRUE, FALSE)
+      impute = c(NA_character_, "start_predose_conc0"),
+      c0 = c(TRUE, FALSE),
+      ratio.c0 = c(TRUE, FALSE),
+      mr.c0 = c(TRUE, FALSE),
+      aucivlast = c(FALSE, TRUE)
     ),
     ignore_attr = "row.names"
   )
@@ -2098,9 +2098,9 @@ test_that("pknca_interval_table() places every c0-only parameter on the impute =
     include = "pknca_test_c0_only_tbl"
   )
   expect_equal(nrow(tbl_custom_bolus), 2L)
-  expect_equal(tbl_custom_bolus$impute, c("start_predose_conc0", NA_character_))
+  expect_equal(tbl_custom_bolus$impute, c(NA_character_, "start_predose_conc0"))
   expect_equal(
-    params_of(tbl_custom_bolus, 2),
+    params_of(tbl_custom_bolus, 1),
     sort(c("c0", "pknca_test_c0_only_tbl"))
   )
 })

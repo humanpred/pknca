@@ -343,9 +343,9 @@ sparse_pk_weighted <- function(sparse_pk) {
 #' \eqn{C_0} is, so \eqn{C_0} does not change the AUMC.  When `bolus_times`
 #' includes later IV boluses inside the interval, the profile is split at each
 #' interior bolus; without a concentration directly before the bolus (other than
-#' a post-bolus sample, unless the preceding piece ends in BLQ), `extrapolate =
-#' TRUE` extrapolates to the bolus with `lambda.z` (including that contribution
-#' in the standard error) and `extrapolate = FALSE` returns `NA`.
+#' a post-bolus sample, unless the preceding piece ends in BLQ), the gap is
+#' extrapolated to the bolus with `lambda.z` (including that contribution in
+#' the standard error), and `NA` is returned without a half-life.
 #'
 #' @param moment Calculate the AUMC (`TRUE`) or the AUC (`FALSE`)?
 #' @param extrapolate Extrapolate to infinity (`TRUE`) or stop at tlast
@@ -408,7 +408,8 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
     estimate = NA_real_,
     se = NA_real_,
     df = NA_real_,
-    c0_method = NA_character_
+    c0_method = NA_character_,
+    used_hl = FALSE
   )
   conc.na <- PKNCA.choose.option(name = "conc.na", options = options)
   sparse_pk <- as_sparse_pk(conc = conc, time = time, subject = subject)
@@ -570,15 +571,16 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
   times <- sparse_pk_attribute(sparse_pk, "time")
   means <- sparse_pk_attribute(sparse_pk, "mean")
   idx_last <- max(c(0L, which(!(means %in% c(NA, 0)))))
-  if (extrapolate && (idx_last == 0L || is.na(lambda.z) || lambda.z <= 0)) {
-    return(na_ret)
-  }
-  if (!extrapolate && idx_last == 0L) {
+  if (idx_last == 0L) {
+    if (extrapolate) {
+      return(na_ret)
+    }
     return(list(
       estimate = structure(0, exclude = "DO NOT EXCLUDE"),
       se = 0,
       df = NA_real_,
-      c0_method = c0$method
+      c0_method = c0$method,
+      used_hl = FALSE
     ))
   }
   if (moment) {
@@ -589,6 +591,7 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
   }
   auc_type_wt <- if (extrapolate) "AUClast" else auc.type
   piece_d_lambda_z <- 0
+  piece_used_hl <- FALSE
   if (length(inner_boluses) == 0L) {
     sparse_pk <- sparse_auc_weight_type(sparse_pk, auc.type = auc_type_wt)
     weights <- sparse_pk_attribute(sparse_pk, "weight")
@@ -612,7 +615,6 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
       pb_times = pb_times,
       moment = moment,
       auc_type_wt = auc_type_wt,
-      extrapolate = extrapolate,
       lambda.z = lambda.z,
       raw_times = raw_times,
       raw_means = raw_means,
@@ -620,13 +622,19 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
     )
     if (!is.null(piece_res$exclude)) {
       na_ret$estimate <- structure(NA_real_, exclude = piece_res$exclude)
+      na_ret$used_hl <- isTRUE(piece_res$used_hl)
       return(na_ret)
     }
     estimate <- piece_res$estimate
     weights <- piece_res$weights
     piece_d_lambda_z <- piece_res$d_lambda_z
+    piece_used_hl <- isTRUE(piece_res$used_hl)
   }
   if (extrapolate) {
+    if (is.na(lambda.z) || lambda.z <= 0) {
+      na_ret$used_hl <- TRUE
+      return(na_ret)
+    }
     tlast <- times[idx_last]
     extrapolation_weight <-
       if (moment) {
@@ -637,13 +645,17 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
     estimate <- estimate + values[idx_last]*extrapolation_weight
     weights[idx_last] <- weights[idx_last] + extrapolation_weight
   }
-  if (extrapolate && lambda_z_se == "delta") {
+  used_hl <- extrapolate || piece_used_hl
+  if (used_hl && lambda_z_se == "delta") {
     if (hl_method != "log-linear") {
       rlang::warn(
         "The delta-method standard error for lambda.z needs the log-linear half-life (the hl_method option), so it is not calculated",
         class = "pknca_warning_sparse_lambda_z_se_hl_method"
       )
-      return(list(estimate = estimate, se = NA_real_, df = NA_real_, c0_method = c0$method))
+      return(list(
+        estimate = estimate, se = NA_real_, df = NA_real_,
+        c0_method = c0$method, used_hl = used_hl
+      ))
     }
     # The half-life points of the mean profile (the half-life is fit to the
     # positive means from lambda.z.time.first through lambda.z.time.last)
@@ -659,7 +671,10 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
         "The number of half-life points is missing, so the delta-method standard error is not calculated",
         class = "pknca_warning_sparse_lambda_z_points"
       )
-      return(list(estimate = estimate, se = NA_real_, df = NA_real_, c0_method = c0$method))
+      return(list(
+        estimate = estimate, se = NA_real_, df = NA_real_,
+        c0_method = c0$method, used_hl = used_hl
+      ))
     }
     if (length(idx_hl) != lambda.z.n.points) {
       rlang::warn(
@@ -669,20 +684,26 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
         ),
         class = "pknca_warning_sparse_lambda_z_points"
       )
-      return(list(estimate = estimate, se = NA_real_, df = NA_real_, c0_method = c0$method))
+      return(list(
+        estimate = estimate, se = NA_real_, df = NA_real_,
+        c0_method = c0$method, used_hl = used_hl
+      ))
     }
     time_hl <- times[idx_hl]
     slope_weights <- (time_hl - mean(time_hl))/sum((time_hl - mean(time_hl))^2)
     # d(estimate)/d(lambda.z) times d(lambda.z)/d(value_j) = -c_j/value_j; the
     # log of a moment mean differs from the log of the mean by the constant
     # log(t_j), so the same holds for moment means
-    d_estimate_d_lambda_z <-
-      if (moment) {
-        -values[idx_last]*(1/lambda.z^2 + 2/(tlast*lambda.z^3))
-      } else {
-        -values[idx_last]/lambda.z^2
-      }
-    d_estimate_d_lambda_z <- d_estimate_d_lambda_z + piece_d_lambda_z
+    d_estimate_d_lambda_z <- piece_d_lambda_z
+    if (extrapolate) {
+      d_tail <-
+        if (moment) {
+          -values[idx_last]*(1/lambda.z^2 + 2/(tlast*lambda.z^3))
+        } else {
+          -values[idx_last]/lambda.z^2
+        }
+      d_estimate_d_lambda_z <- d_estimate_d_lambda_z + d_tail
+    }
     weights[idx_hl] <-
       weights[idx_hl] + d_estimate_d_lambda_z*(-slope_weights/values[idx_hl])
   }
@@ -697,7 +718,8 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
     estimate = estimate,
     se = sqrt(as.numeric(variance)),
     df = attr(variance, "df"),
-    c0_method = c0$method
+    c0_method = c0$method,
+    used_hl = used_hl
   )
 }
 
@@ -778,7 +800,7 @@ sparse_piece_extrapolate_bolus <- function(c_e, t_e, t_hi, lambda.z, moment) {
 sparse_auxc_inner_boluses <- function(sparse_pk, times, means, values,
                                       c0_start, inner_boluses, pb_times,
                                       moment, auc_type_wt,
-                                      extrapolate = FALSE, lambda.z = NA,
+                                      lambda.z = NA,
                                       raw_times = NULL, raw_means = NULL,
                                       time_offset = 0) {
   bounds <- c(0, inner_boluses, Inf)
@@ -786,6 +808,7 @@ sparse_auxc_inner_boluses <- function(sparse_pk, times, means, values,
   weights <- rep(0, length(sparse_pk))
   estimate <- 0
   d_lambda_z <- 0
+  used_hl <- FALSE
   for (k in seq_len(n_pieces)) {
     t_lo <- bounds[k]
     t_hi <- bounds[k + 1L]
@@ -827,10 +850,11 @@ sparse_auxc_inner_boluses <- function(sparse_pk, times, means, values,
         raw_times = raw_times, raw_conc = raw_means, hi_is_pb = hi_is_pb
       )
       if (!has_prebolus && !ends_blq) {
-        if (!extrapolate || length(piece_idx) == 0L ||
-            !any(p_times > t_lo)) {
+        has_after <- length(piece_idx) > 0L && any(p_times > t_lo)
+        if (!has_after || is.na(lambda.z) || lambda.z <= 0) {
           return(list(
-            exclude = auxciv_missing_prebolus_reason(t_hi + time_offset)
+            exclude = auxciv_missing_prebolus_reason(t_hi + time_offset),
+            used_hl = has_after
           ))
         }
         needs_extrap <- TRUE
@@ -881,6 +905,7 @@ sparse_auxc_inner_boluses <- function(sparse_pk, times, means, values,
         weights[idx_after] + w_p[-1L] + w_p[1L] * grad_scale * c0_k$gradient
     }
     if (needs_extrap) {
+      used_hl <- TRUE
       idx_e <- piece_idx[length(piece_idx)]
       ext <- sparse_piece_extrapolate_bolus(
         c_e = means[idx_e], t_e = times[idx_e], t_hi = t_hi,
@@ -895,6 +920,7 @@ sparse_auxc_inner_boluses <- function(sparse_pk, times, means, values,
     estimate = estimate,
     weights = weights,
     d_lambda_z = d_lambda_z,
+    used_hl = used_hl,
     exclude = NULL
   )
 }

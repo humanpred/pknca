@@ -316,6 +316,19 @@ exclude_warn_missing_parameters <- function(object, FUN, group_rows) {
     judgeable <- judgeable | hit
     checked <- checked | (hit & present[group_id, j])
   }
+  is_hl_cond <- isTRUE(attr(FUN, "pknca_halflife_conditional", exact = TRUE))
+  cond_used_params <- character(0)
+  if (is_hl_cond) {
+    for (g in which(!present[, 1L])) {
+      rows_g <- group_rows[[g]]
+      extra_g <- exclude_nca_halflife_used_deps(data[rows_g, , drop = FALSE])
+      if (length(extra_g) > 0L) {
+        hit_g <- pptestcd[rows_g] %in% extra_g
+        judgeable[rows_g[hit_g]] <- TRUE
+        cond_used_params <- union(cond_used_params, extra_g)
+      }
+    }
+  }
   cand_rows <- which(!is.na(data$PPORRES) & judgeable & !checked)
   if (length(cand_rows) == 0L) return(invisible(NULL))
 
@@ -347,7 +360,9 @@ exclude_warn_missing_parameters <- function(object, FUN, group_rows) {
   unchecked <- sort(unique(pptestcd[cand_rows]))
   missing_mask <- logical(n_judges)
   for (j in seq_len(n_judges)) {
-    missing_mask[j] <- any(unchecked %in% affected_aliases[[j]])
+    missing_mask[j] <-
+      any(unchecked %in% affected_aliases[[j]]) ||
+      (is_hl_cond && j == 1L && any(unchecked %in% cond_used_params))
   }
   exclude_signal_missing_parameter(
     sort(unique(judge_params[missing_mask])), unchecked,

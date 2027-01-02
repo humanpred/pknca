@@ -141,8 +141,9 @@ the reason \code{"The interval does not start at an IV dose"}.  Infusions after
 an initial bolus add nothing.  When a later IV bolus falls inside the
 interval, the piece before it needs a concentration directly before that
 bolus (not a post-bolus sample) unless that piece ends in BLQ, in which
-case the concentration before the bolus is \code{0}; without one, \code{auc.type = "AUCinf"} extrapolates to the bolus with \code{lambda.z}, while \code{"AUClast"} and
-\code{"AUCall"} return \code{NA}.
+case the concentration before the bolus is \code{0}; without one, every
+\code{auc.type} extrapolates to the bolus with \code{lambda.z}, and returns \code{NA}
+without a half-life.
 
 Like the AUMCint, the AUMC is weighted by the time since \code{start}.
 }
