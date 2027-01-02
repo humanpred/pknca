@@ -2194,19 +2194,33 @@ test_that("be_assess and be_compare warn once on a one-sequence replicate design
       stats::rnorm(nrow(d_rtrt), sd = 0.45)
   )
 
-  ema_out <- suppressMessages(
-    collect_be_warnings(
-      be_assess(d_rtrt, "treatment", "R", "cmax", regulator = "EMA")
+  # EMA defaults to fixed-effects ANOVA, which refuses an aliased treatment.
+  expect_error(
+    be_assess(d_rtrt, "treatment", "R", "cmax", regulator = "EMA"),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+
+  # Explicit model_type = "lmer" on EMA (and GCC's default lmer) warn once.
+  for (rg in c("EMA", "GCC")) {
+    ab_out <- suppressMessages(
+      collect_be_warnings(
+        be_assess(
+          d_rtrt, "treatment", "R", "cmax",
+          regulator = rg,
+          model_type = if (rg == "EMA") "lmer" else NULL
+        )
+      )
     )
-  )
-  expect_identical(
-    sum(vapply(
-      ema_out$warnings, inherits, logical(1),
-      what = "pknca_warning_be_trt_aliased_period"
-    )),
-    1L
-  )
-  expect_identical(ema_out$value$rule, "ABEL")
+    expect_identical(
+      sum(vapply(
+        ab_out$warnings, inherits, logical(1),
+        what = "pknca_warning_be_trt_aliased_period"
+      )),
+      1L,
+      label = rg
+    )
+    expect_identical(ab_out$value$rule, "ABEL", label = rg)
+  }
 
   # FDA RSABE path fits auxiliary lmer for arm means and must still warn once.
   fda_out <- suppressMessages(
@@ -2228,7 +2242,7 @@ test_that("be_assess and be_compare warn once on a one-sequence replicate design
     collect_be_warnings(
       be_compare(
         d_rtrt, "treatment", "R", "cmax",
-        regulators = c("ABE", "EMA", "FDA")
+        regulators = c("ABE", "GCC", "FDA")
       )
     )
   )
@@ -2239,7 +2253,7 @@ test_that("be_assess and be_compare warn once on a one-sequence replicate design
     )),
     1L
   )
-  expect_identical(cmp_out$value$regulator, c("ABE", "EMA", "FDA"))
+  expect_identical(cmp_out$value$regulator, c("ABE", "GCC", "FDA"))
 
   # Low-variability one-sequence replicate: unscaled FDA/NTID and ABE + isc
   # error without reporting a ratio, so they emit no period-aliasing warning.
@@ -3035,11 +3049,30 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, non-finit
   )
   expect_identical(out_hc_cmin$value$rule, "PE")
   expect_true(out_hc_cmin$value$pass)
+  # Default EMA uses fixed-effects ANOVA, which has 0 residual df here.
+  out_ema_def <- collect_be_warnings(
+    expect_error(
+      suppressMessages(
+        be_assess(d_rep0, "treatment", "R", "cmax", regulator = "EMA")
+      ),
+      class = "pknca_error_be_contrast_no_df"
+    )
+  )
+  expect_false(any(vapply(
+    out_ema_def$warnings, inherits, logical(1),
+    what = "pknca_warning_be_no_within_df"
+  )))
+  # Under lmer (default for HC and GCC, explicit for EMA), within-subject
+  # variance stops with pknca_error_be_within_var_no_df and no warning.
   for (rg in c("EMA", "HC", "GCC")) {
     out_rg <- collect_be_warnings(
       expect_error(
         suppressMessages(
-          be_assess(d_rep0, "treatment", "R", "cmax", regulator = rg)
+          be_assess(
+            d_rep0, "treatment", "R", "cmax",
+            regulator = rg,
+            model_type = if (rg == "EMA") "lmer" else NULL
+          )
         ),
         class = "pknca_error_be_within_var_no_df",
         label = rg
@@ -5177,13 +5210,15 @@ test_that("crossover BE excludes incomplete subjects across model types and matc
   }
 
   # Non-replicate regulators (ABE, descriptive, and EMA/HC/GCC without
-  # widening) all apply the same exclusion rule.
+  # widening) all apply the same exclusion rule and match their complete-case
+  # fit under each regulator's default model (anova for EMA, lmer otherwise).
   for (rg in c("ABE", "descriptive", "EMA", "HC", "GCC")) {
+    widen_def <- if (rg %in% c("EMA", "HC", "GCC")) FALSE else TRUE
     out_rg <- collect_be_messages(
       be_assess(
         l_inc, "treatment", "R", endpoints = "cmax",
         regulator = rg,
-        widen_default = if (rg %in% c("EMA", "HC", "GCC")) FALSE else TRUE
+        widen_default = widen_def
       )
     )
     expect_identical(
@@ -5195,8 +5230,18 @@ test_that("crossover BE excludes incomplete subjects across model types and matc
       label = rg
     )
     expect_identical(out_rg$value$n, 18L, label = rg)
-    expect_equal(out_rg$value$ci_lower, cc_lmer$ci_lower, tolerance = 1e-10, label = rg)
-    expect_equal(out_rg$value$ci_upper, cc_lmer$ci_upper, tolerance = 1e-10, label = rg)
+    expect_identical(
+      out_rg$value$model_type,
+      if (rg == "EMA") "anova" else "lmer",
+      label = rg
+    )
+    cc_rg <- be_assess(
+      l_cc, "treatment", "R", endpoints = "cmax",
+      regulator = rg,
+      widen_default = widen_def
+    )
+    expect_equal(out_rg$value$ci_lower, cc_rg$ci_lower, tolerance = 1e-10, label = rg)
+    expect_equal(out_rg$value$ci_upper, cc_rg$ci_upper, tolerance = 1e-10, label = rg)
   }
 
   # Direct be_fit_model_single() + be_extract_param() emits the message on fit

@@ -23,7 +23,13 @@ endpoints judged like \code{"cmax"} and/or like \code{"auc"} widen), \code{pe_on
 \code{pe_constr}, \code{decision} (\code{FALSE} only for \code{"descriptive"}), \code{cap_swr}
 (\code{swR} above which limits are capped, for \code{"HC"}), \code{limit_cap} (named
 numeric \code{c(lower, upper)} percentage cap on widened limits, for \code{"HC"}),
-\code{sw_ratio_cap}, and \code{switch_basis}.
+\code{sw_ratio_cap}, \code{switch_basis}, \code{default_model_type} (\code{"anova"} for
+\code{"EMA"}, \code{"isc"} for \code{"FDA"}, \code{"NTID"}, and \code{"HVNTID"}, and
+\code{NA_character_} when the design selects the default model), and
+\code{decision_digits} (\code{2L} for \code{"EMA"}, where confidence limits, point
+estimate, and acceptance limits are rounded to two decimal places, half
+away from zero, before the pass/fail comparison, and \code{NA_integer_} for all
+other frameworks).
 }
 \description{
 \code{be_regulator()} returns the scaling type, switching and capping rules, and
@@ -51,7 +57,14 @@ coefficient of variation (\code{CVwR}) exceeds 30\% (\code{cvswitch = 0.30}), as
 \verb{exp(+/- k * swR)} with the regulatory constant \code{k = 0.760}, capped at
 \verb{CVwR = 50\%} (limits 69.84-143.19\%), and the geometric mean ratio must lie
 within 80.00-125.00\%.  The constant is \code{log(1.25) / sqrt(log(1 + 0.30^2))}
-rounded to three decimals.  For modified-release products the EMA also
+rounded to three decimals.  Following section 4.1.8, the default
+\code{model_type} for \code{"EMA"} is \code{"anova"} (fixed-effects ANOVA; an explicit
+\code{model_type} overrides it), and the pass/fail decision compares the
+confidence limits, the 80.00-125.00\% point-estimate constraint, and the
+conventional or widened acceptance limits after rounding to two decimal
+places (half away from zero, so 79.995\% rounds to 80.00\% and passes,
+79.994\% fails, 125.004\% passes, and 125.005\% fails); reported values keep
+their full precision.  For modified-release products the EMA also
 allows the same widening for Cmax,ss, Ctau,ss, and partial AUCs
 (\href{https://www.ema.europa.eu/en/documents/scientific-guideline/guideline-pharmacokinetic-and-clinical-evaluation-modified-release-dosage-forms_en.pdf}{EMA Guideline on the Pharmacokinetic and Clinical Evaluation of Modified Release Dosage Forms},
 section 6.8.2.2).  Cmax,ss and Ctau,ss are judged like Cmax; PKNCA cannot
@@ -84,12 +97,14 @@ Submissions filed before 27 December 2025 followed the earlier 2018 rule
 and only AUC widened).  Critical dose drugs (section 2.1.1.6) are not
 superseded by the notice and are not offered by PKNCA.  Health Canada no
 longer uses urinary data.
-\item \strong{GCC} -- Gulf Cooperation Council; the EMA rules: ABEL for \strong{Cmax} and
-the parameters judged like it, with \code{k = 0.760}, the 30\% switch, the
-69.84-143.19\% cap, and the geometric mean ratio within 80.00-125.00\%; AUC
-and the parameters judged like it keep 80.00-125.00\%
+\item \strong{GCC} -- Gulf Cooperation Council; ABEL for \strong{Cmax} and the parameters
+judged like it, with \code{k = 0.760}, the 30\% switch, the 69.84-143.19\% cap,
+and the geometric mean ratio within 80.00-125.00\%; AUC and the parameters
+judged like it keep 80.00-125.00\%
 (\href{https://sfda.gov.sa/sites/default/files/2024-05/GCC_Guidelines_Bioequivalence32.pdf}{GCC Guidelines for Bioequivalence, version 3.2},
-sections 3.1.8 and 3.1.10).
+sections 3.1.8 and 3.1.10).  Unlike \code{"EMA"}, \code{"GCC"} uses the
+design-selected default \code{model_type} (\code{"lmer"} for crossovers and
+replicates) and compares limits without rounding.
 \item \strong{FDA} -- reference-scaled average bioequivalence (RSABE) for both AUC
 and Cmax
 (\href{https://www.accessdata.fda.gov/drugsatfda_docs/psg/Progesterone_caps_19781_RC02-11.pdf}{FDA Draft Guidance on Progesterone}).

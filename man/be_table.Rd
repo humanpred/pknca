@@ -69,7 +69,11 @@ frameworks; for the FDA family, intra-subject contrasts for the
 reference-scaled criterion and the model contrast for the unscaled
 80.00-125.00\% criterion) and calls the per-framework decision functions; it
 is the only place regulator decisions are made.  Each row shows the ratio and
-confidence interval that its decision used.  The expanding-limits frameworks
+confidence interval that its decision used, at full precision; for \code{"EMA"},
+the pass/fail comparison rounds the confidence limits, point estimate, and
+acceptance limits (conventional or widened) to two decimal places (half away
+from zero) per EMA guideline section 4.1.8, while all other frameworks
+compare full-precision values.  The expanding-limits frameworks
 decide each endpoint by its own rule (see \code{\link[=be_regulator]{be_regulator()}}); an endpoint that
 is neither a PKNCA parameter nor a CDISC code cannot be classified, so it
 keeps 80.00-125.00\% with a warning unless it is named in \code{widen_endpoints}.

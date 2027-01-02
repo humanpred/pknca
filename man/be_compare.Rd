@@ -44,13 +44,15 @@ formulation.}
 \code{\link[=be_regulator]{be_regulator()}}).}
 
 \item{model_type}{The model for the average-BE point estimate, one of
-\code{"lmer"} (mixed model, for crossover/replicate designs), \code{"anova"}
-(fixed-effects, for parallel designs), \code{"isc"} (intra-subject contrasts, the
-FDA reference-scaled path), \code{"nlme"} (mixed model with treatment-specific
+\code{"lmer"} (mixed model, default for non-EMA/non-FDA crossover/replicate
+designs), \code{"anova"} (fixed-effects, default for \code{"EMA"} and for parallel
+designs), \code{"isc"} (intra-subject contrasts, default for the FDA
+reference-scaled frameworks), \code{"nlme"} (mixed model with treatment-specific
 residual variances, for crossover/replicate designs), or \code{"gls"}
 (generalized least squares with treatment-specific residual variances, for
 parallel designs).  When \code{NULL} (default) it is chosen from the design,
-the regulator, and \code{heteroscedastic}.}
+the regulator, and \code{heteroscedastic}; an explicit value overrides the
+default.}
 
 \item{alpha}{The significance level; the confidence interval has level
 \code{1 - alpha} (default \code{0.10} gives the 90\% interval).}

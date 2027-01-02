@@ -6107,3 +6107,312 @@ test_that("all exported be_*() functions reject unknown arguments", {
   )
   expect_s3_class(ds_ok, "be_dataset")
 })
+
+# EMA default fixed-effects model and two-decimal rounding --------------------
+
+make_be_rounding_params <- function(endpoint, gmr, lo, hi, swr = NA_real_) {
+  data.frame(
+    endpoint = endpoint, test = "T", n = 24L, units = "ng/mL",
+    gm_reference = 100, gm_reference_lower = 90, gm_reference_upper = 110,
+    gm_test = gmr, gm_test_lower = lo, gm_test_upper = hi,
+    model_gmr_percent = gmr, model_ci_lower = lo, model_ci_upper = hi,
+    model_df = 44, model_error = NA_character_,
+    isc_pe_log = NA_real_, isc_se = NA_real_, isc_df = NA_real_,
+    isc_gmr_percent = NA_real_, isc_ci_lower = NA_real_,
+    isc_ci_upper = NA_real_, isc_n = 24L,
+    swr = swr, swt = NA_real_,
+    cvwr_percent = if (is.na(swr)) NA_real_ else sqrt(exp(swr^2) - 1) * 100,
+    cvwt_percent = NA_real_,
+    df_wr = if (is.na(swr)) NA_real_ else 22, df_wt = NA_real_,
+    isc_swr = NA_real_, isc_swt = NA_real_,
+    isc_cvwr_percent = NA_real_, isc_cvwt_percent = NA_real_,
+    isc_df_wr = NA_real_, isc_df_wt = NA_real_,
+    sw_ratio = NA_real_, sw_ratio_ci_upper = NA_real_,
+    isc_sw_ratio = NA_real_, isc_sw_ratio_ci_upper = NA_real_,
+    stringsAsFactors = FALSE
+  )
+}
+
+test_that("be_regulator sets EMA default model and rounding while keeping others unchanged", {
+  ema <- be_regulator("EMA")
+  expect_identical(ema$default_model_type, "anova")
+  expect_identical(ema$decision_digits, 2L)
+
+  for (rg in c("ABE", "HC", "GCC", "descriptive")) {
+    reg <- be_regulator(rg)
+    expect_identical(reg$default_model_type, NA_character_, label = rg)
+    expect_identical(reg$decision_digits, NA_integer_, label = rg)
+  }
+  for (rg in c("FDA", "NTID", "HVNTID")) {
+    reg <- be_regulator(rg)
+    expect_identical(reg$default_model_type, "isc", label = rg)
+    expect_identical(reg$decision_digits, NA_integer_, label = rg)
+  }
+
+  out_ema <- capture.output(print(ema))
+  expect_true(any(grepl("Default model:      anova", out_ema, fixed = TRUE)))
+  expect_true(any(grepl(
+    "Decision rounding:  2 decimal places (half away from zero)",
+    out_ema,
+    fixed = TRUE
+  )))
+
+  out_gcc <- capture.output(print(be_regulator("GCC")))
+  expect_false(any(grepl("Default model:", out_gcc, fixed = TRUE)))
+  expect_false(any(grepl("Decision rounding:", out_gcc, fixed = TRUE)))
+
+  out_fda <- capture.output(print(be_regulator("FDA")))
+  expect_true(any(grepl("Default model:      isc", out_fda, fixed = TRUE)))
+  expect_false(any(grepl("Decision rounding:", out_fda, fixed = TRUE)))
+})
+
+test_that("EMA defaults to fixed-effects ANOVA, respects explicit model_type, and leaves other regulators unchanged", {
+  skip_if_no_be_mixed()
+
+  # Unbalanced partial replicate (drop one replicate period from subject 1)
+  # so fixed-effects ANOVA and lmer produce distinct GMR/CI values.
+  d_rep <- generate_be_replicate(
+    nsub = 24, seed = 20261230, design = "partial", cv_wr = 0.45, gmr = 1.04
+  )
+  d_rep <- d_rep[!(d_rep$subject == "1" & d_rep$period == "3"), , drop = FALSE]
+  l_rep <- be_replicate_long(d_rep, "cmax")
+
+  ema_def <- be_assess(l_rep, "treatment", "R", "cmax", regulator = "EMA")
+  ema_anova <- be_assess(
+    l_rep, "treatment", "R", "cmax", regulator = "EMA", model_type = "anova"
+  )
+  ema_lmer <- be_assess(
+    l_rep, "treatment", "R", "cmax", regulator = "EMA", model_type = "lmer"
+  )
+  expect_identical(ema_def$model_type, "anova")
+  expect_identical(as.data.frame(ema_def), as.data.frame(ema_anova))
+  expect_identical(ema_lmer$model_type, "lmer")
+  expect_false(isTRUE(all.equal(ema_def$ci_lower, ema_lmer$ci_lower)))
+
+  # Non-EMA regulators keep their previous default model types.
+  gcc_def <- be_assess(l_rep, "treatment", "R", "cmax", regulator = "GCC")
+  hc_def <- be_assess(l_rep, "treatment", "R", "cmax", regulator = "HC")
+  abe_def <- be_assess(l_rep, "treatment", "R", "cmax", regulator = "ABE")
+  fda_def <- be_assess(l_rep, "treatment", "R", "cmax", regulator = "FDA")
+  expect_identical(gcc_def$model_type, "lmer")
+  expect_identical(hc_def$model_type, "lmer")
+  expect_identical(abe_def$model_type, "lmer")
+  expect_identical(fda_def$model_type, "isc")
+  expect_equal(gcc_def$ci_lower, ema_lmer$ci_lower, tolerance = 1e-12)
+  expect_equal(gcc_def$ci_upper, ema_lmer$ci_upper, tolerance = 1e-12)
+
+  # be_compare() picks the per-regulator defaults when model_type = NULL.
+  cmp <- be_compare(
+    l_rep, "treatment", "R", "cmax",
+    regulators = c("ABE", "EMA", "HC", "GCC", "FDA")
+  )
+  expect_identical(
+    stats::setNames(cmp$model_type, cmp$regulator),
+    c(ABE = "lmer", EMA = "anova", HC = "lmer", GCC = "lmer", FDA = "isc")
+  )
+
+  # heteroscedastic = TRUE still selects nlme on a full replicate for EMA.
+  l_full <- be_replicate_long(
+    generate_be_replicate(nsub = 24, seed = 20261230, design = "full"),
+    "cmax"
+  )
+  ema_het <- be_assess(
+    l_full, "treatment", "R", "cmax",
+    regulator = "EMA", heteroscedastic = TRUE
+  )
+  expect_identical(ema_het$model_type, "nlme")
+
+  # Parallel design with widen_default = FALSE stays anova for EMA and GCC.
+  d_par <- generate_be_parallel(n_per_arm = 12, seed = 20261230)
+  d_par <- d_par[d_par$treatment %in% c("R", "T1"), , drop = FALSE]
+  expect_identical(
+    be_assess(
+      d_par, "treatment", "R", "auclast",
+      regulator = "EMA", widen_default = FALSE
+    )$model_type,
+    "anova"
+  )
+  expect_identical(
+    be_assess(
+      d_par, "treatment", "R", "auclast",
+      regulator = "GCC", widen_default = FALSE
+    )$model_type,
+    "anova"
+  )
+})
+
+test_that(".be_round_decision rounds halves away from zero and handles floating-point and degenerate inputs", {
+  # Exact decimal halves (including those stored slightly below in IEEE 754).
+  expect_identical(.be_round_decision(79.994, 2L), 79.99)
+  expect_identical(.be_round_decision(79.9949, 2L), 79.99)
+  expect_identical(.be_round_decision(79.9949999999, 2L), 79.99)
+  expect_identical(.be_round_decision(79.995, 2L), 80)
+  expect_identical(.be_round_decision(79.996, 2L), 80)
+  expect_identical(.be_round_decision(79.985, 2L), 79.99)
+  expect_identical(.be_round_decision(80.005, 2L), 80.01)
+  expect_identical(.be_round_decision(125.004, 2L), 125)
+  expect_identical(.be_round_decision(125.0049, 2L), 125)
+  expect_identical(.be_round_decision(125.005, 2L), 125.01)
+  expect_identical(.be_round_decision(125.006, 2L), 125.01)
+  expect_identical(.be_round_decision(69.834, 2L), 69.83)
+  expect_identical(.be_round_decision(69.835, 2L), 69.84)
+  expect_identical(.be_round_decision(69.845, 2L), 69.85)
+  expect_identical(.be_round_decision(143.185, 2L), 143.19)
+  expect_identical(.be_round_decision(143.194, 2L), 143.19)
+  expect_identical(.be_round_decision(143.195, 2L), 143.20)
+  expect_identical(.be_round_decision(-79.995, 2L), -80)
+  expect_identical(.be_round_decision(0, 2L), 0)
+
+  # Floating-point values produced via exp(log(...)) * 100.
+  expect_identical(.be_round_decision(exp(log(0.79995)) * 100, 2L), 80)
+  expect_identical(.be_round_decision(exp(log(1.25005)) * 100, 2L), 125.01)
+  expect_identical(.be_round_decision(exp(log(0.69835)) * 100, 2L), 69.84)
+  expect_identical(.be_round_decision(exp(log(1.43195)) * 100, 2L), 143.20)
+
+  # NA or NULL digits return the input unchanged.
+  expect_identical(.be_round_decision(79.995, NA_integer_), 79.995)
+  expect_identical(.be_round_decision(79.995, NULL), 79.995)
+
+  # Degenerate inputs: empty, NA, NaN, Inf, -Inf.
+  expect_identical(.be_round_decision(numeric(0), 2L), numeric(0))
+  expect_identical(.be_round_decision(NA_real_, 2L), NA_real_)
+  expect_true(is.nan(.be_round_decision(NaN, 2L)))
+  expect_identical(.be_round_decision(c(Inf, -Inf), 2L), c(Inf, -Inf))
+  expect_identical(
+    .be_round_decision(c(NA_real_, Inf, 79.995), 2L),
+    c(NA_real_, Inf, 80)
+  )
+})
+
+test_that("EMA rounds CI limits, PE constraint, and widened limits to two decimals while reporting full precision", {
+  # Conventional 80.00-125.00% bounds (unwidened auclast): EMA rounds to 2 dp;
+  # ABE, GCC, and HC compare at full precision.
+  abe_cases <- list(
+    list(lo = 79.996, hi = 120, ema = TRUE, other = FALSE),
+    list(lo = 79.995, hi = 120, ema = TRUE, other = FALSE),
+    list(lo = exp(log(0.79995)) * 100, hi = 120, ema = TRUE, other = FALSE),
+    list(lo = 79.994, hi = 120, ema = FALSE, other = FALSE),
+    list(lo = 79.9949, hi = 120, ema = FALSE, other = FALSE),
+    list(lo = 90, hi = 125.004, ema = TRUE, other = FALSE),
+    list(lo = 90, hi = 125.0049, ema = TRUE, other = FALSE),
+    list(lo = 90, hi = 125.005, ema = FALSE, other = FALSE),
+    list(lo = 90, hi = exp(log(1.25005)) * 100, ema = FALSE, other = FALSE),
+    list(lo = 90, hi = 125.006, ema = FALSE, other = FALSE)
+  )
+  for (cs in abe_cases) {
+    p <- make_be_rounding_params("auclast", 100, cs$lo, cs$hi)
+    lbl <- sprintf("ABE lo=%.6f hi=%.6f", cs$lo, cs$hi)
+    tab_ema <- be_table(p, "EMA")
+    expect_identical(tab_ema$pass, cs$ema, label = lbl)
+    expect_identical(tab_ema$ci_lower, cs$lo, label = lbl)
+    expect_identical(tab_ema$ci_upper, cs$hi, label = lbl)
+    for (rg in c("ABE", "GCC")) {
+      expect_identical(
+        be_table(p, rg)$pass, cs$other, label = paste(rg, lbl)
+      )
+    }
+  }
+
+  # Point-estimate constraint (80.00-125.00%) on a widened endpoint (swR = 0.5,
+  # capped limits 69.83678... - 143.19102...): CI is well inside widened limits.
+  pe_cases <- list(
+    list(gmr = 79.996, lo = 72, hi = 110, ema = TRUE, other = FALSE),
+    list(gmr = 79.995, lo = 72, hi = 110, ema = TRUE, other = FALSE),
+    list(gmr = 79.994, lo = 72, hi = 110, ema = FALSE, other = FALSE),
+    list(gmr = 125.004, lo = 90, hi = 140, ema = TRUE, other = FALSE),
+    list(gmr = 125.005, lo = 90, hi = 140, ema = FALSE, other = FALSE),
+    list(gmr = 125.006, lo = 90, hi = 140, ema = FALSE, other = FALSE)
+  )
+  for (cs in pe_cases) {
+    p <- make_be_rounding_params("cmax", cs$gmr, cs$lo, cs$hi, swr = 0.50)
+    lbl <- sprintf("PE gmr=%.6f", cs$gmr)
+    tab_ema <- be_table(p, "EMA")
+    expect_identical(tab_ema$pass, cs$ema, label = lbl)
+    expect_identical(tab_ema$gmr_percent, cs$gmr, label = lbl)
+    for (rg in c("GCC", "HC")) {
+      expect_identical(
+        be_table(p, rg)$pass, cs$other, label = paste(rg, lbl)
+      )
+    }
+  }
+
+  # Widened capped limits (swR = 0.50 -> 69.83678198... to 143.19101936...,
+  # rounded to 69.84 and 143.19 for EMA comparison, reported at full precision).
+  cap_lo <- exp(-0.76 * sqrt(log(1 + 0.50^2))) * 100
+  cap_hi <- exp(0.76 * sqrt(log(1 + 0.50^2))) * 100
+  abel_cap_cases <- list(
+    list(lo = 69.835, hi = 130, ema = TRUE, gcc = FALSE),
+    list(lo = 69.834, hi = 130, ema = FALSE, gcc = FALSE),
+    list(lo = 80, hi = 143.194, ema = TRUE, gcc = FALSE),
+    list(lo = 80, hi = 143.195, ema = FALSE, gcc = FALSE)
+  )
+  for (cs in abel_cap_cases) {
+    p <- make_be_rounding_params("cmax", 100, cs$lo, cs$hi, swr = 0.50)
+    lbl <- sprintf("ABEL cap lo=%.4f hi=%.4f", cs$lo, cs$hi)
+    tab_ema <- be_table(p, "EMA")
+    expect_identical(tab_ema$pass, cs$ema, label = lbl)
+    expect_equal(tab_ema$limit_lower, cap_lo, tolerance = 1e-12, label = lbl)
+    expect_equal(tab_ema$limit_upper, cap_hi, tolerance = 1e-12, label = lbl)
+    expect_identical(be_table(p, "GCC")$pass, cs$gcc, label = lbl)
+  }
+
+  # Uncapped widened limits (swR = 0.395143191 -> 74.05895... to 135.02757...,
+  # rounded to 74.06 and 135.03 for EMA comparison).
+  swr_mid <- 0.395143191
+  mid_lo <- exp(-0.76 * swr_mid) * 100
+  mid_hi <- exp(0.76 * swr_mid) * 100
+  abel_mid_cases <- list(
+    list(lo = 74.055, hi = 120, ema = TRUE, gcc = FALSE),
+    list(lo = 74.054, hi = 120, ema = FALSE, gcc = FALSE),
+    list(lo = 85, hi = 135.034, ema = TRUE, gcc = FALSE),
+    list(lo = 85, hi = 135.035, ema = FALSE, gcc = FALSE)
+  )
+  for (cs in abel_mid_cases) {
+    p <- make_be_rounding_params("cmax", 100, cs$lo, cs$hi, swr = swr_mid)
+    lbl <- sprintf("ABEL mid lo=%.4f hi=%.4f", cs$lo, cs$hi)
+    tab_ema <- be_table(p, "EMA")
+    expect_identical(tab_ema$pass, cs$ema, label = lbl)
+    expect_equal(tab_ema$limit_lower, mid_lo, tolerance = 1e-12, label = lbl)
+    expect_equal(tab_ema$limit_upper, mid_hi, tolerance = 1e-12, label = lbl)
+    expect_identical(be_table(p, "GCC")$pass, cs$gcc, label = lbl)
+  }
+})
+
+test_that("be_assess end-to-end applies EMA two-decimal rounding on CI boundaries", {
+  skip_if_no_be_mixed()
+
+  # Shift the test arm of a balanced 2x2x2 dataset so ci_lower lands cleanly
+  # on 79.996, 79.995, and 79.994 without changing residual variance.
+  d_base <- be_replicate_long(
+    generate_be_replicate(nsub = 16, seed = 20261231, design = "2x2", cv_wr = 0.10, cv_wt = 0.10),
+    "auclast"
+  )
+  base_res <- be_assess(
+    d_base, "treatment", "R", "auclast",
+    regulator = "EMA", widen_default = FALSE
+  )
+  expect_identical(base_res$model_type, "anova")
+
+  for (target in c(79.996, 79.995, 79.994)) {
+    d_shift <- d_base
+    scale_t <- target / base_res$ci_lower
+    is_t <- d_shift$treatment == "T"
+    d_shift$PPORRES[is_t] <- d_shift$PPORRES[is_t] * scale_t
+
+    ema_res <- be_assess(
+      d_shift, "treatment", "R", "auclast",
+      regulator = "EMA", widen_default = FALSE
+    )
+    abe_res <- be_assess(
+      d_shift, "treatment", "R", "auclast", regulator = "ABE"
+    )
+    gcc_res <- be_assess(
+      d_shift, "treatment", "R", "auclast",
+      regulator = "GCC", widen_default = FALSE
+    )
+    expect_equal(ema_res$ci_lower, target, tolerance = 1e-10)
+    expect_identical(ema_res$pass, target >= 79.995)
+    expect_false(abe_res$pass)
+    expect_false(gcc_res$pass)
+  }
+})

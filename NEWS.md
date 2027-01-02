@@ -1876,8 +1876,15 @@ analysis that relied on the generated intervals:
   The other parameters the guidances name are judged like Cmax (Cmax,ss,
   Cmin,ss, Ctau,ss, and the urinary Rmax, `ermax`) or like AUC (AUC(0-tau),
   AUC(0-72h), Cav, and the urinary Ae, `ae`), matched by PKNCA name or CDISC
-  `PPTESTCD` code.  The GCC follows its guidelines version 3.2 (2024), the EMA
-  rules.  The `rule` column names the criterion each row used (`"ABE"`,
+  `PPTESTCD` code.  For `"EMA"` (CPMP/EWP/QWP/1401/98 Rev. 1, section 4.1.8),
+  the default `model_type` is fixed-effects ANOVA (`"anova"`; an explicit
+  `model_type` overrides it), and pass/fail compares the confidence limits,
+  point-estimate constraint, and conventional or widened acceptance limits
+  after rounding to two decimal places (half away from zero) while reported
+  values keep their full precision.  The GCC follows its guidelines version 3.2
+  (2024) for limit widening, keeping the design-selected default model and
+  full-precision comparisons.  The `rule` column names the criterion each row
+  used (`"ABE"`,
   `"ABEL"`, `"PE"`, `"RSABE"`, `"NTID"`, or `"HVNTID"`), the caption names each
   endpoint's rule and cites the source guidance, and `be_regulator()` documents
   the limits of every framework with links to its sources.  The

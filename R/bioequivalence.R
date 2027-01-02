@@ -41,7 +41,14 @@
 #'   `exp(+/- k * swR)` with the regulatory constant `k = 0.760`, capped at
 #'   `CVwR = 50%` (limits 69.84-143.19%), and the geometric mean ratio must lie
 #'   within 80.00-125.00%.  The constant is `log(1.25) / sqrt(log(1 + 0.30^2))`
-#'   rounded to three decimals.  For modified-release products the EMA also
+#'   rounded to three decimals.  Following section 4.1.8, the default
+#'   `model_type` for `"EMA"` is `"anova"` (fixed-effects ANOVA; an explicit
+#'   `model_type` overrides it), and the pass/fail decision compares the
+#'   confidence limits, the 80.00-125.00% point-estimate constraint, and the
+#'   conventional or widened acceptance limits after rounding to two decimal
+#'   places (half away from zero, so 79.995% rounds to 80.00% and passes,
+#'   79.994% fails, 125.004% passes, and 125.005% fails); reported values keep
+#'   their full precision.  For modified-release products the EMA also
 #'   allows the same widening for Cmax,ss, Ctau,ss, and partial AUCs
 #'   ([EMA Guideline on the Pharmacokinetic and Clinical Evaluation of Modified Release Dosage Forms](https://www.ema.europa.eu/en/documents/scientific-guideline/guideline-pharmacokinetic-and-clinical-evaluation-modified-release-dosage-forms_en.pdf),
 #'   section 6.8.2.2).  Cmax,ss and Ctau,ss are judged like Cmax; PKNCA cannot
@@ -74,12 +81,14 @@
 #'   and only AUC widened).  Critical dose drugs (section 2.1.1.6) are not
 #'   superseded by the notice and are not offered by PKNCA.  Health Canada no
 #'   longer uses urinary data.
-#' * **GCC** -- Gulf Cooperation Council; the EMA rules: ABEL for **Cmax** and
-#'   the parameters judged like it, with `k = 0.760`, the 30% switch, the
-#'   69.84-143.19% cap, and the geometric mean ratio within 80.00-125.00%; AUC
-#'   and the parameters judged like it keep 80.00-125.00%
+#' * **GCC** -- Gulf Cooperation Council; ABEL for **Cmax** and the parameters
+#'   judged like it, with `k = 0.760`, the 30% switch, the 69.84-143.19% cap,
+#'   and the geometric mean ratio within 80.00-125.00%; AUC and the parameters
+#'   judged like it keep 80.00-125.00%
 #'   ([GCC Guidelines for Bioequivalence, version 3.2](https://sfda.gov.sa/sites/default/files/2024-05/GCC_Guidelines_Bioequivalence32.pdf),
-#'   sections 3.1.8 and 3.1.10).
+#'   sections 3.1.8 and 3.1.10).  Unlike `"EMA"`, `"GCC"` uses the
+#'   design-selected default `model_type` (`"lmer"` for crossovers and
+#'   replicates) and compares limits without rounding.
 #' * **FDA** -- reference-scaled average bioequivalence (RSABE) for both AUC
 #'   and Cmax
 #'   ([FDA Draft Guidance on Progesterone](https://www.accessdata.fda.gov/drugsatfda_docs/psg/Progesterone_caps_19781_RC02-11.pdf)).
@@ -199,7 +208,13 @@
 #'   `pe_constr`, `decision` (`FALSE` only for `"descriptive"`), `cap_swr`
 #'   (`swR` above which limits are capped, for `"HC"`), `limit_cap` (named
 #'   numeric `c(lower, upper)` percentage cap on widened limits, for `"HC"`),
-#'   `sw_ratio_cap`, and `switch_basis`.
+#'   `sw_ratio_cap`, `switch_basis`, `default_model_type` (`"anova"` for
+#'   `"EMA"`, `"isc"` for `"FDA"`, `"NTID"`, and `"HVNTID"`, and
+#'   `NA_character_` when the design selects the default model), and
+#'   `decision_digits` (`2L` for `"EMA"`, where confidence limits, point
+#'   estimate, and acceptance limits are rounded to two decimal places, half
+#'   away from zero, before the pass/fail comparison, and `NA_integer_` for all
+#'   other frameworks).
 #' @family Bioequivalence
 #' @seealso [be_expand_limits()] for the ABEL acceptance limits and [be_assess()]
 #'   for the full assessment.
@@ -324,7 +339,16 @@ be_regulator <- function(name = c("ABE", "EMA", "HC", "GCC", "FDA", "NTID", "HVN
               ntid = "always",
               hvntid = "always"
             )
-          }
+          },
+        default_model_type =
+          if (identical(name, "EMA")) {
+            "anova"
+          } else if (identical(reg$est_method, "isc")) {
+            "isc"
+          } else {
+            NA_character_
+          },
+        decision_digits = if (identical(name, "EMA")) 2L else NA_integer_
       )
     ),
     class = "be_regulator"
@@ -378,6 +402,15 @@ print.be_regulator <- function(x, ...) {
     }
   cat(sprintf("  PE constraint:      %s\n", pe_text))
   cat(sprintf("  Point estimate:     %s\n", x$est_method))
+  if (!is.na(x$default_model_type)) {
+    cat(sprintf("  Default model:      %s\n", x$default_model_type))
+  }
+  if (!is.na(x$decision_digits)) {
+    cat(sprintf(
+      "  Decision rounding:  %d decimal places (half away from zero)\n",
+      x$decision_digits
+    ))
+  }
   if (!x$decision) {
     cat("  Decision:           none (descriptive; no acceptance limits or pass/fail)\n")
   }
@@ -1462,17 +1495,51 @@ print.be_within_var <- function(x, ...) {
   Em - Es + sqrt((Cm - Em)^2 + (Cs - Es)^2)
 }
 
+# Round a numeric percentage for a regulatory pass/fail comparison using
+# round-half-away-from-zero to `digits` decimal places, or return `x` unchanged
+# when `digits` is `NA` or `NULL`.  A 4-ULP relative tolerance absorbs binary
+# floating-point representation error in exact decimal halves (such as 69.835
+# or exp(log(0.79995)) * 100) without shifting values below the half.
+.be_round_decision <- function(x, digits) {
+  if (is.null(digits) || is.na(digits)) {
+    return(x)
+  }
+  out <- as.numeric(x)
+  ok <- is.finite(out)
+  if (!any(ok)) {
+    return(out)
+  }
+  scale <- 10^digits
+  xf <- out[ok]
+  ax <- abs(xf) * scale
+  tol <- 4 * .Machine$double.eps * pmax(1, ax)
+  out[ok] <- sign(xf) * floor(ax + 0.5 + tol) / scale
+  out
+}
+
 # Whether the geometric mean ratio satisfies the point-estimate constraint.
 .be_pe_ok <- function(reg, gmr_percent) {
-  !reg$pe_constr || (gmr_percent >= 80 & gmr_percent <= 125)
+  if (!reg$pe_constr) {
+    return(TRUE)
+  }
+  digits <- reg$decision_digits
+  gmr <- .be_round_decision(gmr_percent, digits)
+  lo <- .be_round_decision(80, digits)
+  hi <- .be_round_decision(125, digits)
+  gmr >= lo & gmr <= hi
 }
 
 # Average bioequivalence: conventional 80-125% on the 90% confidence interval.
 .be_abe <- function(est, wv, reg, alpha, unscaled = est) {
   .be_check_finite(est, c("gmr_percent", "ci_lower", "ci_upper"))
+  digits <- reg$decision_digits
+  ci_lo <- .be_round_decision(est$ci_lower, digits)
+  ci_hi <- .be_round_decision(est$ci_upper, digits)
+  lim_lo <- .be_round_decision(80, digits)
+  lim_hi <- .be_round_decision(125, digits)
   list(
     limit_lower = 80, limit_upper = 125, criterion = NA_real_,
-    pass = isTRUE(est$ci_lower >= 80 && est$ci_upper <= 125),
+    pass = isTRUE(ci_lo >= lim_lo && ci_hi <= lim_hi),
     report = est, rule = "ABE"
   )
 }
@@ -1490,9 +1557,15 @@ print.be_within_var <- function(x, ...) {
   }
   .be_check_finite(est, c("gmr_percent", "ci_lower", "ci_upper"))
   lim <- be_expand_limits(wv$swR, reg)
-  ci_ok <- est$ci_lower >= lim[["lower"]] && est$ci_upper <= lim[["upper"]]
+  digits <- reg$decision_digits
+  ci_lo <- .be_round_decision(est$ci_lower, digits)
+  ci_hi <- .be_round_decision(est$ci_upper, digits)
+  lim_lo <- .be_round_decision(lim[["lower"]], digits)
+  lim_hi <- .be_round_decision(lim[["upper"]], digits)
+  ci_ok <- ci_lo >= lim_lo && ci_hi <= lim_hi
   list(
-    limit_lower = unname(lim[["lower"]]), limit_upper = unname(lim[["upper"]]),
+    limit_lower = unname(lim[["lower"]]),
+    limit_upper = unname(lim[["upper"]]),
     criterion = NA_real_,
     pass = isTRUE(ci_ok && .be_pe_ok(reg, est$gmr_percent)),
     report = est,
@@ -3185,13 +3258,14 @@ print.be_dataset <- function(x, ...) {
 # Choose the model type from the regulator and the design when the user did not
 # request one.  With `heteroscedastic = TRUE` the treatment-specific residual
 # variance models are used: "nlme" (lme + varIdent) for repeated measures and
-# "gls" (gls + varIdent) for a parallel design.  Otherwise the FDA
-# reference-scaled family uses the intra-subject-contrast path ("isc") and the
-# design decides the rest: a parallel design (one measurement per subject) uses a
-# fixed-effects ANOVA, while a crossover or replicate design uses the mixed model
-# "lmer".  "nlme" needs a full replicate only when reference scaling is
-# requested, because only then are its per-formulation variances used as
-# within-subject variances.
+# "gls" (gls + varIdent) for a parallel design.  Otherwise a regulator's own
+# `default_model_type` ("anova" for EMA per EMA guideline section 4.1.8; "isc"
+# for the FDA reference-scaled family) applies, and the design decides the
+# rest: a parallel design (one measurement per subject) uses a fixed-effects
+# ANOVA, while a crossover or replicate design uses the mixed model "lmer".
+# "nlme" needs a full replicate only when reference scaling is requested,
+# because only then are its per-formulation variances used as within-subject
+# variances.
 .be_resolve_model_type <- function(model_type, reg, design,
                                    heteroscedastic = FALSE,
                                    scaling = reg$scaling != "none") {
@@ -3224,8 +3298,8 @@ print.be_dataset <- function(x, ...) {
     }
   } else if (is.null(model_type)) {
     model_type <-
-      if (identical(reg$est_method, "isc")) {
-        "isc"
+      if (!is.na(reg$default_model_type)) {
+        reg$default_model_type
       } else {
         design$recommended_model_type
       }
@@ -4690,7 +4764,11 @@ be_extract_param_isc <- function(fit, ds_ep, alpha = 0.10, lmer_cache = NULL) {
 #' reference-scaled criterion and the model contrast for the unscaled
 #' 80.00-125.00% criterion) and calls the per-framework decision functions; it
 #' is the only place regulator decisions are made.  Each row shows the ratio and
-#' confidence interval that its decision used.  The expanding-limits frameworks
+#' confidence interval that its decision used, at full precision; for `"EMA"`,
+#' the pass/fail comparison rounds the confidence limits, point estimate, and
+#' acceptance limits (conventional or widened) to two decimal places (half away
+#' from zero) per EMA guideline section 4.1.8, while all other frameworks
+#' compare full-precision values.  The expanding-limits frameworks
 #' decide each endpoint by its own rule (see [be_regulator()]); an endpoint that
 #' is neither a PKNCA parameter nor a CDISC code cannot be classified, so it
 #' keeps 80.00-125.00% with a warning unless it is named in `widen_endpoints`.
@@ -5610,9 +5688,12 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' By design, a parallel study (one measurement per subject) uses a fixed-effects
 #' ANOVA (`"anova"`), while a crossover or replicate study (repeated measures per
 #' subject) uses the mixed model (`"lmer"`) for the geometric mean ratio and its
-#' confidence interval.  The FDA reference-scaled frameworks (FDA RSABE, NTID,
-#' HVNTID) always use intra-subject contrasts (`"isc"`), as the guidances
-#' specify, regardless of design.  Each subject's contrast is its mean log test
+#' confidence interval, except for `"EMA"`, which defaults to fixed-effects
+#' ANOVA (`"anova"`, EMA guideline section 4.1.8: fixed effects for all terms),
+#' and the FDA reference-scaled frameworks (FDA RSABE, NTID, HVNTID), which
+#' default to intra-subject contrasts (`"isc"`), as the guidances specify,
+#' regardless of design.  An explicit `model_type` overrides the default.  Each
+#' subject's contrast is its mean log test
 #' minus its mean log reference, from the subjects with every test and
 #' reference administration their sequence calls for; the ratio is the
 #' unweighted mean of the sequence means of the contrasts, with `n - m` degrees
@@ -5666,7 +5747,11 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' guidances specify (see [be_regulator()] for the sources and for which
 #' parameters, by PKNCA name or CDISC code, are judged like Cmax and like AUC):
 #' the EMA and the GCC widen Cmax and the parameters judged like it (such as
-#' Ctau,ss and Rmax), while Health Canada (following its 27 December 2025
+#' Ctau,ss and Rmax) -- for `"EMA"` only, the confidence limits, point-estimate
+#' constraint, and conventional or widened limits are compared after rounding
+#' to two decimal places (half away from zero, per EMA guideline section 4.1.8)
+#' while reported values keep their full precision -- while Health Canada
+#' (following its 27 December 2025
 #' notice implementing ICH M13A; the earlier 2018 rule judging Cmax by its
 #' ratio alone and widening only AUC applied to submissions before that date)
 #' widens both Cmax and AUC and the parameters judged like them, except
@@ -5836,13 +5921,15 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   `"ABE"`, `"EMA"`, `"HC"`, `"GCC"`, `"FDA"`, `"NTID"`, `"HVNTID"`, or
 #'   `"descriptive"` (no acceptance limits or pass/fail).
 #' @param model_type The model for the average-BE point estimate, one of
-#'   `"lmer"` (mixed model, for crossover/replicate designs), `"anova"`
-#'   (fixed-effects, for parallel designs), `"isc"` (intra-subject contrasts, the
-#'   FDA reference-scaled path), `"nlme"` (mixed model with treatment-specific
+#'   `"lmer"` (mixed model, default for non-EMA/non-FDA crossover/replicate
+#'   designs), `"anova"` (fixed-effects, default for `"EMA"` and for parallel
+#'   designs), `"isc"` (intra-subject contrasts, default for the FDA
+#'   reference-scaled frameworks), `"nlme"` (mixed model with treatment-specific
 #'   residual variances, for crossover/replicate designs), or `"gls"`
 #'   (generalized least squares with treatment-specific residual variances, for
 #'   parallel designs).  When `NULL` (default) it is chosen from the design,
-#'   the regulator, and `heteroscedastic`.
+#'   the regulator, and `heteroscedastic`; an explicit value overrides the
+#'   default.
 #' @param alpha The significance level; the confidence interval has level
 #'   `1 - alpha` (default `0.10` gives the 90% interval).
 #' @param subject,sequence,period Column names for the subject, randomization

@@ -74,13 +74,15 @@ formulation.}
 \code{"descriptive"} (no acceptance limits or pass/fail).}
 
 \item{model_type}{The model for the average-BE point estimate, one of
-\code{"lmer"} (mixed model, for crossover/replicate designs), \code{"anova"}
-(fixed-effects, for parallel designs), \code{"isc"} (intra-subject contrasts, the
-FDA reference-scaled path), \code{"nlme"} (mixed model with treatment-specific
+\code{"lmer"} (mixed model, default for non-EMA/non-FDA crossover/replicate
+designs), \code{"anova"} (fixed-effects, default for \code{"EMA"} and for parallel
+designs), \code{"isc"} (intra-subject contrasts, default for the FDA
+reference-scaled frameworks), \code{"nlme"} (mixed model with treatment-specific
 residual variances, for crossover/replicate designs), or \code{"gls"}
 (generalized least squares with treatment-specific residual variances, for
 parallel designs).  When \code{NULL} (default) it is chosen from the design,
-the regulator, and \code{heteroscedastic}.}
+the regulator, and \code{heteroscedastic}; an explicit value overrides the
+default.}
 
 \item{alpha}{The significance level; the confidence interval has level
 \code{1 - alpha} (default \code{0.10} gives the 90\% interval).}
@@ -206,9 +208,12 @@ The model type is selected automatically from the design and the regulator.
 By design, a parallel study (one measurement per subject) uses a fixed-effects
 ANOVA (\code{"anova"}), while a crossover or replicate study (repeated measures per
 subject) uses the mixed model (\code{"lmer"}) for the geometric mean ratio and its
-confidence interval.  The FDA reference-scaled frameworks (FDA RSABE, NTID,
-HVNTID) always use intra-subject contrasts (\code{"isc"}), as the guidances
-specify, regardless of design.  Each subject's contrast is its mean log test
+confidence interval, except for \code{"EMA"}, which defaults to fixed-effects
+ANOVA (\code{"anova"}, EMA guideline section 4.1.8: fixed effects for all terms),
+and the FDA reference-scaled frameworks (FDA RSABE, NTID, HVNTID), which
+default to intra-subject contrasts (\code{"isc"}), as the guidances specify,
+regardless of design.  An explicit \code{model_type} overrides the default.  Each
+subject's contrast is its mean log test
 minus its mean log reference, from the subjects with every test and
 reference administration their sequence calls for; the ratio is the
 unweighted mean of the sequence means of the contrasts, with \code{n - m} degrees
@@ -262,7 +267,11 @@ The expanding-limits frameworks widen only some endpoints, as their
 guidances specify (see \code{\link[=be_regulator]{be_regulator()}} for the sources and for which
 parameters, by PKNCA name or CDISC code, are judged like Cmax and like AUC):
 the EMA and the GCC widen Cmax and the parameters judged like it (such as
-Ctau,ss and Rmax), while Health Canada (following its 27 December 2025
+Ctau,ss and Rmax) -- for \code{"EMA"} only, the confidence limits, point-estimate
+constraint, and conventional or widened limits are compared after rounding
+to two decimal places (half away from zero, per EMA guideline section 4.1.8)
+while reported values keep their full precision -- while Health Canada
+(following its 27 December 2025
 notice implementing ICH M13A; the earlier 2018 rule judging Cmax by its
 ratio alone and widening only AUC applied to submissions before that date)
 widens both Cmax and AUC and the parameters judged like them, except

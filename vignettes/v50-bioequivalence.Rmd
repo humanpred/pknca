@@ -66,7 +66,10 @@ path, the coordinator `be_fit_models()`, which runs these stages in order:
 The model type is selected automatically from the **design and the regulator**;
 pass `model_type` to `be_assess()` to override it.  A parallel study (one
 measurement per subject) is analyzed by a fixed-effects ANOVA, while a crossover
-or replicate study (repeated measures per subject) uses the mixed model.  In
+or replicate study (repeated measures per subject) uses the mixed model, except
+for `"EMA"`, which defaults to fixed-effects ANOVA per EMA guideline section
+4.1.8 ("Fixed effects, rather than random effects, should be used for all
+terms"), and the FDA reference-scaled family.  In
 crossover and replicate designs, for `"ABE"`, `"EMA"`, `"GCC"`, `"HC"`, and
 `"descriptive"`, subjects without usable values for both the test and the
 reference formulation are excluded per endpoint and per comparison before the
@@ -104,8 +107,9 @@ three-period design (`TRR`/`RTR`/`RRT`, `TRT`/`RTR`) can differ.
 | Regulator | Design required | Auto `model_type` | Notes |
 |---|---|---|---|
 | `ABE` | any (test & reference) | `lmer` (crossover/replicate) / `anova` (parallel) | unscaled 80.00-125.00% |
-| `EMA` / `GCC` | replicated reference (or any with `widen_default = FALSE`) | `lmer` | expanding limits (ABEL) for C~max~; AUC at 80.00-125.00% |
-| `HC` | replicated reference (or any with `widen_default = FALSE`) | `lmer` | expanding limits (ABEL) for C~max~ and AUC; C~min~ / C~trough~ >= 80.0% by point estimate |
+| `EMA` | replicated reference (or any with `widen_default = FALSE`) | `anova` | expanding limits (ABEL) for C~max~; AUC at 80.00-125.00%; CI, PE, and limits rounded to 2 decimals for pass/fail |
+| `GCC` | replicated reference (or any with `widen_default = FALSE`) | `lmer` (crossover/replicate) / `anova` (parallel) | expanding limits (ABEL) for C~max~; AUC at 80.00-125.00% |
+| `HC` | replicated reference (or any with `widen_default = FALSE`) | `lmer` (crossover/replicate) / `anova` (parallel) | expanding limits (ABEL) for C~max~ and AUC; C~min~ / C~trough~ >= 80.0% by point estimate |
 | `FDA` (RSABE) | replicated reference | `isc` | intra-subject contrasts + linearized bound |
 | `NTID` / `HVNTID` | full replicate (test & reference) | `isc` | adds a swT/swR ratio constraint |
 | *(override)* | full replicate | `nlme` | treatment-specific variances from one mixed model |
@@ -278,7 +282,12 @@ once.  PKNCA implements the major frameworks through `be_assess()`:
   ([EMA guideline](https://www.ema.europa.eu/en/documents/scientific-guideline/guideline-investigation-bioequivalence-rev1_en.pdf),
   sections 4.1.8 and 4.1.10;
   [GCC guidelines version 3.2](https://sfda.gov.sa/sites/default/files/2024-05/GCC_Guidelines_Bioequivalence32.pdf),
-  sections 3.1.8 and 3.1.10).
+  sections 3.1.8 and 3.1.10).  Following EMA guideline section 4.1.8, `"EMA"`
+  defaults to fixed-effects ANOVA (`model_type = "anova"`) and rounds the
+  confidence limits, point-estimate constraint, and conventional or widened
+  limits to two decimal places (half away from zero) when deciding pass/fail
+  while reporting full precision; `"GCC"` keeps the design-selected default
+  model and full-precision comparisons.
 * **Health Canada (HC)** -- following the
   [Notice to stakeholders - Implementation of ICH M13A](https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/announcements/notice-ich-m13a-bioequivalence-immediate-release-solid-oral-dosage-forms.html)
   (27 December 2025, for submissions filed after that date), modifying the 2018
