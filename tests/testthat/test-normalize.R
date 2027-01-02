@@ -1073,3 +1073,189 @@ test_that("normalize() errors for a normalized name that is already a parameter"
     c("cmax.kg", "cmax.kg")
   )
 })
+
+test_that("normalize() errors when a normalized name collides with a column", {
+  # data.frame method: collision with a column of the results data.frame
+  df_col <- data.frame(
+    ID = 1:2,
+    cmax.wn = c("A", "B"),
+    PPTESTCD = "cmax",
+    PPORRES = c(10, 20)
+  )
+  norm_table <- data.frame(ID = 1:2, normalization = c(2, 4))
+  expect_error(
+    normalize(df_col, norm_table, parameters = "cmax", suffix = ".wn"),
+    class = "pknca_error_norm_parameter_name_taken",
+    regexp = "choose another suffix: cmax.wn",
+    fixed = TRUE
+  )
+  res_df_ok <- normalize(
+    df_col, norm_table, parameters = "cmax", suffix = ".wt"
+  )
+  expect_equal(res_df_ok$PPTESTCD, c("cmax.wt", "cmax.wt"))
+  expect_equal(res_df_ok$PPORRES, c(5, 5))
+
+  # Empty parameters must not collide even if suffix matches a column or
+  # parameter
+  res_df_empty <- normalize(
+    df_col, norm_table, parameters = character(0), suffix = "ID"
+  )
+  expect_equal(nrow(res_df_empty), 0L)
+  expect_equal(names(res_df_empty), names(df_col))
+  res_df_empty_param <- normalize(
+    df_col, norm_table, parameters = character(0), suffix = "cmax"
+  )
+  expect_equal(nrow(res_df_empty_param), 0L)
+  expect_equal(names(res_df_empty_param), names(df_col))
+
+  # PKNCAresults method: character grouping column colliding with cmax.wn
+  d_conc_chr <- data.frame(
+    ID = rep(1:2, each = 2),
+    cmax.wn = rep(c("A", "B"), each = 2),
+    time = rep(0:1, 2),
+    conc = c(10, 5, 20, 10)
+  )
+  o_res_chr <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_chr, conc ~ time | cmax.wn + ID),
+    intervals = data.frame(
+      cmax.wn = c("A", "B"),
+      start = 0,
+      end = 1,
+      cmax = TRUE
+    )
+  ))
+  expect_error(
+    normalize(o_res_chr, norm_table, parameters = "cmax", suffix = ".wn"),
+    class = "pknca_error_norm_parameter_name_taken",
+    regexp = "choose another suffix: cmax.wn",
+    fixed = TRUE
+  )
+  # Non-colliding suffix succeeds with exact values and expected row count
+  o_norm_chr <- normalize(
+    o_res_chr, norm_table, parameters = "cmax", suffix = ".wt"
+  )
+  df_norm_chr <- as.data.frame(o_norm_chr, filter_requested = TRUE)
+  df_norm_chr <- df_norm_chr[order(df_norm_chr$PPTESTCD, df_norm_chr$ID), ]
+  expect_equal(nrow(df_norm_chr), 4L)
+  expect_equal(df_norm_chr$PPTESTCD, c("cmax", "cmax", "cmax.wt", "cmax.wt"))
+  expect_equal(df_norm_chr$PPORRES, c(10, 20, 5, 5))
+  expect_equal(
+    normalize(
+      o_res_chr, norm_table, parameters = character(0), suffix = "cmax"
+    ),
+    o_res_chr
+  )
+
+  # PKNCAresults method: logical grouping column colliding with cmax.wn
+  d_conc_lgl <- data.frame(
+    ID = rep(1:2, each = 2),
+    cmax.wn = rep(c(TRUE, FALSE), each = 2),
+    time = rep(0:1, 2),
+    conc = c(10, 5, 20, 10)
+  )
+  o_res_lgl <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_lgl, conc ~ time | cmax.wn + ID),
+    intervals = data.frame(
+      cmax.wn = c(TRUE, FALSE),
+      start = 0,
+      end = 1,
+      cmax = TRUE
+    )
+  ))
+  expect_error(
+    normalize(o_res_lgl, norm_table, parameters = "cmax", suffix = ".wn"),
+    class = "pknca_error_norm_parameter_name_taken",
+    regexp = "choose another suffix: cmax.wn",
+    fixed = TRUE
+  )
+  o_norm_lgl <- normalize(
+    o_res_lgl, norm_table, parameters = "cmax", suffix = ".wt"
+  )
+  df_norm_lgl <- as.data.frame(o_norm_lgl, filter_requested = TRUE)
+  df_norm_lgl <- df_norm_lgl[order(df_norm_lgl$PPTESTCD, df_norm_lgl$ID), ]
+  expect_equal(nrow(df_norm_lgl), 4L)
+  expect_equal(df_norm_lgl$PPTESTCD, c("cmax", "cmax", "cmax.wt", "cmax.wt"))
+  expect_equal(df_norm_lgl$PPORRES, c(10, 20, 5, 5))
+
+  # PKNCAresults method: column present in intervals only (secondary _ref
+  # column)
+  d_conc_sec <- data.frame(
+    ID = rep(1:2, each = 4),
+    period = rep(c(1L, 1L, 2L, 2L), 2),
+    time = rep(0:1, 4),
+    conc = c(10, 5, 20, 10, 30, 15, 60, 30)
+  )
+  iv_sec <- data.frame(
+    period = c(1L, 2L),
+    start = 0,
+    end = 1,
+    cmax = TRUE,
+    ratio.cmax = c(FALSE, TRUE),
+    interval_id = c("p1", "p2"),
+    ratio.cmax_ref = c(NA_character_, "p1")
+  )
+  o_res_sec <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_sec, conc ~ time | period + ID),
+    intervals = iv_sec
+  ))
+  expect_false("ratio.cmax_ref" %in% names(as.data.frame(o_res_sec)))
+  expect_true("ratio.cmax_ref" %in% names(as_PKNCAdata(o_res_sec)$intervals))
+  expect_error(
+    normalize(
+      o_res_sec, norm_table, parameters = "ratio.cmax", suffix = "_ref"
+    ),
+    class = "pknca_error_norm_parameter_name_taken",
+    regexp = "choose another suffix: ratio.cmax_ref",
+    fixed = TRUE
+  )
+
+  # PKNCAresults method: sparse PK subject grouping column absent from results
+  d_sp_col <- data.frame(
+    Treatment = rep(c("A", "B"), each = 4),
+    cmax.wn = 1:8,
+    time = rep(c(0, 1), each = 2, times = 2),
+    conc = c(0, 0, 10, 12, 0, 0, 20, 24)
+  )
+  o_res_sp_col <- suppressMessages(pk.nca(PKNCAdata(
+    PKNCAconc(d_sp_col, conc ~ time | Treatment + cmax.wn, sparse = TRUE),
+    intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+  )))
+  expect_false("cmax.wn" %in% names(as.data.frame(o_res_sp_col)))
+  expect_false("cmax.wn" %in% names(as_PKNCAdata(o_res_sp_col)$intervals))
+  expect_error(
+    normalize(
+      o_res_sp_col,
+      data.frame(Treatment = c("A", "B"), normalization = c(2, 4)),
+      parameters = "cmax",
+      suffix = ".wn"
+    ),
+    class = "pknca_error_norm_parameter_name_taken",
+    regexp = "choose another suffix: cmax.wn",
+    fixed = TRUE
+  )
+
+  # PKNCAresults method: single-level dose grouping column absent from conc
+  d_conc_dose_grp <- data.frame(
+    ID = rep(1:2, each = 2),
+    time = rep(0:1, 2),
+    conc = c(10, 5, 20, 10)
+  )
+  d_dose_grp <- data.frame(
+    ID = 1:2,
+    cmax.wn = "only",
+    time = 0,
+    dose = c(100, 200)
+  )
+  o_res_dose_grp <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_dose_grp, conc ~ time | ID),
+    PKNCAdose(d_dose_grp, dose ~ time | cmax.wn + ID),
+    intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+  ))
+  expect_false("cmax.wn" %in% dplyr::group_vars(as_PKNCAconc(o_res_dose_grp)))
+  expect_error(
+    normalize(o_res_dose_grp, norm_table, parameters = "cmax", suffix = ".wn"),
+    class = "pknca_error_norm_parameter_name_taken",
+    regexp = "choose another suffix: cmax.wn",
+    fixed = TRUE
+  )
+})

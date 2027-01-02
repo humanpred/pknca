@@ -17,7 +17,9 @@ it normalizes, so the units of the results may differ by group.  A table
 with no group columns must have a single row, which is applied to all
 requested rows.}
 
-\item{parameters}{character vector of parameter names to normalize}
+\item{parameters}{character vector of parameter names to normalize. An empty
+vector returns no rows (data.frame method) or the results unchanged
+(PKNCAresults method).}
 
 \item{suffix}{character value to add for the normalized parameter names}
 }
@@ -28,8 +30,9 @@ parameter names (\code{PPTESTCD}) extended with \code{suffix}.  The original row
 are not included.  A requested parameter that is not in the results, or a
 group of the requested rows that is not in \code{norm_table}, is an error;
 filter the results first to normalize only some groups.  A normalized name
-(\code{parameters} with \code{suffix}) that is already in the results or is a
-registered parameter is an error.  For a PKNCAresults object, the
+(\code{parameters} with \code{suffix}) that is already in the results, is a
+registered parameter, or matches a column of the results, intervals, or
+groups is an error.  For a PKNCAresults object, the
 PKNCAresults object with those rows added to its results (the original
 rows are kept), and each normalized parameter recorded with its base
 parameter in its \code{normalized_parameters} element; the normalized
