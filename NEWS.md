@@ -2858,23 +2858,23 @@ analysis that relied on the generated intervals:
   decision frameworks that take the ratio from the model estimate (ABE, EMA,
   HC, and GCC) stop with `pknca_error_be_estimate_not_finite`.
 
-* `be_assess()`, `be_fit_models()`, `be_extract_param()`, and `be_compare()`
-  with the default `"lmer"` mixed model now stop with
-  `pknca_error_be_contrast_no_df` (inheriting `pknca_error_be_no_df` and
-  `pknca_error_be_not_estimable`) when the mixed model's Satterthwaite
-  contrast degrees of freedom are below 1 (with a `1e-3` tolerance for
-  iterative REML precision) or not finite (with non-finite degrees of freedom
-  reporting that the model gives no finite degrees of freedom).  When the
-  fixed-effects design with a subject effect leaves zero residual degrees of
-  freedom while the mixed model's contrast degrees of freedom are at least 1
-  (within that `1e-3` tolerance), `be_assess()`, `be_fit_models()`,
-  `be_table()`, and `be_compare()` return the computed ratio and confidence
-  interval with `pknca_warning_be_no_within_df` (collapsed across frameworks in
-  `be_compare()`) noting that the within-subject variance cannot be estimated
-  and the interval rests on between-subject information.  `emmeans` contrast
-  calculations also pass `lmerTest.limit` and `pbkrtest.limit` for the dataset
-  size so studies with more than 3000 observations compute finite
-  Satterthwaite degrees of freedom instead of falling back to `Inf`.
+* `be_assess()`, `be_fit_models()`, `be_fit_model_single()`,
+  `be_extract_param()`, and `be_compare()` with `"lmer"` or `"nlme"` stop with
+  the same error and message as `"anova"` (`pknca_error_be_trt_not_estimable`
+  when the fixed-effects treatment contrast is aliased and
+  `pknca_error_be_contrast_no_df`, inheriting `pknca_error_be_no_df` and
+  `pknca_error_be_not_estimable`, otherwise) whenever a crossover design leaves
+  zero within-subject residual degrees of freedom in the fixed-effects design
+  with a subject effect (for example, two complete subjects in a 2x2 crossover,
+  with or without excluded incomplete subjects).
+  `"lmer"` also stops with `pknca_error_be_contrast_no_df` when its
+  Satterthwaite contrast degrees of freedom are below 1 (with a `1e-3`
+  tolerance for iterative REML precision) or not finite (with non-finite
+  degrees of freedom reporting that the model gives no finite degrees of
+  freedom).  `emmeans` contrast calculations also pass `lmerTest.limit` and
+  `pbkrtest.limit` for the dataset size so studies with more than 3000
+  observations compute finite Satterthwaite degrees of freedom instead of
+  falling back to `Inf`.
 
 * `assert_intervals()`, `set_intervals()`, `PKNCAdata()`, and
   `check.interval.specification()` now compare `difftime` interval `start` and

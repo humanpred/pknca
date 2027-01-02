@@ -369,23 +369,23 @@ comparison, non-canceling periods, and affected quantity (the ratio for
 reported or decides (never for decisions that use a model with a period
 term, such as the unscaled \code{"ABE"} fallback or \code{"HVNTID"}).
 
-When a comparison has no usable contrast degrees of freedom -- Satterthwaite
-contrast degrees of freedom below 1 (with a \code{1e-3} tolerance for iterative
-REML precision) or not finite for the default \code{"lmer"} mixed model, or
-non-finite or non-positive contrast degrees of freedom for \code{"anova"},
-\code{"isc"}, \code{"nlme"}, or \code{"gls"} -- \code{be_assess()} stops with
+When a crossover comparison leaves zero within-subject residual degrees of
+freedom in the fixed-effects design with a subject effect (for example, two
+complete subjects in a 2x2 crossover, with or without excluded incomplete
+subjects), \code{"lmer"} and \code{"nlme"} stop with the same error and message as
+\code{"anova"}: \code{pknca_error_be_trt_not_estimable} when the fixed-effects
+treatment contrast is aliased (such as two subjects across three arms in
+sequences \code{RTS} and \code{TSR} under pairwise comparison) and
 \code{pknca_error_be_contrast_no_df} (inheriting \code{pknca_error_be_no_df} and
-\code{pknca_error_be_not_estimable}).  For the default \code{"lmer"} model, when the
-fixed-effects design with subject leaves zero residual degrees of freedom
-while the mixed model's contrast degrees of freedom are at least 1 (within
-that \code{1e-3} tolerance), \code{be_assess()} returns the computed ratio and
-confidence interval and signals \code{pknca_warning_be_no_within_df} naming the
-affected endpoint and comparison, noting that the within-subject variance
-cannot be estimated and the confidence interval rests on between-subject
-information.  When a replicated formulation needed by a reference-scaled
-decision has zero residual within-subject degrees of freedom, it stops with
-\code{pknca_error_be_within_var_no_df} (also inheriting \code{pknca_error_be_no_df}
-and \code{pknca_error_be_not_estimable}).
+\code{pknca_error_be_not_estimable}) otherwise.  When a comparison otherwise has
+no usable contrast degrees of freedom -- Satterthwaite contrast degrees of
+freedom below 1 (with a \code{1e-3} tolerance for iterative REML precision) or not
+finite for \code{"lmer"}, or non-finite or non-positive contrast degrees of
+freedom for \code{"anova"}, \code{"isc"}, \code{"nlme"}, or \code{"gls"} -- \code{be_assess()} also
+stops with \code{pknca_error_be_contrast_no_df}.  When a replicated formulation
+needed by a reference-scaled decision has zero residual within-subject
+degrees of freedom, it stops with \code{pknca_error_be_within_var_no_df} (also
+inheriting \code{pknca_error_be_no_df} and \code{pknca_error_be_not_estimable}).
 
 Errors indicating that the data cannot support the requested estimate all
 inherit from \code{pknca_error_be_not_estimable}:

@@ -2230,22 +2230,6 @@ print.be_within_var <- function(x, ...) {
   )
 }
 
-# Signal `pknca_warning_be_no_within_df` naming `endpoint` (when non-empty)
-# and the treatment comparison(s) against `ref_level`.
-.be_warn_no_within_df <- function(arms, ref_level, endpoint = "") {
-  rlang::warn(
-    sprintf(
-      paste(
-        "%s: the within-subject variance cannot be estimated (0 fixed-effects",
-        "residual degrees of freedom), so the confidence interval rests on",
-        "between-subject information."
-      ),
-      .be_comparison_prefix(arms, ref_level, endpoint = endpoint)
-    ),
-    class = "pknca_warning_be_no_within_df"
-  )
-}
-
 # Signal `warn_fn` for each record in `records` whose endpoint and test arm(s)
 # (under `arm_field`) have a finite reported ratio in `tbl`.
 .be_signal_reported_warnings <- function(tbl, records, arm_field, warn_fn) {
@@ -2297,14 +2281,6 @@ print.be_within_var <- function(x, ...) {
 .be_signal_aliased_period <- function(tbl, aliased_period) {
   .be_signal_reported_warnings(
     tbl, aliased_period, "aliased", .be_warn_trt_aliased_period
-  )
-}
-
-# Signal `pknca_warning_be_no_within_df` for each record in `no_within_df`
-# whose endpoint and test arm(s) have a finite reported ratio in `tbl`.
-.be_signal_no_within_df <- function(tbl, no_within_df) {
-  .be_signal_reported_warnings(
-    tbl, no_within_df, "arms", .be_warn_no_within_df
   )
 }
 
@@ -2402,39 +2378,51 @@ print.be_within_var <- function(x, ...) {
   p
 }
 
-# Identify repeated-measures contrasts in `ds_ep` whose fixed-effects design
-# with a subject effect leaves zero residual degrees of freedom.  Returns NULL
-# when positive within-subject df remains or on parallel / degenerate data, or
-# list(arms, ref_level).
-.be_no_within_df <- function(ds_ep) {
+# Stop with the fixed-effects ANOVA error (`pknca_error_be_trt_not_estimable`
+# when the treatment contrast is aliased, `pknca_error_be_contrast_no_df`
+# otherwise) when a crossover dataset `ds_ep` leaves zero residual degrees of
+# freedom in the fixed-effects design with a subject effect.  Parallel designs
+# (single-period or repeated-measures such as RR/TT, where no subject crosses
+# over) and degenerate inputs return NULL so each model's own error path
+# handles them.
+.be_check_within_df <- function(ds_ep) {
+  trt_fac <- as.factor(ds_ep$.trt)
   if (
-    nrow(ds_ep) == 0L ||
-      nlevels(droplevels(ds_ep$.trt)) < 2L ||
-      .be_is_parallel(ds_ep)
+    nlevels(droplevels(trt_fac)) < 2L ||
+      .be_is_parallel(ds_ep) ||
+      .be_no_crossover(ds_ep$.trt, ds_ep$.subject) ||
+      !all(is.finite(ds_ep$.logval))
   ) {
-    return(NULL)
+    return(invisible(NULL))
+  }
+  if (!(".period" %in% names(ds_ep))) {
+    ds_ep$.period <- factor(1L)
   }
   cov_cols <- grep("^\\.cov_", names(ds_ep), value = TRUE)
   complete_rows <-
-    all(is.finite(ds_ep$.logval)) &&
     !anyNA(ds_ep$.subject) &&
     !anyNA(ds_ep$.trt) &&
     (nlevels(droplevels(as.factor(ds_ep$.period))) <= 1L ||
       !anyNA(ds_ep$.period)) &&
     !any(vapply(ds_ep[cov_cols], anyNA, logical(1)))
   if (complete_rows && nrow(ds_ep) > .be_anova_max_params(ds_ep)) {
-    return(NULL)
+    return(invisible(NULL))
   }
-  ref_level <- levels(ds_ep$.trt)[1L]
-  test_levels <- setdiff(levels(droplevels(ds_ep$.trt)), ref_level)
-  df <- tryCatch(
-    .be_anova_fit(ds_ep, reference_value = ref_level)$df.residual,
+  ref_level <- levels(trt_fac)[1L]
+  test_levels <- setdiff(levels(droplevels(trt_fac)), ref_level)
+  fit <- tryCatch(
+    .be_anova_fit(ds_ep, reference_value = ref_level),
     pknca_error_be_trt_not_estimable = .be_fda_null
   )
-  if (is.null(df) || !is.finite(df) || df > 0) {
-    return(NULL)
+  if (is.null(fit)) {
+    return(invisible(NULL))
   }
-  list(arms = test_levels, ref_level = ref_level)
+  df <- fit$df.residual
+  if (!is.finite(df) || df > 0) {
+    return(invisible(NULL))
+  }
+  .be_trt_contrast(fit, test_levels[1L], ref_level)
+  .be_check_contrast_df(df, test_levels[1L], ref_level, "fixed-effects ANOVA")
 }
 
 # Append endpoint-stamped warning records from `entries` onto `records`.
@@ -3455,8 +3443,11 @@ print.be_dataset <- function(x, ...) {
 #'   `pknca_error_be_fit_duplicate_period`.  An endpoint with fewer than two
 #'   subjects, or without values for both the reference and a test
 #'   formulation, stops with an error of class `pknca_error_be_not_estimable`
-#'   before any model is fit, as does a model fit that fails
-#'   (`pknca_error_be_model_failed` and its subclasses
+#'   before any model is fit, as does a crossover with zero within-subject
+#'   residual degrees of freedom for `"lmer"` or `"nlme"`
+#'   (`pknca_error_be_contrast_no_df`, or `pknca_error_be_trt_not_estimable`
+#'   when the fixed-effects treatment contrast is aliased) or a model fit that
+#'   fails (`pknca_error_be_model_failed` and its subclasses
 #'   `pknca_error_be_lmer_failed`, `pknca_error_be_lm_failed`,
 #'   `pknca_error_be_nlme_failed`, and `pknca_error_be_gls_failed`, with the
 #'   underlying error as its parent).
@@ -3719,7 +3710,9 @@ be_fit_model_single <- function(ds_ep,
   }
   if (identical(model_type, "lmer") && is.environment(lmer_cache)) {
     return(.be_lmer_fit_cached(
-      sub_ep, scaling = scaling, lmer_cache = lmer_cache
+      sub_ep,
+      scaling = scaling,
+      lmer_cache = lmer_cache
     ))
   }
   sub_ep <- .be_prepare_model_data(sub_ep)
@@ -3845,6 +3838,7 @@ be_fit_model_lmer <- function(ds_ep, scaling = TRUE) {
     )
   }
   fit_formula <- .be_model_formula(ds_ep, random = TRUE)
+  .be_check_within_df(ds_ep)
   model <- tryCatch(
     lmerTest::lmer(fit_formula, data = ds_ep),
     error = identity
@@ -3941,6 +3935,7 @@ be_fit_model_nlme <- function(ds_ep, scaling = TRUE) {
     )
   }
   fixed <- .be_model_formula(ds_ep, random = FALSE)
+  .be_check_within_df(ds_ep)
   fit_call <- bquote(
     nlme::lme(
       .(fixed),
@@ -4103,7 +4098,6 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
   top_units <- .be_endpoint_unit(attr(fit, "units"), ep_label)
   rows <- vector("list", length(prepared$sets))
   aliased_list <- list()
-  no_within_list <- list()
   isc_period_list <- list()
   for (i in seq_along(prepared$sets)) {
     tl <- names(prepared$sets)[i]
@@ -4125,10 +4119,6 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
     if (!is.null(ap)) {
       aliased_list[[length(aliased_list) + 1L]] <- ap
     }
-    nw <- attr(rows[[i]], "no_within_df")
-    if (!is.null(nw)) {
-      no_within_list <- c(no_within_list, nw)
-    }
     ip <- attr(rows[[i]], "isc_period_unbalanced")
     if (!is.null(ip)) {
       isc_period_list <- c(isc_period_list, ip)
@@ -4138,9 +4128,6 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
   rownames(out) <- NULL
   if (length(aliased_list) > 0L) {
     attr(out, "aliased_period") <- aliased_list
-  }
-  if (length(no_within_list) > 0L) {
-    attr(out, "no_within_df") <- no_within_list
   }
   if (length(isc_period_list) > 0L) {
     attr(out, "isc_period_unbalanced") <- isc_period_list
@@ -4216,12 +4203,6 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
   ap <- attr(fit, "aliased_period")
   if (!is.null(ap)) {
     attr(out, "aliased_period") <- list(ap)
-  }
-  if (identical(fit$model_type, "lmer")) {
-    nw <- .be_no_within_df(ds_ep)
-    if (!is.null(nw)) {
-      attr(out, "no_within_df") <- list(nw)
-    }
   }
   if (length(isc_period_list) > 0L) {
     attr(out, "isc_period_unbalanced") <- isc_period_list
@@ -4395,13 +4376,17 @@ be_extract_param <- function(fit, ds_ep, alpha = 0.10,
 }
 
 # Internal extractor dispatched by be_extract_param().  `check_contrast_df`
-# enforces the mixed-model contrast degrees-of-freedom rule (`min_df = 1`) by
-# default; arm-mean extraction for `"anova"` and `"isc"` disables it.
+# enforces the within-subject and mixed-model contrast degrees-of-freedom rules
+# (`min_df = 1`) by default; arm-mean extraction for `"anova"` and `"isc"`
+# disables it.
 be_extract_param_lmer <- function(fit, alpha = 0.10,
                                   check_contrast_df = TRUE,
                                   ds_ep = NULL) {
   checkmate::assert_flag(check_contrast_df)
   .be_require_emmeans("lmer")
+  if (check_contrast_df) {
+    .be_check_within_df(if (is.null(ds_ep)) fit$model@frame else ds_ep)
+  }
   reference_value <- levels(fit$model@frame$.trt)[1]
   test_levels <- setdiff(levels(fit$model@frame$.trt), reference_value)
   .be_emmeans_part(
@@ -4434,6 +4419,7 @@ be_extract_param_lmer <- function(fit, alpha = 0.10,
 be_extract_param_nlme <- function(fit, alpha = 0.10) {
   .be_require_emmeans("nlme")
   dat <- fit$model$data
+  .be_check_within_df(dat)
   reference_value <- levels(dat$.trt)[1]
   test_levels <- setdiff(levels(dat$.trt), reference_value)
   sigma <- fit$model$sigma
@@ -4872,7 +4858,6 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
     out <- out[, setdiff(names(out), c("rule", "limit_lower", "limit_upper", "criterion", "pass")), drop = FALSE]
   }
   .be_signal_aliased_period(out, attr(params, "aliased_period"))
-  .be_signal_no_within_df(out, attr(params, "no_within_df"))
   isc_quantity <- if (identical(reg$scaling, "ntid")) {
     "the scaled criterion"
   } else {
@@ -5179,7 +5164,6 @@ be_fit_models <- function(object, reference_col, reference_value,
 
   params <- list()
   aliased_period <- list()
-  no_within_df <- list()
   isc_period_unbalanced <- list()
   ep_repeated <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
   ep_fda <- stats::setNames(logical(length(ds$endpoints)), ds$endpoints)
@@ -5205,6 +5189,17 @@ be_fit_models <- function(object, reference_col, reference_value,
       vapply(prep$sets, .be_is_repeated_data, logical(1))
     )
     ep_fda[[ep]] <- .be_fit_has_fda(fit)
+    # Check intra-subject-contrast estimability before extracting lmer arm
+    # means so FDA frameworks report `pknca_error_be_isc_insufficient` when
+    # the design lacks enough complete subjects per sequence.
+    if (identical(reg$est_method, "isc")) {
+      for (sub_ep in prep$sets) {
+        ref_lvl <- levels(sub_ep$.trt)[1L]
+        for (tl in setdiff(levels(droplevels(sub_ep$.trt)), ref_lvl)) {
+          .be_isc(sub_ep, ref_lvl, tl, alpha)
+        }
+      }
+    }
     p <- .be_extract_comparison(
       fit, ds_ep, alpha = alpha,
       comparison = comparison, lmer_cache = lmer_cache,
@@ -5215,9 +5210,6 @@ be_fit_models <- function(object, reference_col, reference_value,
     aliased_period <- .be_append_endpoint_records(
       aliased_period, attr(p, "aliased_period"), ep
     )
-    no_within_df <- .be_append_endpoint_records(
-      no_within_df, attr(p, "no_within_df"), ep
-    )
     isc_period_unbalanced <- .be_append_endpoint_records(
       isc_period_unbalanced, attr(p, "isc_period_unbalanced"), ep
     )
@@ -5226,9 +5218,6 @@ be_fit_models <- function(object, reference_col, reference_value,
   all_params <- do.call(rbind, params)
   if (length(aliased_period) > 0L) {
     attr(all_params, "aliased_period") <- aliased_period
-  }
-  if (length(no_within_df) > 0L) {
-    attr(all_params, "no_within_df") <- no_within_df
   }
   if (length(isc_period_unbalanced) > 0L) {
     attr(all_params, "isc_period_unbalanced") <- isc_period_unbalanced
@@ -5910,23 +5899,23 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' reported or decides (never for decisions that use a model with a period
 #' term, such as the unscaled `"ABE"` fallback or `"HVNTID"`).
 #'
-#' When a comparison has no usable contrast degrees of freedom -- Satterthwaite
-#' contrast degrees of freedom below 1 (with a `1e-3` tolerance for iterative
-#' REML precision) or not finite for the default `"lmer"` mixed model, or
-#' non-finite or non-positive contrast degrees of freedom for `"anova"`,
-#' `"isc"`, `"nlme"`, or `"gls"` -- `be_assess()` stops with
+#' When a crossover comparison leaves zero within-subject residual degrees of
+#' freedom in the fixed-effects design with a subject effect (for example, two
+#' complete subjects in a 2x2 crossover, with or without excluded incomplete
+#' subjects), `"lmer"` and `"nlme"` stop with the same error and message as
+#' `"anova"`: `pknca_error_be_trt_not_estimable` when the fixed-effects
+#' treatment contrast is aliased (such as two subjects across three arms in
+#' sequences `RTS` and `TSR` under pairwise comparison) and
 #' `pknca_error_be_contrast_no_df` (inheriting `pknca_error_be_no_df` and
-#' `pknca_error_be_not_estimable`).  For the default `"lmer"` model, when the
-#' fixed-effects design with subject leaves zero residual degrees of freedom
-#' while the mixed model's contrast degrees of freedom are at least 1 (within
-#' that `1e-3` tolerance), `be_assess()` returns the computed ratio and
-#' confidence interval and signals `pknca_warning_be_no_within_df` naming the
-#' affected endpoint and comparison, noting that the within-subject variance
-#' cannot be estimated and the confidence interval rests on between-subject
-#' information.  When a replicated formulation needed by a reference-scaled
-#' decision has zero residual within-subject degrees of freedom, it stops with
-#' `pknca_error_be_within_var_no_df` (also inheriting `pknca_error_be_no_df`
-#' and `pknca_error_be_not_estimable`).
+#' `pknca_error_be_not_estimable`) otherwise.  When a comparison otherwise has
+#' no usable contrast degrees of freedom -- Satterthwaite contrast degrees of
+#' freedom below 1 (with a `1e-3` tolerance for iterative REML precision) or not
+#' finite for `"lmer"`, or non-finite or non-positive contrast degrees of
+#' freedom for `"anova"`, `"isc"`, `"nlme"`, or `"gls"` -- `be_assess()` also
+#' stops with `pknca_error_be_contrast_no_df`.  When a replicated formulation
+#' needed by a reference-scaled decision has zero residual within-subject
+#' degrees of freedom, it stops with `pknca_error_be_within_var_no_df` (also
+#' inheriting `pknca_error_be_no_df` and `pknca_error_be_not_estimable`).
 #'
 #' Errors indicating that the data cannot support the requested estimate all
 #' inherit from `pknca_error_be_not_estimable`:
@@ -6322,7 +6311,6 @@ print.summary_be_assess <- function(x, ...) {
   "pknca_warning_be_nonpositive_dropped",
   "pknca_warning_be_unusable_arms_dropped",
   "pknca_warning_be_trt_aliased_period",
-  "pknca_warning_be_no_within_df",
   "pknca_warning_be_isc_period_unbalanced",
   "pknca_message_be_incomplete_subjects"
 )

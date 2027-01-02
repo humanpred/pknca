@@ -46,8 +46,11 @@ and passing data with more than one row per subject and period stops with
 \code{pknca_error_be_fit_duplicate_period}.  An endpoint with fewer than two
 subjects, or without values for both the reference and a test
 formulation, stops with an error of class \code{pknca_error_be_not_estimable}
-before any model is fit, as does a model fit that fails
-(\code{pknca_error_be_model_failed} and its subclasses
+before any model is fit, as does a crossover with zero within-subject
+residual degrees of freedom for \code{"lmer"} or \code{"nlme"}
+(\code{pknca_error_be_contrast_no_df}, or \code{pknca_error_be_trt_not_estimable}
+when the fixed-effects treatment contrast is aliased) or a model fit that
+fails (\code{pknca_error_be_model_failed} and its subclasses
 \code{pknca_error_be_lmer_failed}, \code{pknca_error_be_lm_failed},
 \code{pknca_error_be_nlme_failed}, and \code{pknca_error_be_gls_failed}, with the
 underlying error as its parent).
