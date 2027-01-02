@@ -24,6 +24,22 @@
 #'   propagate to any secondary parameters (such as bioavailability, renal
 #'   clearance, or parameter ratios) that reference it, with a reason naming the
 #'   reference parameter and interval.
+#'
+#'   When `FUN` is a built-in NCA exclusion rule (see [exclude_nca] and
+#'   [exclude_nca_by_param()]) applied to a `PKNCAresults` object, `exclude()`
+#'   checks once across all intervals whether any non-missing requested result
+#'   that the rule can exclude lacked the parameter(s) the rule reads to judge
+#'   it (or, for `exclude_nca_by_param()` with its default
+#'   `affected_parameters`, whether that parameter is absent from the results
+#'   altogether).  If so, it signals a single warning of class
+#'   `pknca_warning_exclude_parameter_missing` (with `missing_parameters`,
+#'   `unchecked_parameters`, `n_missing_intervals`, and `n_total_intervals`
+#'   fields) naming the missing parameter(s), the interval count, and the
+#'   unchecked parameter(s), and advising that you request them in the
+#'   intervals and run [pk.nca()] again, or keep them when filtering the
+#'   results.  A parameter that was calculated as `NA` or under a deprecated
+#'   name counts as present, and intermediate parameters that were not
+#'   requested in the intervals do not trigger the warning.
 #' @examples
 #' myconc <- PKNCAconc(data.frame(subject=1,
 #'                                time=0:6,
@@ -43,10 +59,19 @@ exclude <- function(object, reason, mask, FUN)
 exclude.default <- function(object, reason, mask, FUN) {
   dataname <- getDataName(object)
   # Check inputs
+  group_rows <- NULL
   if (missing(mask) && !missing(FUN)) {
     # operate on one group at a time
     groupnames <- exclude_group_cols(object)
-    mask <- exclude_by_group(object = object, dataname = dataname, groupnames = groupnames, FUN = FUN)
+    group_rows <- dplyr::group_rows(
+      dplyr::grouped_df(object[[dataname]], groupnames)
+    )
+    mask <- exclude_by_group(
+      object = object,
+      dataname = dataname,
+      FUN = FUN,
+      group_rows = group_rows
+    )
     if (is.character(mask)) {
       reason <- mask
       mask <- !is.na(reason)
@@ -96,6 +121,13 @@ exclude.default <- function(object, reason, mask, FUN) {
   ret_object[[dataname]][,object$columns$exclude] <- ret
   if (inherits(ret_object, "PKNCAresults")) {
     ret_object <- propagate_secondary_exclusions(ret_object)
+    if (!missing(FUN)) {
+      exclude_warn_missing_parameters(
+        object = object,
+        FUN = FUN,
+        group_rows = group_rows
+      )
+    }
   }
   ret_object
 }
@@ -121,15 +153,19 @@ exclude_group_cols <- function(object) {
 #'
 #' @inheritParams exclude
 #' @param dataname The name of the data.frame within `object`
-#' @param groupnames The columns that define the groups (see
-#'   `exclude_group_cols()`)
+#' @param group_rows Precomputed list of row index vectors from
+#'   [dplyr::group_rows()]
 #' @returns The values `FUN` returned, one per row of the data in the order of
 #'   the data (a value of length one for a group is used for every row of it)
 #' @keywords Internal
 #' @noRd
-exclude_by_group <- function(object, dataname, groupnames, FUN) {
+exclude_by_group <- function(
+  object,
+  dataname,
+  FUN,
+  group_rows
+) {
   data <- object[[dataname]]
-  group_rows <- dplyr::group_rows(dplyr::grouped_df(data, groupnames))
   ret <- rep(NA, nrow(data))
   for (current_rows in group_rows) {
     current_value <- FUN(as.data.frame(data[current_rows, , drop = FALSE]), object)
@@ -147,6 +183,136 @@ exclude_by_group <- function(object, dataname, groupnames, FUN) {
     ret[current_rows] <- current_value
   }
   ret
+}
+
+# Signal one warning for `exclude()` on a PKNCAresults object when a rule's
+# judging parameter is not in the results of intervals that need it.
+exclude_signal_missing_parameter <- function(
+  missing_parameters, unchecked_parameters,
+  n_missing_intervals, n_total_intervals
+) {
+  n_miss <- length(missing_parameters)
+  n_unch <- length(unchecked_parameters)
+  unch_text <- if (n_unch <= 5L) {
+    paste(unchecked_parameters, collapse = ", ")
+  } else {
+    paste0(paste(unchecked_parameters[1:5], collapse = ", "),
+      ", and ", n_unch - 5L, " more")
+  }
+  detail <- if (n_unch == 0L) {
+    ""
+  } else {
+    paste0(", so ", unch_text, " could not be checked")
+  }
+  pronoun <- ngettext(n_miss, "it", "them")
+  rlang::warn(
+    sprintf(
+      paste0(
+        "Exclusion rule %s %s %s not in the results of %d of %d %s%s. ",
+        "Request %s in the intervals and run pk.nca() again, ",
+        "or keep %s when filtering the results."
+      ),
+      ngettext(n_miss, "parameter", "parameters"),
+      paste(missing_parameters, collapse = ", "),
+      ngettext(n_miss, "is", "are"),
+      n_missing_intervals, n_total_intervals,
+      ngettext(n_total_intervals, "interval", "intervals"),
+      detail, pronoun, pronoun
+    ),
+    class = "pknca_warning_exclude_parameter_missing",
+    missing_parameters = missing_parameters,
+    unchecked_parameters = unchecked_parameters,
+    n_missing_intervals = n_missing_intervals,
+    n_total_intervals = n_total_intervals
+  )
+}
+
+# Check once per exclude() call on PKNCAresults whether any judging parameter
+# declared in `pknca_judged_by` is absent from intervals that need it.
+exclude_warn_missing_parameters <- function(object, FUN, group_rows) {
+  judged_by <- exclude_nca_judged_by(FUN)
+  data <- object$result
+  n_rows <- nrow(data)
+  n_groups <- length(group_rows)
+  if (length(judged_by) == 0L || n_rows == 0L || n_groups == 0L) {
+    return(invisible(NULL))
+  }
+  judge_params <- names(judged_by)
+  n_judges <- length(judge_params)
+  renames <- parameter_renames()
+  group_id <- integer(n_rows)
+  group_id[unlist(group_rows, use.names = FALSE)] <-
+    rep.int(seq_len(n_groups), lengths(group_rows))
+  pptestcd <- as.character(data$PPTESTCD)
+
+  judge_aliases <- lapply(
+    judge_params, parameter_and_deprecated_names, renames = renames
+  )
+  present <- matrix(FALSE, nrow = n_groups, ncol = n_judges)
+  for (j in seq_len(n_judges)) {
+    present[group_id[pptestcd %in% judge_aliases[[j]]], j] <- TRUE
+  }
+  if (all(present)) return(invisible(NULL))
+
+  # Self-only rule (e.g. exclude_nca_by_param("x")): warn when absent everywhere
+  if (
+    n_judges == 1L && length(judged_by[[1L]]) > 0L &&
+      all(judged_by[[1L]] %in% judge_aliases[[1L]]) && !any(present[, 1L])
+  ) {
+    exclude_signal_missing_parameter(
+      judge_params, character(0), n_groups, n_groups
+    )
+    return(invisible(NULL))
+  }
+
+  affected_aliases <- lapply(
+    judged_by, parameter_and_deprecated_names, renames = renames
+  )
+  judgeable <- logical(n_rows)
+  checked <- logical(n_rows)
+  for (j in seq_len(n_judges)) {
+    hit <- pptestcd %in% affected_aliases[[j]]
+    judgeable <- judgeable | hit
+    checked <- checked | (hit & present[group_id, j])
+  }
+  cand_rows <- which(!is.na(data$PPORRES) & judgeable & !checked)
+  if (length(cand_rows) == 0L) return(invisible(NULL))
+
+  iv <- if (inherits(object$data, "PKNCAdata")) object$data$intervals else NULL
+  if (is.data.frame(iv) && nrow(iv) > 0L) {
+    all_params <- setdiff(names(get.interval.cols()), c("start", "end"))
+    cand_params <- unique(pptestcd[cand_rows])
+    norm_params <- object$normalized_parameters
+    iv_names <- names(iv)
+    iv_keep <- iv_names[
+      iv_names %in% c(cand_params, unname(unlist(norm_params)))
+    ]
+    if (length(iv_keep) == 0L && !any(cand_params %in% names(norm_params))) {
+      return(invisible(NULL))
+    }
+    row_col <- pknca_unique_names(c(names(data), names(iv)), ".pknca_row")[[1L]]
+    sub_obj <- object
+    sub_obj$data$intervals <- iv[
+      , union(setdiff(names(iv), all_params), iv_keep), drop = FALSE
+    ]
+    sub_obj$result <- data[cand_rows, , drop = FALSE]
+    sub_obj$result[[row_col]] <- cand_rows
+    cand_rows <- unique(
+      as.data.frame(sub_obj, filter_requested = TRUE)[[row_col]]
+    )
+    if (length(cand_rows) == 0L) return(invisible(NULL))
+  }
+
+  unchecked <- sort(unique(pptestcd[cand_rows]))
+  missing_mask <- logical(n_judges)
+  for (j in seq_len(n_judges)) {
+    missing_mask[j] <- any(unchecked %in% affected_aliases[[j]])
+  }
+  exclude_signal_missing_parameter(
+    sort(unique(judge_params[missing_mask])), unchecked,
+    length(unique(group_id[cand_rows])), n_groups
+  )
+  invisible(NULL)
 }
 
 #' Set the exclude parameter on an object

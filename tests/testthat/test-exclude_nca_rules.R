@@ -108,11 +108,41 @@ test_that("the exclusion function describes itself", {
   fun_given <- exclude_nca_span.ratio(min.span.ratio = 3)
   expect_equal(exclude_nca_options_used(fun_given), character())
   expect_equal(exclude_nca_affected_parameters(fun_given), exclude_nca_halflife_affected_parameters())
+  expect_equal(
+    exclude_nca_judged_by(fun_given),
+    list(span.ratio = exclude_nca_halflife_affected_parameters())
+  )
   fun_by_param <- exclude_nca_by_param("cmax", max_thr = 10, affected_parameters = c("tmax", "cmax"))
   expect_equal(exclude_nca_affected_parameters(fun_by_param), c("cmax", "tmax"))
+  expect_named(exclude_nca_judged_by(fun_by_param), "cmax")
+  expect_equal(sort(exclude_nca_judged_by(fun_by_param)$cmax), c("cmax", "tmax"))
   fun_count <- exclude_nca_count_conc_measured(min_count = 3, exclude_param_pattern = "^auclast$")
   expect_true("auclast" %in% exclude_nca_affected_parameters(fun_count))
   expect_false("aumclast" %in% exclude_nca_affected_parameters(fun_count))
+  expect_equal(names(exclude_nca_judged_by(fun_count)), "count.conc.measured")
+
+  # Every registered rule's `parameters` entry agrees with `pknca_judged_by`
+  registry <- get("exclude_rules", envir = .PKNCAEnv)
+  rules <- pknca_exclude_rules()
+  for (idx in seq_len(nrow(rules))) {
+    rule_name <- rules$rule[idx]
+    reg_params <- sort(registry[[rule_name]]$parameters)
+    if (rules$callable_with_defaults[idx]) {
+      rule_fun <- getExportedValue("PKNCA", rule_name)()
+      expect_equal(
+        sort(names(exclude_nca_judged_by(rule_fun))),
+        reg_params,
+        info = rule_name
+      )
+    } else if (identical(rule_name, "exclude_nca_count_conc_measured")) {
+      expect_equal(
+        sort(names(exclude_nca_judged_by(exclude_nca_count_conc_measured(min_count = 1)))),
+        reg_params
+      )
+    } else if (identical(rule_name, "exclude_nca_by_param")) {
+      expect_equal(reg_params, character())
+    }
+  }
 })
 
 test_that("pknca_register_exclude_rule checks what it registers", {

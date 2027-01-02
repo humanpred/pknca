@@ -313,7 +313,9 @@ time (or \code{start} precedes that sample), \code{pk.calc.auxcint()} assumes
 \code{conc.origin} to the measured concentration is integrated (for example, a
 concentration of 4 at 2 h over 0 to 24 h gives 4).  To exclude such
 single-concentration results in an analysis, request \code{count.conc.measured}
-and apply \code{\link[=exclude_nca_count_conc_measured]{exclude_nca_count_conc_measured()}} with \code{min_count = 2}.  When a
+and apply \code{\link[=exclude_nca_count_conc_measured]{exclude_nca_count_conc_measured()}} with \code{min_count = 2} (if
+\code{count.conc.measured} was not requested, \code{\link[=exclude]{exclude()}} warns with
+\code{pknca_warning_exclude_parameter_missing}).  When a
 boundary cannot be estimated from a single measured concentration (for
 example, a concentration of 4 at 0 h over 0 to 24 h with a dose at 0 h),
 \code{NA} is returned with the reason \code{"AUC cannot be calculated with only one measured concentration"}.

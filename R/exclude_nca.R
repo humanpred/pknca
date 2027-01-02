@@ -2,8 +2,10 @@
 #'
 #' @returns A function to give to [exclude()] as `FUN`.  Its
 #'   `pknca_affected_parameters` attribute lists the parameters it can exclude,
-#'   and its `pknca_options` attribute lists the [PKNCA.options()] entries its
-#'   thresholds came from (see [pknca_exclude_rules()]).
+#'   its `pknca_judged_by` attribute maps each parameter the rule reads to the
+#'   parameters it judges, and its `pknca_options` attribute lists the
+#'   [PKNCA.options()] entries its thresholds came from (see
+#'   [pknca_exclude_rules()]).
 #' @section Half-life fit rules:
 #'
 #'   The half-life goodness-of-fit rules check that the results were fitted with
@@ -153,15 +155,29 @@ NULL
 #' @param description The one-line description ("Exclude based on ...")
 #' @param arguments A named character vector with the description of each
 #'   argument of the factory, named by argument
+#' @param parameters Character vector of NCA parameters the rule reads from
+#'   the results (empty when the parameter is chosen by an argument)
 #' @returns `NULL`, invisibly
 #' @keywords Internal
 #' @noRd
-pknca_register_exclude_rule <- function(name, description, arguments = character()) {
+pknca_register_exclude_rule <- function(
+  name,
+  description,
+  arguments = character(),
+  parameters = character()
+) {
   checkmate::assert_string(name, pattern = "^exclude_nca_")
   checkmate::assert_string(description, pattern = "^Exclude based on ")
-  checkmate::assert_character(arguments, min.chars = 1, any.missing = FALSE, names = "unique")
+  checkmate::assert_character(
+    arguments, min.chars = 1, any.missing = FALSE, names = "unique"
+  )
+  checkmate::assert_character(parameters, min.chars = 1, any.missing = FALSE)
   current <- get("exclude_rules", envir = .PKNCAEnv)
-  current[[name]] <- list(description = description, arguments = arguments)
+  current[[name]] <- list(
+    description = description,
+    arguments = arguments,
+    parameters = parameters
+  )
   assign("exclude_rules", current, envir = .PKNCAEnv)
   invisible(NULL)
 }
@@ -183,14 +199,35 @@ exclude_nca_option <- function(name) {
 #' @param fun The exclusion function that a factory returns
 #' @param affected The parameters it can exclude
 #' @param options The `PKNCA.options()` names its thresholds came from
-#' @returns `fun` with the attributes `pknca_affected_parameters` and
-#'   `pknca_options`
+#' @param judged_by Optional named list mapping each parameter the rule reads
+#'   to the parameters it judges
+#' @returns `fun` with the attributes `pknca_affected_parameters`,
+#'   `pknca_options`, and (when supplied) `pknca_judged_by`
 #' @keywords Internal
 #' @noRd
-exclude_nca_describe <- function(fun, affected, options = character()) {
+exclude_nca_describe <- function(
+  fun,
+  affected,
+  options = character(),
+  judged_by = NULL
+) {
   attr(fun, "pknca_affected_parameters") <- sort(unique(as.character(affected)))
   attr(fun, "pknca_options") <- sort(unique(as.character(options)))
+  if (!is.null(judged_by)) {
+    attr(fun, "pknca_judged_by") <- judged_by
+  }
   fun
+}
+
+#' The judging-parameter map of an exclusion function
+#'
+#' @inheritParams exclude_nca_affected_parameters
+#' @returns A named list mapping each parameter the rule reads to the
+#'   parameters it judges, or `NULL` when the function does not carry one
+#' @keywords Internal
+#' @noRd
+exclude_nca_judged_by <- function(fun) {
+  attr(fun, "pknca_judged_by", exact = TRUE)
 }
 
 #' The parameters an exclusion function can exclude
@@ -327,7 +364,8 @@ exclude_nca_halflife_method <- function(FUN, expected_method, rule_name, suggest
   exclude_nca_describe(
     ret_fun,
     affected = exclude_nca_affected_parameters(FUN),
-    options = exclude_nca_options_used(FUN)
+    options = exclude_nca_options_used(FUN),
+    judged_by = exclude_nca_judged_by(FUN)
   )
 }
 
@@ -347,7 +385,8 @@ pknca_register_exclude_rule(
   name = "exclude_nca_span.ratio",
   description = "Exclude based on the half-life span ratio",
   arguments =
-    c(min.span.ratio = 'The minimum acceptable span ratio (uses PKNCA.options("min.span.ratio") if not provided).')
+    c(min.span.ratio = 'The minimum acceptable span ratio (uses PKNCA.options("min.span.ratio") if not provided).'),
+  parameters = "span.ratio"
 )
 
 # Parameters depending on `plain_param` without going through `iv_param` on
@@ -439,6 +478,12 @@ exclude_nca_max.aucinf.pext <- function(max.aucinf.pext) {
       exclude_nca_options_used(exc_pred),
       exclude_nca_options_used(exc_iv_obs),
       exclude_nca_options_used(exc_iv_pred)
+    ),
+    judged_by = c(
+      exclude_nca_judged_by(exc_obs),
+      exclude_nca_judged_by(exc_pred),
+      exclude_nca_judged_by(exc_iv_obs),
+      exclude_nca_judged_by(exc_iv_pred)
     )
   )
 }
@@ -456,7 +501,13 @@ pknca_register_exclude_rule(
         "aucivpext.inf.pred",
         '(uses PKNCA.options("max.aucinf.pext") if not provided).'
       )
-    )
+    ),
+  parameters = c(
+    "aucpext.inf.obs",
+    "aucpext.inf.pred",
+    "aucivpext.inf.obs",
+    "aucivpext.inf.pred"
+  )
 )
 
 #' @eval pknca_rd_exclude_rule("exclude_nca_count_conc_measured")
@@ -492,7 +543,8 @@ pknca_register_exclude_rule(
     c(
       min_count = "Minimum number of measured concentrations",
       exclude_param_pattern = "Character vector of regular expression patterns to exclude"
-    )
+    ),
+  parameters = "count.conc.measured"
 )
 
 #' @eval pknca_rd_exclude_rule("exclude_nca_min.hl.r.squared")
@@ -516,7 +568,8 @@ pknca_register_exclude_rule(
   name = "exclude_nca_min.hl.r.squared",
   description = "Exclude based on half-life r-squared",
   arguments =
-    c(min.hl.r.squared = 'The minimum acceptable r-squared value for half-life (uses PKNCA.options("min.hl.r.squared") if not provided).')
+    c(min.hl.r.squared = 'The minimum acceptable r-squared value for half-life (uses PKNCA.options("min.hl.r.squared") if not provided).'),
+  parameters = "r.squared"
 )
 
 #' @eval pknca_rd_exclude_rule("exclude_nca_min.hl.adj.r.squared")
@@ -537,7 +590,8 @@ pknca_register_exclude_rule(
   name = "exclude_nca_min.hl.adj.r.squared",
   description = "Exclude based on half-life adjusted r-squared",
   arguments =
-    c(min.hl.adj.r.squared = "The minimum acceptable adjusted r-squared for half-life (uses 0.9 if not provided).")
+    c(min.hl.adj.r.squared = "The minimum acceptable adjusted r-squared for half-life (uses 0.9 if not provided)."),
+  parameters = "adj.r.squared"
 )
 
 #' @eval pknca_rd_exclude_rule("exclude_nca_max.hl.tobit.residual")
@@ -560,7 +614,8 @@ pknca_register_exclude_rule(
   name = "exclude_nca_max.hl.tobit.residual",
   description = "Exclude based on half-life Tobit residual standard deviation",
   arguments =
-    c(max.hl.tobit.residual = "The maximum acceptable Tobit residual standard deviation for half-life (NA, the default, excludes nothing).")
+    c(max.hl.tobit.residual = "The maximum acceptable Tobit residual standard deviation for half-life (NA, the default, excludes nothing)."),
+  parameters = "tobit.residual"
 )
 
 #' @eval pknca_rd_exclude_rule("exclude_nca_max.hl.adj.tobit.residual")
@@ -583,7 +638,8 @@ pknca_register_exclude_rule(
   name = "exclude_nca_max.hl.adj.tobit.residual",
   description = "Exclude based on half-life adjusted Tobit residual standard deviation",
   arguments =
-    c(max.hl.adj.tobit.residual = "The maximum acceptable adjusted Tobit residual standard deviation for half-life (NA, the default, excludes nothing).")
+    c(max.hl.adj.tobit.residual = "The maximum acceptable adjusted Tobit residual standard deviation for half-life (NA, the default, excludes nothing)."),
+  parameters = "adj.tobit.residual"
 )
 
 #' @eval pknca_rd_exclude_rule("exclude_nca_tmax_early")
@@ -617,14 +673,16 @@ exclude_nca_tmax_early <- function(tmax_early = 0) {
     exclude_nca_describe(
       ret_fun,
       affected = exclude_nca_affected_parameters(exc_fun),
-      options = exclude_nca_options_used(exc_fun)
+      options = exclude_nca_options_used(exc_fun),
+      judged_by = exclude_nca_judged_by(exc_fun)
     )
 }
 pknca_register_exclude_rule(
   name = "exclude_nca_tmax_early",
   description = "Exclude based on implausibly early Tmax (a Tmax below tmax_early; the default of 0 excludes only a negative Tmax, so use exclude_nca_tmax_0() to exclude a Tmax of 0 as well)",
   arguments =
-    c(tmax_early = "The time for Tmax which is considered too early to be a valid NCA result; a Tmax below it is excluded (a Tmax equal to it is not)")
+    c(tmax_early = "The time for Tmax which is considered too early to be a valid NCA result; a Tmax below it is excluded (a Tmax equal to it is not)"),
+  parameters = "tmax"
 )
 
 #' @eval pknca_rd_exclude_rule("exclude_nca_tmax_0")
@@ -645,12 +703,14 @@ exclude_nca_tmax_0 <- function() {
   exclude_nca_describe(
     ret_fun,
     affected = exclude_nca_affected_parameters(exc_fun),
-    options = exclude_nca_options_used(exc_fun)
+    options = exclude_nca_options_used(exc_fun),
+    judged_by = exclude_nca_judged_by(exc_fun)
   )
 }
 pknca_register_exclude_rule(
   name = "exclude_nca_tmax_0",
-  description = "Exclude based on a Tmax of 0 or less (unlike exclude_nca_tmax_early() with its default of 0, which excludes only a Tmax below 0)"
+  description = "Exclude based on a Tmax of 0 or less (unlike exclude_nca_tmax_early() with its default of 0, which excludes only a Tmax below 0)",
+  parameters = "tmax"
 )
 
 
@@ -689,7 +749,11 @@ exclude_nca_tmax_coverage <- function(
       cache = cache
     )
   }
-  exclude_nca_describe(ret_fun, affected = affected_parameters)
+  exclude_nca_describe(
+    ret_fun,
+    affected = affected_parameters,
+    judged_by = list(tmax = affected_parameters)
+  )
 }
 pknca_register_exclude_rule(
   name = "exclude_nca_tmax_coverage",
@@ -715,7 +779,8 @@ pknca_register_exclude_rule(
         "dosing data), a positive value keeps a subject first sampled before",
         "the group's next sampling time after 0, and 0 switches both off"
       )
-    )
+    ),
+  parameters = "tmax"
 )
 
 #' Judge the Tmax coverage of one subject and interval
@@ -1452,10 +1517,12 @@ exclude_nca_tmax_zero_range_covered <- function(
 #' This function allows users to define minimum and/or maximum acceptable values
 #' for a parameter and excludes rows that fall outside these thresholds.
 #'
-#' @returns A function that can be used with `PKNCA::exclude` to mark through the 'exclude'  column
-#'          the rows in the PKNCA results based on the specified thresholds for a parameter.
-#'          Its `pknca_affected_parameters` attribute lists the parameters it can mark
-#'          (see [pknca_exclude_rules()]).
+#' @returns A function that can be used with `PKNCA::exclude` to mark through
+#'   the 'exclude' column the rows in the PKNCA results based on the specified
+#'   thresholds for a parameter.  Its `pknca_affected_parameters` attribute
+#'   lists the parameters it can mark, and its `pknca_judged_by` attribute
+#'   records `parameter` and the parameters it judges (see
+#'   [pknca_exclude_rules()]).
 #' @examples
 #' # Example dataset
 #' my_data <- PKNCA::PKNCAdata(
@@ -1535,7 +1602,14 @@ exclude_nca_by_param <- function(
   exclude_nca_describe(
     ret_fun,
     affected = affected_parameters,
-    options = c(attr(min_thr, "pknca_option", exact = TRUE), attr(max_thr, "pknca_option", exact = TRUE))
+    options = c(
+      attr(min_thr, "pknca_option", exact = TRUE),
+      attr(max_thr, "pknca_option", exact = TRUE)
+    ),
+    judged_by = stats::setNames(
+      list(as.character(affected_parameters)),
+      parameter
+    )
   )
 }
 pknca_register_exclude_rule(

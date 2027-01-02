@@ -43,6 +43,22 @@ On a \code{PKNCAresults} object, exclusions on a reference interval's parameter
 propagate to any secondary parameters (such as bioavailability, renal
 clearance, or parameter ratios) that reference it, with a reason naming the
 reference parameter and interval.
+
+When \code{FUN} is a built-in NCA exclusion rule (see \link{exclude_nca} and
+\code{\link[=exclude_nca_by_param]{exclude_nca_by_param()}}) applied to a \code{PKNCAresults} object, \code{exclude()}
+checks once across all intervals whether any non-missing requested result
+that the rule can exclude lacked the parameter(s) the rule reads to judge
+it (or, for \code{exclude_nca_by_param()} with its default
+\code{affected_parameters}, whether that parameter is absent from the results
+altogether).  If so, it signals a single warning of class
+\code{pknca_warning_exclude_parameter_missing} (with \code{missing_parameters},
+\code{unchecked_parameters}, \code{n_missing_intervals}, and \code{n_total_intervals}
+fields) naming the missing parameter(s), the interval count, and the
+unchecked parameter(s), and advising that you request them in the
+intervals and run \code{\link[=pk.nca]{pk.nca()}} again, or keep them when filtering the
+results.  A parameter that was calculated as \code{NA} or under a deprecated
+name counts as present, and intermediate parameters that were not
+requested in the intervals do not trigger the warning.
 }
 \section{Methods (by class)}{
 \itemize{

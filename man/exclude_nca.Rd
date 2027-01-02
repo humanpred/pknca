@@ -73,33 +73,35 @@ exclude_nca_tmax_coverage(
 \value{
 A function to give to \code{\link[=exclude]{exclude()}} as \code{FUN}.  Its
 \code{pknca_affected_parameters} attribute lists the parameters it can exclude,
-and its \code{pknca_options} attribute lists the \code{\link[=PKNCA.options]{PKNCA.options()}} entries its
-thresholds came from (see \code{\link[=pknca_exclude_rules]{pknca_exclude_rules()}}).
+its \code{pknca_judged_by} attribute maps each parameter the rule reads to the
+parameters it judges, and its \code{pknca_options} attribute lists the
+\code{\link[=PKNCA.options]{PKNCA.options()}} entries its thresholds came from (see
+\code{\link[=pknca_exclude_rules]{pknca_exclude_rules()}}).
 }
 \description{
 Exclude NCA parameters based on examining the parameter set.
 }
 \section{Functions}{
 \itemize{
-\item \code{exclude_nca_span.ratio()}: Exclude based on the half-life span ratio
+\item \code{exclude_nca_span.ratio()}: Exclude based on the half-life span ratio.  Requires \code{span.ratio} in the results; \code{\link[=exclude]{exclude()}} warns (\code{pknca_warning_exclude_parameter_missing}) when it is absent.
 
-\item \code{exclude_nca_max.aucinf.pext()}: Exclude based on the percent of AUC extrapolated to infinity (observed and predicted, plain and IV bolus)
+\item \code{exclude_nca_max.aucinf.pext()}: Exclude based on the percent of AUC extrapolated to infinity (observed and predicted, plain and IV bolus).  Requires \code{aucpext.inf.obs}, \code{aucpext.inf.pred}, \code{aucivpext.inf.obs}, or \code{aucivpext.inf.pred} in the results; \code{\link[=exclude]{exclude()}} warns (\code{pknca_warning_exclude_parameter_missing}) when the matching parameter is absent.
 
-\item \code{exclude_nca_count_conc_measured()}: Exclude based on the count of concentrations measured and not below the lower limit of quantification (affects AUC and AUMC parameters)
+\item \code{exclude_nca_count_conc_measured()}: Exclude based on the count of concentrations measured and not below the lower limit of quantification (affects AUC and AUMC parameters).  Requires \code{count.conc.measured} in the results; \code{\link[=exclude]{exclude()}} warns (\code{pknca_warning_exclude_parameter_missing}) when it is absent.
 
-\item \code{exclude_nca_min.hl.r.squared()}: Exclude based on half-life r-squared
+\item \code{exclude_nca_min.hl.r.squared()}: Exclude based on half-life r-squared.  Requires \code{r.squared} in the results; \code{\link[=exclude]{exclude()}} warns (\code{pknca_warning_exclude_parameter_missing}) when it is absent.
 
-\item \code{exclude_nca_min.hl.adj.r.squared()}: Exclude based on half-life adjusted r-squared
+\item \code{exclude_nca_min.hl.adj.r.squared()}: Exclude based on half-life adjusted r-squared.  Requires \code{adj.r.squared} in the results; \code{\link[=exclude]{exclude()}} warns (\code{pknca_warning_exclude_parameter_missing}) when it is absent.
 
-\item \code{exclude_nca_max.hl.tobit.residual()}: Exclude based on half-life Tobit residual standard deviation
+\item \code{exclude_nca_max.hl.tobit.residual()}: Exclude based on half-life Tobit residual standard deviation.  Requires \code{tobit.residual} in the results; \code{\link[=exclude]{exclude()}} warns (\code{pknca_warning_exclude_parameter_missing}) when it is absent.
 
-\item \code{exclude_nca_max.hl.adj.tobit.residual()}: Exclude based on half-life adjusted Tobit residual standard deviation
+\item \code{exclude_nca_max.hl.adj.tobit.residual()}: Exclude based on half-life adjusted Tobit residual standard deviation.  Requires \code{adj.tobit.residual} in the results; \code{\link[=exclude]{exclude()}} warns (\code{pknca_warning_exclude_parameter_missing}) when it is absent.
 
-\item \code{exclude_nca_tmax_early()}: Exclude based on implausibly early Tmax (a Tmax below tmax_early; the default of 0 excludes only a negative Tmax, so use exclude_nca_tmax_0() to exclude a Tmax of 0 as well)
+\item \code{exclude_nca_tmax_early()}: Exclude based on implausibly early Tmax (a Tmax below tmax_early; the default of 0 excludes only a negative Tmax, so use exclude_nca_tmax_0() to exclude a Tmax of 0 as well).  Requires \code{tmax} in the results; \code{\link[=exclude]{exclude()}} warns (\code{pknca_warning_exclude_parameter_missing}) when it is absent.
 
-\item \code{exclude_nca_tmax_0()}: Exclude based on a Tmax of 0 or less (unlike exclude_nca_tmax_early() with its default of 0, which excludes only a Tmax below 0)
+\item \code{exclude_nca_tmax_0()}: Exclude based on a Tmax of 0 or less (unlike exclude_nca_tmax_early() with its default of 0, which excludes only a Tmax below 0).  Requires \code{tmax} in the results; \code{\link[=exclude]{exclude()}} warns (\code{pknca_warning_exclude_parameter_missing}) when it is absent.
 
-\item \code{exclude_nca_tmax_coverage()}: Exclude based on whether a subject has a sample within Tukey's fences around the Tmax values of its group (widened by range_tolerance); the rule flags a subject with no sample within the inner fences, and excludes only a subject with no sample within the outer fences
+\item \code{exclude_nca_tmax_coverage()}: Exclude based on whether a subject has a sample within Tukey's fences around the Tmax values of its group (widened by range_tolerance); the rule flags a subject with no sample within the inner fences, and excludes only a subject with no sample within the outer fences.  Requires \code{tmax} in the results; \code{\link[=exclude]{exclude()}} warns (\code{pknca_warning_exclude_parameter_missing}) when it is absent.
 
 }}
 \section{Half-life fit rules}{

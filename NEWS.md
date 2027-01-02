@@ -1098,6 +1098,29 @@ analysis that relied on the generated intervals:
 
 ## New features
 
+* `exclude()` on a `PKNCAresults` object now signals a single warning of class
+  `pknca_warning_exclude_parameter_missing` (with `missing_parameters`,
+  `unchecked_parameters`, `n_missing_intervals`, and `n_total_intervals`
+  fields) when a built-in exclusion rule (`exclude_nca_by_param()`,
+  `exclude_nca_count_conc_measured()`, `exclude_nca_max.aucinf.pext()`,
+  `exclude_nca_span.ratio()`, `exclude_nca_min.hl.r.squared()`,
+  `exclude_nca_min.hl.adj.r.squared()`, `exclude_nca_max.hl.tobit.residual()`,
+  `exclude_nca_max.hl.adj.tobit.residual()`, `exclude_nca_tmax_early()`,
+  `exclude_nca_tmax_0()`, or `exclude_nca_tmax_coverage()`) cannot check
+  non-missing requested results because the parameter it reads is not in the
+  results (whether not calculated or removed by filtering, or when
+  `exclude_nca_by_param()` with its default `affected_parameters` targets a
+  parameter absent from the results altogether).  The warning names the missing
+  parameter(s), the count of affected intervals, and the unchecked parameter(s)
+  (shortened when long), and advises requesting the parameter in the intervals
+  and running `pk.nca()` again, or keeping it when filtering the results.
+  Parameters calculated as `NA` or under deprecated names count as present (and
+  giving a deprecated name to `exclude_nca_by_param()` matches the current name
+  too, keeping the given name in the exclusion reason), intermediate
+  calculation dependencies not requested in the intervals do not trigger the
+  warning, user-written functions without rule metadata and `exclude()` on
+  `PKNCAconc`/`PKNCAdose` stay silent, and excluded results are unchanged.
+
 * The `conversions` argument of `pknca_units_table()` (both the default and
   `PKNCAdata` methods) now accepts an optional `PPTESTCD` column so a
   conversion can target a single parameter rather than every parameter with

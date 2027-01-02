@@ -419,8 +419,14 @@ test_that("exclude_nca_by_param works as expected", {
     "if both defined min_thr must be less than max_thr"
   )
 
-  # returns the original object when the parameter is not found
-  res <- PKNCA::exclude(my_result, FUN = exclude_nca_by_param("nonexistent", min_thr = 0))
+  # returns the original object with a missing-parameter warning when not found
+  expect_warning(
+    res <- PKNCA::exclude(
+      my_result,
+      FUN = exclude_nca_by_param("nonexistent", min_thr = 0)
+    ),
+    class = "pknca_warning_exclude_parameter_missing"
+  )
   expect_true(all(is.na(as.data.frame(res)$exclude)))
 
   # returns the object when the parameter's value is NA
@@ -1815,9 +1821,20 @@ test_that("pknca_register_exclude_rule stores a rule in the registry", {
     registered,
     list(
       description = "Exclude based on a test rule",
-      arguments = c(thr = "Test threshold")
+      arguments = c(thr = "Test threshold"),
+      parameters = character()
     )
   )
+  PKNCA:::pknca_register_exclude_rule(
+    name = "exclude_nca_test_custom",
+    description = "Exclude based on a test rule",
+    arguments = c(thr = "Test threshold"),
+    parameters = "cmax"
+  )
+  registered_param <- get(
+    "exclude_rules", envir = PKNCA:::.PKNCAEnv
+  )[["exclude_nca_test_custom"]]
+  expect_identical(registered_param$parameters, "cmax")
 })
 
 test_that("exclude_nca_tmax_coverage reports no sample in the interval for an IV bolus with only an imputed start", {

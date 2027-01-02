@@ -21,15 +21,20 @@ exclude_nca_by_param(
 \item{affected_parameters}{Character vector of PKNCA parameters that will be marked as excluded. By default is the defined parameter.}
 }
 \value{
-A function that can be used with \code{PKNCA::exclude} to mark through the 'exclude'  column
-the rows in the PKNCA results based on the specified thresholds for a parameter.
-Its \code{pknca_affected_parameters} attribute lists the parameters it can mark
-(see \code{\link[=pknca_exclude_rules]{pknca_exclude_rules()}}).
+A function that can be used with \code{PKNCA::exclude} to mark through
+the 'exclude' column the rows in the PKNCA results based on the specified
+thresholds for a parameter.  Its \code{pknca_affected_parameters} attribute
+lists the parameters it can mark, and its \code{pknca_judged_by} attribute
+records \code{parameter} and the parameters it judges (see
+\code{\link[=pknca_exclude_rules]{pknca_exclude_rules()}}).
 }
 \description{
 Exclude rows from NCA results based on specified thresholds for a given parameter.
 This function allows users to define minimum and/or maximum acceptable values
 for a parameter and excludes rows that fall outside these thresholds.
+}
+\details{
+Requires \code{parameter} in the results; \code{\link[=exclude]{exclude()}} warns (\code{pknca_warning_exclude_parameter_missing}) when it is absent.
 }
 \examples{
 # Example dataset

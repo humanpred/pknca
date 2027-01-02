@@ -2,20 +2,57 @@ test_that("pknca_rd_exclude_rule writes the registered descriptions as roxygen2 
   expect_equal(
     pknca_rd_exclude_rule("exclude_nca_span.ratio"),
     c(
-      "@describeIn exclude_nca Exclude based on the half-life span ratio",
+      paste(
+        "@describeIn exclude_nca Exclude based on the half-life span ratio. ",
+        "Requires `span.ratio` in the results; [exclude()] warns",
+        "(`pknca_warning_exclude_parameter_missing`) when it is absent."
+      ),
       '@param min.span.ratio The minimum acceptable span ratio (uses PKNCA.options("min.span.ratio") if not provided).'
     )
   )
   # A rule without arguments has only its description
   expect_equal(
     pknca_rd_exclude_rule("exclude_nca_tmax_0"),
-    "@describeIn exclude_nca Exclude based on a Tmax of 0 or less (unlike exclude_nca_tmax_early() with its default of 0, which excludes only a Tmax below 0)"
+    paste(
+      "@describeIn exclude_nca Exclude based on a Tmax of 0 or less (unlike",
+      "exclude_nca_tmax_early() with its default of 0, which excludes only a",
+      "Tmax below 0).  Requires `tmax` in the results; [exclude()] warns",
+      "(`pknca_warning_exclude_parameter_missing`) when it is absent."
+    )
   )
-  # A rule with its own page has its description as the title
+  # A multi-parameter rule lists all of its parameters
+  expect_equal(
+    pknca_rd_exclude_rule("exclude_nca_max.aucinf.pext")[1],
+    paste(
+      "@describeIn exclude_nca Exclude based on the percent of AUC",
+      "extrapolated to infinity (observed and predicted, plain and IV bolus). ",
+      "Requires `aucpext.inf.obs`, `aucpext.inf.pred`, `aucivpext.inf.obs`, or",
+      "`aucivpext.inf.pred` in the results; [exclude()] warns",
+      "(`pknca_warning_exclude_parameter_missing`) when the matching parameter",
+      "is absent."
+    )
+  )
+  # Two-parameter phrasing uses "or" without an Oxford comma
+  expect_equal(
+    pknca_rd_exclude_rule_param_sentence(c("a", "b")),
+    paste(
+      "Requires `a` or `b` in the results; [exclude()] warns",
+      "(`pknca_warning_exclude_parameter_missing`) when the matching parameter",
+      "is absent."
+    )
+  )
+  # A rule with its own page has its description as the title and details tag
   by_param <- pknca_rd_exclude_rule("exclude_nca_by_param", describe_in = NULL)
   expect_equal(by_param[1], "@title Exclude based on NCA parameter thresholds")
   expect_equal(
-    by_param[-1],
+    by_param[2],
+    paste(
+      "@details Requires `parameter` in the results; [exclude()] warns",
+      "(`pknca_warning_exclude_parameter_missing`) when it is absent."
+    )
+  )
+  expect_equal(
+    by_param[-c(1, 2)],
     paste("@param", c("parameter", "min_thr", "max_thr", "affected_parameters"), pknca_exclude_rules()$arguments[[1]]$description)
   )
   expect_error(pknca_rd_exclude_rule("exclude_nca_not_a_rule"), class = "pknca_error_rule_not_registered")
@@ -173,6 +210,10 @@ rd_arguments <- function(page) {
   ret
 }
 
+pknca_rd_exclude_rule_first_tag <- function(rule) {
+  pknca_rd_exclude_rule(rule)[1]
+}
+
 test_that("the installed help has the registered descriptions as they are written", {
   skip_if(
     dir.exists(file.path(getNamespaceInfo("PKNCA", "path"), "man")),
@@ -180,14 +221,44 @@ test_that("the installed help has the registered descriptions as they are writte
   )
   rd <- tools::Rd_db(package = "PKNCA", lib.loc = dirname(getNamespaceInfo("PKNCA", "path")))
 
-  # Exclusion rules:  the descriptions, the argument descriptions, and the table
+  # Exclusion rules:  the descriptions (with the parameter requirement
+  # sentence), the argument descriptions, and the table
   rules <- pknca_exclude_rules()
-  documented <-
-    c(
-      rd_function_descriptions(rd[["exclude_nca.Rd"]]),
-      exclude_nca_by_param = rd_text(rd_tagged(rd[["exclude_nca_by_param.Rd"]], "\\title"))
+  exclude_nca_rules <- setdiff(rules$rule, "exclude_nca_by_param")
+  expected_rule_desc <-
+    gsub(
+      pattern = "[][`[:space:]]", replacement = "",
+      x = sub(
+        pattern = "^@describeIn exclude_nca ", replacement = "",
+        x = vapply(
+          X = exclude_nca_rules,
+          FUN = pknca_rd_exclude_rule_first_tag,
+          FUN.VALUE = ""
+        )
+      )
     )
-  expect_equal(documented[rules$rule], stats::setNames(rules$description, rules$rule))
+  documented_nca <- rd_function_descriptions(rd[["exclude_nca.Rd"]])
+  expect_equal(
+    gsub(pattern = "[[:space:]]", replacement = "", x = documented_nca[exclude_nca_rules]),
+    stats::setNames(expected_rule_desc, exclude_nca_rules)
+  )
+  expect_equal(
+    rd_text(rd_tagged(rd[["exclude_nca_by_param.Rd"]], "\\title")),
+    rules$description[rules$rule == "exclude_nca_by_param"]
+  )
+  expect_equal(
+    gsub(
+      pattern = "[[:space:]]", replacement = "",
+      x = rd_text(rd_tagged(rd[["exclude_nca_by_param.Rd"]], "\\details"))
+    ),
+    gsub(
+      pattern = "[][`[:space:]]", replacement = "",
+      x = sub(
+        pattern = "^@details ", replacement = "",
+        x = pknca_rd_exclude_rule("exclude_nca_by_param", describe_in = NULL)[2]
+      )
+    )
+  )
   documented_arguments <- c(rd_arguments(rd[["exclude_nca.Rd"]]), rd_arguments(rd[["exclude_nca_by_param.Rd"]]))
   registered_arguments <- do.call(rbind, rules$arguments)
   expect_equal(

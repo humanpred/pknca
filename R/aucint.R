@@ -72,7 +72,9 @@
 #' `conc.origin` to the measured concentration is integrated (for example, a
 #' concentration of 4 at 2 h over 0 to 24 h gives 4).  To exclude such
 #' single-concentration results in an analysis, request `count.conc.measured`
-#' and apply [exclude_nca_count_conc_measured()] with `min_count = 2`.  When a
+#' and apply [exclude_nca_count_conc_measured()] with `min_count = 2` (if
+#' `count.conc.measured` was not requested, [exclude()] warns with
+#' `pknca_warning_exclude_parameter_missing`).  When a
 #' boundary cannot be estimated from a single measured concentration (for
 #' example, a concentration of 4 at 0 h over 0 to 24 h with a dose at 0 h),
 #' `NA` is returned with the reason `"AUC cannot be calculated with only one
