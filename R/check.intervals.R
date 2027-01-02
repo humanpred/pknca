@@ -14,6 +14,19 @@ assert_interval_required_cols <- function(x) {
   invisible(x)
 }
 
+# TRUE when an already-validated interval specification `x` starts with every
+# current parameter registry column in registry order.
+interval_spec_has_current_cols <- function(
+  x,
+  interval_cols = get.interval.cols()
+) {
+  req_cols <- names(interval_cols)
+  n_req <- length(req_cols)
+  is.data.frame(x) &&
+    ncol(x) >= n_req &&
+    identical(names(x)[seq_len(n_req)], req_cols)
+}
+
 #' Check the formatting of a calculation interval specification data frame.
 #'
 #' Calculation interval specifications are data frames defining what
