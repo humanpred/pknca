@@ -3,13 +3,7 @@
 # Sparse AUC Tests (Original)
 # ============================================================================
 test_that("sparse_auc", {
-  d_sparse <-
-    data.frame(
-      id = c(1L, 2L, 3L, 1L, 2L, 3L, 1L, 2L, 3L, 4L, 5L, 6L, 4L, 5L, 6L, 7L, 8L, 9L, 7L, 8L, 9L),
-      conc = c(0, 0, 0, 1.75, 2.2, 1.58, 4.63, 2.99, 1.52, 3.03, 1.98, 2.22, 3.34, 1.3, 1.22, 3.54, 2.84, 2.55, 0.3, 0.0421, 0.231),
-      time = c(0, 0, 0, 1, 1, 1, 6, 6, 6, 2, 2, 2, 10, 10, 10, 4, 4, 4, 24, 24, 24),
-      dose = c(100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100)
-    )
+  d_sparse <- sparse_example_conc()
   # calculated using the PK library with
   # v_batch <- PK::auc(data=d_sparse, method="t", design="batch")
   # v_serial <- PK::auc(data=d_sparse, method="t", design="ssd")
@@ -88,13 +82,7 @@ test_that("sparse_auc_df and sparse_auc_se are in the parameter list (#292)", {
 })
 
 test_that("sparse_mean", {
-  d_sparse <-
-    data.frame(
-      subject = c(1L, 2L, 3L, 1L, 2L, 3L, 1L, 2L, 3L, 4L, 5L, 6L, 4L, 5L, 6L, 7L, 8L, 9L, 7L, 8L, 9L),
-      conc = c(0, 0, 0, 1.75, 2.2, 1.58, 4.63, 2.99, 1.52, 3.03, 1.98, 2.22, 3.34, 1.3, 1.22, 3.54, 2.84, 2.55, 0.3, 0.0421, 0.231),
-      time = c(0, 0, 0, 1, 1, 1, 6, 6, 6, 2, 2, 2, 10, 10, 10, 4, 4, 4, 24, 24, 24),
-      dose = c(100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100)
-    )
+  d_sparse <- sparse_example_conc(id_col = "subject")
   
   sparse_pk <- as_sparse_pk(d_sparse)
   sparse_pk_wt <- sparse_auc_weight_linear(sparse_pk)
@@ -107,13 +95,7 @@ test_that("sparse_mean", {
 })
 
 test_that("sparse_auc and sparse_auclast method attribute", {
-  d_sparse <-
-    data.frame(
-      id = c(1L, 2L, 3L, 1L, 2L, 3L, 1L, 2L, 3L, 4L, 5L, 6L, 4L, 5L, 6L, 7L, 8L, 9L, 7L, 8L, 9L),
-      conc = c(0, 0, 0,  1.75, 2.2, 1.58, 4.63, 2.99, 1.52, 3.03, 1.98, 2.22, 3.34, 1.3, 1.22, 3.54, 2.84, 2.55, 0.3, 0.0421, 0.231),
-      time = c(0, 0, 0, 1, 1, 1, 6, 6, 6, 2, 2, 2, 10, 10, 10, 4, 4, 4, 24, 24, 24),
-      dose = c(100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100)
-    )
+  d_sparse <- sparse_example_conc()
   auc <- pk.calc.sparse_auc(conc=d_sparse$conc, time=d_sparse$time, subject=seq_len(nrow(d_sparse)))
   expect_equal(attr(auc$sparse_auc, "method"),
                c("AUC: linear", "Sparse: arithmetic mean, <=50% BLQ"))
@@ -124,12 +106,7 @@ test_that("sparse_auc and sparse_auclast method attribute", {
 })
 
 test_that("sparse AUC/AUMC only allow method = 'linear' (#469)", {
-  d_sparse <-
-    data.frame(
-      id = c(1L, 2L, 3L, 1L, 2L, 3L, 1L, 2L, 3L, 4L, 5L, 6L, 4L, 5L, 6L, 7L, 8L, 9L, 7L, 8L, 9L),
-      conc = c(0, 0, 0,  1.75, 2.2, 1.58, 4.63, 2.99, 1.52, 3.03, 1.98, 2.22, 3.34, 1.3, 1.22, 3.54, 2.84, 2.55, 0.3, 0.0421, 0.231),
-      time = c(0, 0, 0, 1, 1, 1, 6, 6, 6, 2, 2, 2, 10, 10, 10, 4, 4, 4, 24, 24, 24)
-    )
+  d_sparse <- sparse_example_conc(include_dose = FALSE)
   subject <- seq_len(nrow(d_sparse))
   # The default ("linear") is accepted
   expect_equal(
@@ -666,13 +643,7 @@ test_that("pk.nca() sparse aucinf.obs and aumcinf.obs are linear only and ignore
 # Sparse AUMC Tests
 # ============================================================================
 test_that("sparse_aumc calculates moment-based variance correctly", {
-  d_sparse <-
-    data.frame(
-      id = c(1L, 2L, 3L, 1L, 2L, 3L, 1L, 2L, 3L, 4L, 5L, 6L, 4L, 5L, 6L, 7L, 8L, 9L, 7L, 8L, 9L),
-      conc = c(0, 0, 0, 1.75, 2.2, 1.58, 4.63, 2.99, 1.52, 3.03, 1.98, 2.22, 3.34, 1.3, 1.22, 3.54, 2.84, 2.55, 0.3, 0.0421, 0.231),
-      time = c(0, 0, 0, 1, 1, 1, 6, 6, 6, 2, 2, 2, 10, 10, 10, 4, 4, 4, 24, 24, 24),
-      dose = c(100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100)
-    )
+  d_sparse <- sparse_example_conc()
   
   # Calculate sparse AUMC
   sparse_aumc_batch <- pk.calc.sparse_aumc(
@@ -860,9 +831,7 @@ test_that("per-PKNCAdata options affect sparse_auclast and match the global-opti
   )
 
   # The global-option route matches the per-run route
-  old_conc.blq <- PKNCA.options("conc.blq")
-  on.exit(PKNCA.options(conc.blq = old_conc.blq))
-  PKNCA.options(conc.blq = "keep")
+  local_pknca_options(conc.blq = "keep")
   res_global <- as.data.frame(suppressMessages(pk.nca(o_data_default, verbose = FALSE)))
   expect_equal(
     res_global$PPORRES[res_global$PPTESTCD %in% "sparse_auclast"],
@@ -986,12 +955,7 @@ test_that("requesting a deprecated sparse parameter warns with its replacement",
 })
 
 test_that("the deprecated sparse names give the same values as their unified replacements", {
-  d_sparse <-
-    data.frame(
-      id = c(1L, 2L, 3L, 1L, 2L, 3L, 1L, 2L, 3L, 4L, 5L, 6L, 4L, 5L, 6L, 7L, 8L, 9L, 7L, 8L, 9L),
-      conc = c(0, 0, 0, 1.75, 2.2, 1.58, 4.63, 2.99, 1.52, 3.03, 1.98, 2.22, 3.34, 1.3, 1.22, 3.54, 2.84, 2.55, 0.3, 0.0421, 0.231),
-      time = c(0, 0, 0, 1, 1, 1, 6, 6, 6, 2, 2, 2, 10, 10, 10, 4, 4, 4, 24, 24, 24)
-    )
+  d_sparse <- sparse_example_conc(include_dose = FALSE)
   o_conc_sparse <- PKNCAconc(d_sparse, conc~time|id, sparse = TRUE)
   d_dose <- data.frame(id = unique(d_sparse$id), dose = 100, time = 0)
   o_dose <- PKNCAdose(d_dose, dose~time|id, route = "intravascular")
@@ -1250,15 +1214,9 @@ test_that("unsupported sparse imputations signal pknca_error_sparse_impute", {
   # User methods that overwrite measured start samples with a nonzero value,
   # add a nonzero value outside start, or modify measured non-start samples
   # are all refused
-  assign("PKNCA_impute_method_test_nonzero_start", sparse_test_impute_nonzero_start, envir = globalenv())
-  assign("PKNCA_impute_method_test_add_mid", sparse_test_impute_add_mid, envir = globalenv())
-  assign("PKNCA_impute_method_test_zero_mid", sparse_test_impute_zero_mid, envir = globalenv())
-  withr::defer(rm(
-    "PKNCA_impute_method_test_nonzero_start",
-    "PKNCA_impute_method_test_add_mid",
-    "PKNCA_impute_method_test_zero_mid",
-    envir = globalenv()
-  ))
+  local_global_fun("PKNCA_impute_method_test_nonzero_start", sparse_test_impute_nonzero_start)
+  local_global_fun("PKNCA_impute_method_test_add_mid", sparse_test_impute_add_mid)
+  local_global_fun("PKNCA_impute_method_test_zero_mid", sparse_test_impute_zero_mid)
   for (imp in c("test_nonzero_start", "test_add_mid", "test_zero_mid")) {
     o_bad <-
       PKNCAdata(
@@ -1446,8 +1404,7 @@ test_that("a missing sample at the start time is no sample for the start imputat
 })
 
 test_that("a user's imputation method receives the missing sparse samples at the start", {
-  assign("PKNCA_impute_method_test_user_record", impute_test_user_record, envir = globalenv())
-  withr::defer(rm("PKNCA_impute_method_test_user_record", envir = globalenv()))
+  local_global_fun("PKNCA_impute_method_test_user_record", impute_test_user_record)
   d_base <-
     data.frame(
       id = 1:9,
@@ -2801,14 +2758,7 @@ sparse_impute_end_zero <- function(conc, time, start, end, ..., options = list()
 }
 
 test_that("sparse imputation accepts a known zero added outside the interval start", {
-  assign(
-    "PKNCA_impute_method_sparse_test_end_zero",
-    sparse_impute_end_zero,
-    envir = globalenv()
-  )
-  withr::defer(
-    rm("PKNCA_impute_method_sparse_test_end_zero", envir = globalenv())
-  )
+  local_global_fun("PKNCA_impute_method_sparse_test_end_zero", sparse_impute_end_zero)
   # Means at t = (0, 1, 2) are (0, 5, 3) with s^2/r = (0, 1, 1).
   # Adding a known 0 at t = 4 gives AUCall weights (0.5, 1, 1.5, 0):
   #   aucall = 1*5 + 1.5*3 = 9.5, var = 1^2*1 + 1.5^2*1 = 3.25

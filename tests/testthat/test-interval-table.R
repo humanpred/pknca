@@ -1938,10 +1938,6 @@ test_that("context_auc_basis() switches roots by route, dosing, auc_type, and cl
   }
 })
 
-pknca_test_tbl_by_route <- function(auc) {
-  auc * 2
-}
-
 test_that("pknca_interval_table() selects by_route parameters using the table's route", {
   local_interval_cols()
   base_bolus_last <- params_of_all(
@@ -1957,44 +1953,23 @@ test_that("pknca_interval_table() selects by_route parameters using the table's 
     pknca_interval_table(0, 24, "single", route = "iv_infusion", tier = "all", auc_type = "all")
   )
 
-  assign("pknca_test_tbl_by_route", pknca_test_tbl_by_route, envir = globalenv())
-  withr::defer(rm("pknca_test_tbl_by_route", envir = globalenv()))
-
   # Uses auclast on non-bolus routes and aucivlast on iv_bolus
-  add.interval.col(
+  local_by_route_param(
     "pknca_test_tbl_br_auc",
-    FUN = "pknca_test_tbl_by_route",
-    values = c(FALSE, TRUE),
-    unit_type = "auc",
+    plain = "auclast",
+    iv_bolus = "aucivlast",
     pretty_name = "Test table route AUC",
     desc = "Test table route AUC",
-    formalsmap = list(auc = "auclast"),
-    depends = "auclast",
-    selection = list(concept = "auc"),
-    by_route = list(
-      iv_bolus = list(
-        formalsmap = list(auc = "aucivlast"),
-        depends = "aucivlast"
-      )
-    )
+    selection = list(concept = "auc")
   )
   # Uses cmax (no AUC) on non-bolus routes and aucivlast on iv_bolus
-  add.interval.col(
+  local_by_route_param(
     "pknca_test_tbl_br_cmax",
-    FUN = "pknca_test_tbl_by_route",
-    values = c(FALSE, TRUE),
-    unit_type = "auc",
+    plain = "cmax",
+    iv_bolus = "aucivlast",
     pretty_name = "Test table route Cmax",
     desc = "Test table route Cmax",
-    formalsmap = list(auc = "cmax"),
-    depends = "cmax",
-    selection = list(concept = "peak_conc"),
-    by_route = list(
-      iv_bolus = list(
-        formalsmap = list(auc = "aucivlast"),
-        depends = "aucivlast"
-      )
-    )
+    selection = list(concept = "peak_conc")
   )
 
   # Offered on both iv_bolus and iv_infusion when auc_type = "last", not "all";
@@ -2159,10 +2134,15 @@ test_that("pknca_interval_table() places every c0-only parameter on the impute =
   # A newly registered parameter that depends only on c0 is picked up via
   # c0_only_params() without maintaining a separate list, and a route-specific
   # c0-only dependency is excluded only on that route
-  local_interval_cols()
-  assign("pknca_test_tbl_by_route", pknca_test_tbl_by_route, envir = globalenv())
-  withr::defer(rm("pknca_test_tbl_by_route", envir = globalenv()))
-
+  local_by_route_param(
+    "pknca_test_c0_route_tbl",
+    plain = "auclast",
+    iv_bolus = "c0",
+    unit_type = "conc",
+    pretty_name = "Test route C0 only",
+    desc = "Test route-specific c0-only parameter",
+    selection = list(concept = "auc")
+  )
   add.interval.col(
     "pknca_test_c0_only_tbl",
     FUN = "pk.calc.dn",
@@ -2173,23 +2153,6 @@ test_that("pknca_interval_table() places every c0-only parameter on the impute =
     depends = "c0",
     formalsmap = list(parameter = "c0"),
     selection = list(concept = "initial_conc")
-  )
-  add.interval.col(
-    "pknca_test_c0_route_tbl",
-    FUN = "pknca_test_tbl_by_route",
-    values = c(FALSE, TRUE),
-    unit_type = "conc",
-    pretty_name = "Test route C0 only",
-    desc = "Test route-specific c0-only parameter",
-    depends = "auclast",
-    formalsmap = list(auc = "auclast"),
-    selection = list(concept = "auc"),
-    by_route = list(
-      iv_bolus = list(
-        depends = "c0",
-        formalsmap = list(auc = "c0")
-      )
-    )
   )
 
   tbl_custom_bolus <- pknca_interval_table(

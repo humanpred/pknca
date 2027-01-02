@@ -574,17 +574,6 @@ test_that("pk.tss.monoexponential expected warnings and errors", {
       regexp="tss.fraction is usually >= 0.8"
     )
   )
-  suppressWarnings(
-    expect_warning(
-      pk.tss.monoexponential(conc=tmpdata$conc,
-                             time=tmpdata$time,
-                             subject=tmpdata$subject,
-                             treatment=tmpdata$treatment,
-                             time.dosing=0:14,
-                             tss.fraction=c(0.5, 0.8)),
-      regexp="Only first value of tss.fraction is being used"
-    )
-  )
   tmpdata_single_subject <- tmpdata[tmpdata$subject == 1 & tmpdata$treatment == "A", ]
   expect_warning(
     tss_single_subject <-
@@ -1153,7 +1142,7 @@ test_that("only the selected population model's nlme warnings are given, as one 
   d <- tss_test_theoph()
   d_a <- d[d$treatment == "A", ]
   fit_a <-
-    tss_test_with_warnings(
+    collect_warnings(
       pk.tss(
         conc = d_a$conc, time = d_a$time, subject = d_a$Subject,
         subject.dosing = rep(unique(d_a$Subject), each = 14), time.dosing = rep(tss_test_dose_times(), 6),
@@ -1185,7 +1174,7 @@ test_that("only the selected population model's nlme warnings are given, as one 
 
   d_b <- d[d$treatment == "B", ]
   fit_b <-
-    tss_test_with_warnings(
+    collect_warnings(
       pk.tss(
         conc = d_b$conc, time = d_b$time, subject = d_b$Subject,
         subject.dosing = rep(unique(d_b$Subject), each = 14), time.dosing = rep(tss_test_dose_times(), 6),
@@ -1403,7 +1392,7 @@ test_that("when the Tss-by-treatment model is selected, each treatment has its o
 test_that("when the troughs are still rising, monoexponential gives an extrapolated estimate with no flag", {
   d <- tss_test_rising()
   fit <-
-    tss_test_with_warnings(
+    collect_warnings(
       pk.tss(
         conc = d$conc, time = d$time, subject = d$subject, time.dosing = 0:14,
         type = c("monoexponential", "stepwise.linear"), output = c("population", "single")
@@ -1775,7 +1764,7 @@ test_that("the estimates attribute gives the selected model's warnings and the r
   d <- tss_test_theoph()
   d_a <- d[d$treatment == "A", ]
   fit_a <-
-    tss_test_with_warnings(
+    collect_warnings(
       pk.tss(conc = d_a$conc, time = d_a$time, subject = d_a$Subject, time.dosing = tss_test_dose_times(), type = "monoexponential", output = "population")
     )
   est_a <- tss_test_check_estimates(fit_a$value)
@@ -2010,7 +1999,7 @@ test_that("pk.tss() warns once for more than one level and uses the first for bo
   d <- tss_test_theoph()
   d <- d[d$Subject %in% "1", ]
   fit <-
-    tss_test_with_warnings(
+    collect_warnings(
       pk.tss(conc = d$conc, time = d$time, subject = d$Subject, time.dosing = tss_test_dose_times(), output = "single", level = c(0.9, 0.8))
     )
   expect_equal(tss_test_warning_classes(fit), "pknca_warning_tss_level_multiple")
@@ -2235,7 +2224,7 @@ test_that("several dosed subjects with troughs for only one are NA with insuffic
   # With subject.dosing for every subject, and with time.dosing only
   fits <-
     list(
-      tss_test_with_warnings(
+      collect_warnings(
         pk.tss(
           conc = d$conc, time = d$time, subject = d$Subject,
           subject.dosing = rep(dose_subjects, each = 14),
@@ -2243,7 +2232,7 @@ test_that("several dosed subjects with troughs for only one are NA with insuffic
           type = "monoexponential", output = "population"
         )
       ),
-      tss_test_with_warnings(
+      collect_warnings(
         pk.tss(
           conc = d$conc, time = d$time, subject = d$Subject, time.dosing = tss_test_dose_times(),
           type = "monoexponential", output = "population"
@@ -2259,7 +2248,7 @@ test_that("several dosed subjects with troughs for only one are NA with insuffic
   # With both types, stepwise linear is still estimated from subject 1's
   # troughs
   both <-
-    tss_test_with_warnings(
+    collect_warnings(
       pk.tss(conc = d$conc, time = d$time, subject = d$Subject, time.dosing = tss_test_dose_times(), output = "population")
     )
   expect_equal(tss_test_warning_classes(both), "pknca_warning_tss_output_no_subjects")
@@ -2492,7 +2481,7 @@ test_that("zero rows of input give zero rows with the columns given", {
   )
   # With check = TRUE, the empty data are warned about and then give the same
   ret <-
-    tss_test_with_warnings(
+    collect_warnings(
       pk.tss.data.prep(conc = numeric(0), time = numeric(0), subject = character(0), time.dosing = 0:3)
     )
   expect_equal(
@@ -3019,7 +3008,7 @@ test_that("pk.tss warns once for multi-value or small arguments and ignores unse
   d <- tss_test_theoph()
   d_one <- d[d$Subject %in% "1", ]
   fit <-
-    tss_test_with_warnings(
+    collect_warnings(
       pk.tss(
         conc = d_one$conc,
         time = d_one$time,
@@ -3262,7 +3251,7 @@ test_that("pk.tss.monoexponential.population computes population estimates only 
 
   # Requesting only popind never computes population intervals and emits no
   # pknca_warning_tss_interval_failed warning
-  fit_popind <- tss_test_with_warnings(
+  fit_popind <- collect_warnings(
     pk.tss(
       conc = d_a$conc,
       time = d_a$time,

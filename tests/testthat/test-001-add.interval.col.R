@@ -1,6 +1,3 @@
-# Save the original state
-original_state <- get("interval.cols", envir=PKNCA:::.PKNCAEnv)
-
 test_that("sparse-derived parameters are each registered exactly once", {
   cols <- get.interval.cols()
   sparse_derived <-
@@ -22,6 +19,7 @@ test_that("sparse-derived parameters are each registered exactly once", {
 })
 
 test_that("add.interval.col", {
+  local_interval_cols()
   # Invalid inputs fail
   # name
   expect_error(
@@ -254,10 +252,6 @@ test_that("add.interval.col", {
   )
 })
 
-# Reset the original state
-assign("interval.cols", original_state, envir=PKNCA:::.PKNCAEnv)
-PKNCA:::interval_cols_clear_caches()
-
 test_that("add.interval.col validates FUN_sparse and formalsmap_sparse", {
   local_interval_cols()
   expect_error(
@@ -399,6 +393,7 @@ test_that("add.interval.col accepts a dense/sparse CDISC mapping", {
 })
 
 test_that("fake parameters", {
+  local_interval_cols()
   add.interval.col(
     name="fake_parameter",
     FUN="mean",
@@ -415,6 +410,7 @@ test_that("fake parameters", {
 })
 
 test_that("add.interval.col rejects pptestcd_cdisc types", {
+  local_interval_cols()
   
   # invalid types
   expect_error(
@@ -486,6 +482,7 @@ test_that("add.interval.col rejects pptestcd_cdisc types", {
 
 
 test_that("add.interval.col rejects pptest_cdisc types", {
+  local_interval_cols()
   
   # invalid types
   expect_error(
@@ -537,6 +534,7 @@ test_that("add.interval.col rejects pptest_cdisc types", {
 })
 
 test_that("add.interval.col accepts list for pptestcd_cdisc", {
+  local_interval_cols()
   add.interval.col(name="a", FUN="mean", unit_type="conc", pretty_name="a",
                    desc="test",
                    pptestcd_cdisc=list(route=list(extravascular="EV", intravascular="IV")),
@@ -548,6 +546,7 @@ test_that("add.interval.col accepts list for pptestcd_cdisc", {
 })
 
 test_that("add.interval.col accepts list for pptest_cdisc", {
+  local_interval_cols()
   add.interval.col(name="a", FUN="mean", unit_type="conc", pretty_name="a",
                    desc="test",
                    pptestcd_cdisc="a",
@@ -559,6 +558,7 @@ test_that("add.interval.col accepts list for pptest_cdisc", {
 })
 
 test_that("parameter names that would collide with the interval-linkage columns are rejected", {
+  local_interval_cols()
   expect_error(
     add.interval.col(name="myparam_ref", FUN="mean", unit_type="conc",
                      pretty_name="colliding", desc="test"),
@@ -570,10 +570,6 @@ test_that("parameter names that would collide with the interval-linkage columns 
     class = "pknca_error_param_name_reserved"
   )
 })
-
-# Reset the original state
-assign("interval.cols", original_state, envir=PKNCA:::.PKNCAEnv)
-PKNCA:::interval_cols_clear_caches()
 
 test_that("every parameter's pretty name and description follow the naming rules", {
   cols <- get.interval.cols()
@@ -1013,8 +1009,7 @@ test_that("every registry cache matches fresh recomputation after each mutation 
 
   # Updating a function's concept via pknca_concept<- advances the version and
   # refreshes concept-derived caches even though interval.cols is unchanged
-  assign("pknca_test_cache_concept_fun", pknca_test_cache_concept_fun, envir = globalenv())
-  withr::defer(rm("pknca_test_cache_concept_fun", envir = globalenv()))
+  local_global_fun("pknca_test_cache_concept_fun", pknca_test_cache_concept_fun)
   add.interval.col(
     name = param,
     FUN = "pknca_test_cache_concept_fun",

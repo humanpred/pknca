@@ -1225,10 +1225,6 @@ test_that("pknca_difftime_to_unit refuses what it cannot convert", {
   expect_error(pknca_difftime_to_unit(NULL, "hr"), class = "pknca_error_difftime_not_difftime")
 })
 
-mock_datetime_no_units <- function(pkg) {
-  !identical(pkg, "units") && requireNamespace(pkg, quietly = TRUE)
-}
-
 test_that("pknca_difftime_to_unit converts all base-R spellings with and without units", {
   x_mins <- as.difftime(c(-30, 0, 90, NA_real_), units = "mins")
   x_hrs <- as.difftime(c(1, 2.5, 24), units = "hours")
@@ -1239,13 +1235,7 @@ test_that("pknca_difftime_to_unit converts all base-R spellings with and without
     days = c(-30 / 1440, 0, 90 / 1440, NA_real_),
     weeks = c(-30 / 10080, 0, 90 / 10080, NA_real_)
   )
-  spelling_groups <- list(
-    secs = c("secs", "sec", "s"),
-    mins = c("mins", "min", "minute", "minutes"),
-    hours = c("hours", "hour", "hr", "h"),
-    days = c("days", "day"),
-    weeks = c("weeks", "week", "wk")
-  )
+  spelling_groups <- time_unit_spelling_groups
   all_spellings <- unlist(spelling_groups, use.names = FALSE)
 
   with_units_mins <- list()
@@ -1267,9 +1257,7 @@ test_that("pknca_difftime_to_unit converts all base-R spellings with and without
     expect_equal(pknca_hours_factor("ms"), 1 / 3600000)
   }
 
-  local_mocked_bindings(
-    pknca_has_package = mock_datetime_no_units
-  )
+  local_without_package("units")
   for (base_u in names(spelling_groups)) {
     for (u in spelling_groups[[base_u]]) {
       res_mins <- pknca_difftime_to_unit(x_mins, u)
@@ -1351,9 +1339,7 @@ test_that("date-time PKNCA workflow works without the units package for base-R s
     weeks = 1 / 168, week = 1 / 168, wk = 1 / 168
   )
 
-  local_mocked_bindings(
-    pknca_has_package = mock_datetime_no_units
-  )
+  local_without_package("units")
   o_dose <- PKNCAdose(d$dose, dose ~ time | part + subject)
   for (u in spellings) {
     o_conc <- PKNCAconc(d$conc, conc ~ time | part + subject, timeu = u)
@@ -1439,18 +1425,17 @@ test_that("pknca_difftime_to_unit is exported", {
 })
 
 test_that("Date-time references join ordered factor groups whose levels differ", {
-  ord <- function(x, levels) factor(x, levels = levels, ordered = TRUE)
   t0 <- as.POSIXct("2024-03-01 08:00:00", tz = "UTC")
   d_conc <-
     data.frame(
-      subject = ord(rep(c("a", "b"), each = 4), c("b", "a")),
+      subject = ordered(rep(c("a", "b"), each = 4), levels = c("b", "a")),
       time = t0 + rep(c(0, 1, 2, 4), 2) * 3600 + rep(c(0, 1800), each = 4),
       conc = c(0, 4, 2, 1, 0, 3, 2, 1)
     )
-  d_dose <- data.frame(subject = ord(c("a", "b"), c("c", "b", "a")), time = t0 + c(0, 1800), dose = 10)
+  d_dose <- data.frame(subject = ordered(c("a", "b"), levels = c("c", "b", "a")), time = t0 + c(0, 1800), dose = 10)
   intervals <-
     data.frame(
-      subject = ord(c("a", "b"), c("a", "b", "d")),
+      subject = ordered(c("a", "b"), levels = c("a", "b", "d")),
       start = t0 + c(0, 1800), end = t0 + c(2, 4) * 3600 + c(0, 1800),
       cmax = TRUE
     )

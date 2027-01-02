@@ -31,8 +31,7 @@ test_that("geocv", {
 })
 
 test_that("business.mean", {
-  PKNCA.options(default=TRUE)
-  PKNCA.options(max.missing=0.5)
+  local_pknca_options(.default = TRUE, max.missing = 0.5)
   # Test a normal mean of a scalar and vector
   expect_equal(business.mean(1), structure(1, n = 1))
   expect_equal(business.mean(c(1, 2)), structure(1.5, n = 2))
@@ -47,8 +46,7 @@ test_that("business.mean", {
 })
 
 test_that("pk.business", {
-  PKNCA.options(default=TRUE)
-  PKNCA.options(max.missing=0.5)
+  local_pknca_options(.default = TRUE, max.missing = 0.5)
   b.mean <- pk.business(mean)
   expect_equal(b.mean(c(1, 2)), structure(1.5, n = 2))
   # Right at the border, it still reports
@@ -72,9 +70,7 @@ test_that("summary_spread_one_se gives the one standard error and refuses more",
 })
 
 test_that("pk.business() honors max.missing argument, options, and global option", {
-  old_max_missing <- PKNCA.options("max.missing")
-  withr::defer(PKNCA.options(max.missing = old_max_missing))
-  PKNCA.options(max.missing = 0.5)
+  local_pknca_options(max.missing = 0.5)
 
   # Explicit max.missing = 0.2 rejects 25% and 30% missing, accepts 20%
   f_low <- pk.business(mean, max.missing = 0.2)

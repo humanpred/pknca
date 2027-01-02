@@ -23,6 +23,11 @@ VECTOR_DOSE_EXPECTED_WARNINGS <- c(
   "pknca_warning_interval_nothing_calculated"
 )
 
+VECTOR_DOSE_BATCH_WARNINGS <- c(
+  VECTOR_DOSE_EXPECTED_WARNINGS,
+  "pknca_warning_interval_inconsistent_parameters"
+)
+
 vector_dose_resolve_fun <- function(fun_name) {
   ns <- asNamespace("PKNCA")
   if (exists(fun_name, envir = ns, mode = "function")) {
@@ -90,23 +95,14 @@ vector_dose_muffle_warning <- function(w) {
   }
 }
 
-vector_dose_muffle_message <- function(m) {
-  invokeRestart("muffleMessage")
+vector_dose_muffle_batch_warning <- function(w) {
+  if (inherits(w, VECTOR_DOSE_BATCH_WARNINGS)) {
+    invokeRestart("muffleWarning")
+  }
 }
 
 vector_dose_capture_error <- function(e) {
   list(ok = FALSE, error = e)
-}
-
-vector_dose_has_error_class <- function(err, expected_class) {
-  cur <- err
-  while (!is.null(cur)) {
-    if (inherits(cur, expected_class)) {
-      return(TRUE)
-    }
-    cur <- cur$parent
-  }
-  FALSE
 }
 
 vector_dose_fixtures <- function() {
@@ -277,6 +273,156 @@ vector_dose_select_fixture <- function(param, fixtures, route_iv = NULL) {
   }
 }
 
+vector_dose_param_fixture <- function(param, spec, fixtures, route_iv = NULL) {
+  fnames <- vector_dose_fun_formals(spec, slot = "FUN")
+  is_sec <- PKNCA:::parameter_spec_is_secondary(spec)
+  if (is_sec && ("ae" %in% fnames)) {
+    "renal"
+  } else if (is_sec) {
+    "bioavail"
+  } else if ("ae" %in% fnames) {
+    "urine"
+  } else {
+    vector_dose_select_fixture(
+      param = param,
+      fixtures = fixtures,
+      route_iv = route_iv
+    )$name
+  }
+}
+
+vector_dose_run_fixture_batch <- function(
+  fx_name,
+  params,
+  fixtures,
+  two_doses = TRUE,
+  tau = NULL
+) {
+  dose_slot <- if (two_doses) "dose_two" else "dose_one"
+  fx <- fixtures[[fx_name]]
+  withCallingHandlers(
+    tryCatch(
+      {
+        if (identical(fx_name, "renal")) {
+          iv <- data.frame(
+            matrix = c("plasma", "urine"),
+            start = 0,
+            end = 24,
+            stringsAsFactors = FALSE
+          )
+          for (p in params) {
+            iv[[p]] <- c(FALSE, TRUE)
+          }
+          o_data <- PKNCAdata(
+            fx$conc, fx[[dose_slot]],
+            intervals = iv,
+            group_ref = data.frame(matrix = "plasma"),
+            options = list(progress = FALSE)
+          )
+        } else if (identical(fx_name, "bioavail")) {
+          iv <- data.frame(
+            trt = c("IV", "PO"),
+            start = 0,
+            end = 24,
+            stringsAsFactors = FALSE
+          )
+          for (p in params) {
+            iv[[p]] <- c(FALSE, TRUE)
+          }
+          o_data <- PKNCAdata(
+            fx$conc, fx[[dose_slot]],
+            intervals = iv,
+            group_ref = data.frame(trt = "IV"),
+            options = list(progress = FALSE)
+          )
+        } else {
+          iv <- data.frame(start = 0, end = 24)
+          if (!is.null(tau)) {
+            iv$tau <- tau
+          }
+          for (p in params) {
+            iv[[p]] <- TRUE
+          }
+          o_data <- PKNCAdata(
+            fx$conc, fx[[dose_slot]],
+            intervals = iv,
+            options = list(progress = FALSE)
+          )
+        }
+        list(ok = TRUE, df = as.data.frame(pk.nca(o_data)), fixture = fx_name)
+      },
+      error = vector_dose_capture_error
+    ),
+    warning = vector_dose_muffle_batch_warning,
+    message = muffle_message
+  )
+}
+
+# Request all parameters sharing a fixture in one pk.nca() call, falling back
+# to one call per parameter when a fixture batch errors.
+vector_dose_run_batch <- function(
+  params,
+  all_cols,
+  fixtures,
+  two_doses = TRUE,
+  route_iv = NULL,
+  tau = NULL
+) {
+  out <- stats::setNames(vector("list", length(params)), params)
+  if (length(params) == 0L) {
+    return(out)
+  }
+  fx_names <- character(length(params))
+  for (i in seq_along(params)) {
+    p <- params[i]
+    fx_names[i] <- vector_dose_param_fixture(
+      param = p,
+      spec = all_cols[[p]],
+      fixtures = fixtures,
+      route_iv = route_iv
+    )
+  }
+  for (fx_name in unique(fx_names)) {
+    group_params <- params[fx_names == fx_name]
+    batch_res <- if (length(group_params) > 1L) {
+      vector_dose_run_fixture_batch(
+        fx_name = fx_name,
+        params = group_params,
+        fixtures = fixtures,
+        two_doses = two_doses,
+        tau = tau
+      )
+    } else {
+      NULL
+    }
+    if (!is.null(batch_res) && isTRUE(batch_res$ok)) {
+      df <- batch_res$df
+      for (p in group_params) {
+        sub <- if (identical(fx_name, "renal")) {
+          df[df$matrix == "urine" & df$PPTESTCD == p, , drop = FALSE]
+        } else if (identical(fx_name, "bioavail")) {
+          df[df$trt == "PO" & df$PPTESTCD == p, , drop = FALSE]
+        } else {
+          df[df$PPTESTCD == p, , drop = FALSE]
+        }
+        out[[p]] <- list(ok = TRUE, df = df, row = sub, fixture = fx_name)
+      }
+    } else {
+      for (p in group_params) {
+        out[[p]] <- vector_dose_run_single_param(
+          param = p,
+          spec = all_cols[[p]],
+          fixtures = fixtures,
+          two_doses = two_doses,
+          route_iv = route_iv,
+          tau = tau
+        )
+      }
+    }
+  }
+  out
+}
+
 vector_dose_run_single_param <- function(
   param,
   spec,
@@ -367,7 +513,7 @@ vector_dose_run_single_param <- function(
       error = vector_dose_capture_error
     ),
     warning = vector_dose_muffle_warning,
-    message = vector_dose_muffle_message
+    message = muffle_message
   )
 }
 
@@ -389,7 +535,7 @@ vector_dose_validate_error_entries <- function(entries, enumerated) {
 
 vector_dose_matches_known_gap <- function(param, err, known_gaps) {
   (param %in% names(known_gaps)) &&
-    vector_dose_has_error_class(err, known_gaps[[param]]$error_class)
+    condition_has_class(err, known_gaps[[param]]$error_class)
 }
 
 vector_dose_check_exception_list <- function(exceptions, enumerated, fixtures, all_cols = get.interval.cols()) {
@@ -405,7 +551,7 @@ vector_dose_check_exception_list <- function(exceptions, enumerated, fixtures, a
     )
     expect_false(isTRUE(res$ok), info = p)
     expect_true(
-      vector_dose_has_error_class(res$error, entry$error_class),
+      condition_has_class(res$error, entry$error_class),
       info = sprintf(
         "%s: expected error class %s, got %s",
         p,
@@ -433,7 +579,9 @@ vector_dose_check_value_oracle <- function(
   res2,
   val1,
   fixtures,
-  c0_dependents
+  c0_dependents,
+  res2_tau = NULL,
+  res1_tau = NULL
 ) {
   val2 <- res2$row$PPORRES[1]
   excl2 <- res2$row$exclude[1]
@@ -510,14 +658,18 @@ vector_dose_check_value_oracle <- function(
     )
     # With tau = 24 specified explicitly, both doses fall within one interval
     # and contribute a dose-weighted MIT of 6.5 h.
-    res2_tau <- vector_dose_run_single_param(
-      param = param, spec = spec, fixtures = fixtures,
-      two_doses = TRUE, tau = 24
-    )
-    res1_tau <- vector_dose_run_single_param(
-      param = param, spec = spec, fixtures = fixtures,
-      two_doses = FALSE, tau = 24
-    )
+    if (is.null(res2_tau)) {
+      res2_tau <- vector_dose_run_single_param(
+        param = param, spec = spec, fixtures = fixtures,
+        two_doses = TRUE, tau = 24
+      )
+    }
+    if (is.null(res1_tau)) {
+      res1_tau <- vector_dose_run_single_param(
+        param = param, spec = spec, fixtures = fixtures,
+        two_doses = FALSE, tau = 24
+      )
+    }
     expect_true(isTRUE(res2_tau$ok), info = param)
     expect_equal(nrow(res2_tau$row), 1L, info = param)
     v2_tau <- res2_tau$row$PPORRES[1]
@@ -561,10 +713,7 @@ vector_dose_bolus_fn <- function(cmax, dose) {
 }
 
 test_that("registry gate: every parameter with a dose formal returns one valid row on a two-dose interval", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
-  PKNCA.options(progress = FALSE)
+  local_pknca_options(.default = TRUE, progress = FALSE)
 
   all_cols <- get.interval.cols()
   params <- vector_dose_enumerate_params(all_cols)
@@ -598,14 +747,47 @@ test_that("registry gate: every parameter with a dose formal returns one valid r
   active_params <- setdiff(params, as.character(names(VECTOR_DOSE_SCALAR_EXCEPTIONS)))
   triggered_gaps <- character(0)
 
+  batch2 <- vector_dose_run_batch(
+    params = active_params,
+    all_cols = all_cols,
+    fixtures = fixtures,
+    two_doses = TRUE
+  )
+  finite_params <- character(0)
+  mrt_md_params <- character(0)
+  for (p in active_params) {
+    res2 <- batch2[[p]]
+    if (isTRUE(res2$ok) && nrow(res2$row) >= 1L && is.finite(res2$row$PPORRES[1])) {
+      finite_params <- c(finite_params, p)
+    }
+    if (isTRUE(res2$ok) && identical(all_cols[[p]]$FUN, "pk.calc.mrt.md.iv")) {
+      mrt_md_params <- c(mrt_md_params, p)
+    }
+  }
+  batch1 <- vector_dose_run_batch(
+    params = finite_params,
+    all_cols = all_cols,
+    fixtures = fixtures,
+    two_doses = FALSE
+  )
+  batch2_tau <- vector_dose_run_batch(
+    params = mrt_md_params,
+    all_cols = all_cols,
+    fixtures = fixtures,
+    two_doses = TRUE,
+    tau = 24
+  )
+  batch1_tau <- vector_dose_run_batch(
+    params = mrt_md_params,
+    all_cols = all_cols,
+    fixtures = fixtures,
+    two_doses = FALSE,
+    tau = 24
+  )
+
   for (p in active_params) {
     spec <- all_cols[[p]]
-    res2 <- vector_dose_run_single_param(
-      param = p,
-      spec = spec,
-      fixtures = fixtures,
-      two_doses = TRUE
-    )
+    res2 <- batch2[[p]]
     if (!isTRUE(res2$ok)) {
       if (vector_dose_matches_known_gap(p, res2$error, VECTOR_DOSE_KNOWN_GAPS)) {
         triggered_gaps <- c(triggered_gaps, p)
@@ -639,12 +821,7 @@ test_that("registry gate: every parameter with a dose formal returns one valid r
     # Single-dose-100 run of the same profile for finite parameters
     val1 <- NA_real_
     if (is.finite(val2)) {
-      res1 <- vector_dose_run_single_param(
-        param = p,
-        spec = spec,
-        fixtures = fixtures,
-        two_doses = FALSE
-      )
+      res1 <- batch1[[p]]
       expect_true(isTRUE(res1$ok), info = p)
       val1 <- res1$row$PPORRES[1]
     }
@@ -655,7 +832,9 @@ test_that("registry gate: every parameter with a dose formal returns one valid r
       res2 = res2,
       val1 = val1,
       fixtures = fixtures,
-      c0_dependents = c0_dependents
+      c0_dependents = c0_dependents,
+      res2_tau = if (p %in% mrt_md_params) batch2_tau[[p]] else NULL,
+      res1_tau = if (p %in% mrt_md_params) batch1_tau[[p]] else NULL
     )
   }
 
@@ -671,10 +850,7 @@ test_that("registry gate: every parameter with a dose formal returns one valid r
 })
 
 test_that("sibling ae-based, sparse dose, and IV bolus multi-dose parameters return one valid row", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
-  PKNCA.options(progress = FALSE)
+  local_pknca_options(.default = TRUE, progress = FALSE)
 
   all_cols <- get.interval.cols()
   fixtures <- vector_dose_fixtures()
@@ -683,14 +859,22 @@ test_that("sibling ae-based, sparse dose, and IV bolus multi-dose parameters ret
   ae_only_params <- vector_dose_enumerate_ae_only_params(all_cols)
   expect_true(all(c("clr.last", "clr.inf.obs", "erint") %in% ae_only_params))
 
+  ae_batch2 <- vector_dose_run_batch(
+    params = ae_only_params,
+    all_cols = all_cols,
+    fixtures = fixtures,
+    two_doses = TRUE
+  )
+  ae_batch1 <- vector_dose_run_batch(
+    params = ae_only_params,
+    all_cols = all_cols,
+    fixtures = fixtures,
+    two_doses = FALSE
+  )
   for (p in ae_only_params) {
     spec <- all_cols[[p]]
-    res2 <- vector_dose_run_single_param(
-      param = p, spec = spec, fixtures = fixtures, two_doses = TRUE
-    )
-    res1 <- vector_dose_run_single_param(
-      param = p, spec = spec, fixtures = fixtures, two_doses = FALSE
-    )
+    res2 <- ae_batch2[[p]]
+    res1 <- ae_batch1[[p]]
     expect_true(isTRUE(res2$ok), info = p)
     expect_equal(nrow(res2$row), 1L, info = p)
     val2 <- res2$row$PPORRES[1]
@@ -785,24 +969,12 @@ test_that("sibling ae-based, sparse dose, and IV bolus multi-dose parameters ret
 
 test_that("vector-dose gate catches a newly registered scalar-dose parameter and validates exceptions", {
   local_interval_cols()
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
-  PKNCA.options(progress = FALSE)
+  local_pknca_options(.default = TRUE, progress = FALSE)
 
-  assign("vector_dose_bad_scalar_fn", vector_dose_bad_scalar_fn, envir = globalenv())
-  assign("vector_dose_scalar_abort_fn", vector_dose_scalar_abort_fn, envir = globalenv())
-  assign("vector_dose_unoracled_fn", vector_dose_unoracled_fn, envir = globalenv())
-  assign("vector_dose_bolus_fn", vector_dose_bolus_fn, envir = globalenv())
-  withr::defer(rm(
-    list = c(
-      "vector_dose_bad_scalar_fn",
-      "vector_dose_scalar_abort_fn",
-      "vector_dose_unoracled_fn",
-      "vector_dose_bolus_fn"
-    ),
-    envir = globalenv()
-  ))
+  local_global_fun("vector_dose_bad_scalar_fn", vector_dose_bad_scalar_fn)
+  local_global_fun("vector_dose_scalar_abort_fn", vector_dose_scalar_abort_fn)
+  local_global_fun("vector_dose_unoracled_fn", vector_dose_unoracled_fn)
+  local_global_fun("vector_dose_bolus_fn", vector_dose_bolus_fn)
 
   add.interval.col(
     "test.scalar.dn",
@@ -876,7 +1048,7 @@ test_that("vector-dose gate catches a newly registered scalar-dose parameter and
     two_doses = TRUE
   )
   expect_false(isTRUE(res_two$ok))
-  expect_true(vector_dose_has_error_class(res_two$error, "pknca_error_calc_result_shape"))
+  expect_true(condition_has_class(res_two$error, "pknca_error_calc_result_shape"))
 
   # Known-gap matching requires both the parameter and the declared error class.
   test_gaps_match <- list(

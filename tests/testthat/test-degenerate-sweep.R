@@ -258,10 +258,6 @@ degenerate_muffle_warning <- function(w) {
   invokeRestart("muffleWarning")
 }
 
-degenerate_muffle_message <- function(m) {
-  invokeRestart("muffleMessage")
-}
-
 degenerate_build_base_data <- function(o_conc, o_dose, inp) {
   res <- withCallingHandlers(
     tryCatch(
@@ -285,9 +281,48 @@ degenerate_build_base_data <- function(o_conc, o_dose, inp) {
       error = degenerate_capture_error
     ),
     warning = degenerate_muffle_warning,
-    message = degenerate_muffle_message
+    message = muffle_message
   )
   if (isTRUE(res$ok)) res$data else NULL
+}
+
+degenerate_extract_row <- function(param, spec, res_df, inp, input_name) {
+  fn_str <- if (is.null(spec$FUN) || is.na(spec$FUN)) {
+    NA_character_
+  } else {
+    as.character(spec$FUN)
+  }
+  target_subj <- if (!is.null(inp$target_subject)) inp$target_subject else "1"
+  sub <- res_df[res_df$subject == target_subj & res_df$PPTESTCD == param, , drop = FALSE]
+  if (nrow(sub) == 0L) {
+    return(data.frame(
+      input = input_name,
+      param = param,
+      FUN = fn_str,
+      outcome = "no_row",
+      value = NA_real_,
+      exclude = NA_character_,
+      error_class = "",
+      error_msg = "",
+      stringsAsFactors = FALSE
+    ))
+  }
+
+  v <- sub$PPORRES[1]
+  ex <- sub$exclude[1]
+  outcome <- degenerate_classify_value(v = v, exclude = ex)
+
+  data.frame(
+    input = input_name,
+    param = param,
+    FUN = fn_str,
+    outcome = outcome,
+    value = as.numeric(v),
+    exclude = if (is.na(ex)) NA_character_ else as.character(ex),
+    error_class = "",
+    error_msg = "",
+    stringsAsFactors = FALSE
+  )
 }
 
 degenerate_run_one <- function(param, spec, o_conc, o_dose, base_data, inp, input_name) {
@@ -324,7 +359,7 @@ degenerate_run_one <- function(param, spec, o_conc, o_dose, base_data, inp, inpu
       error = degenerate_capture_error
     ),
     warning = degenerate_muffle_warning,
-    message = degenerate_muffle_message
+    message = muffle_message
   )
 
   fn_str <- if (is.null(spec$FUN) || is.na(spec$FUN)) {
@@ -348,58 +383,65 @@ degenerate_run_one <- function(param, spec, o_conc, o_dose, base_data, inp, inpu
     ))
   }
 
-  target_subj <- if (!is.null(inp$target_subject)) inp$target_subject else "1"
-  res_df <- run_res$result
-  sub <- res_df[res_df$subject == target_subj & res_df$PPTESTCD == param, , drop = FALSE]
-  if (nrow(sub) == 0L) {
-    return(data.frame(
-      input = input_name,
-      param = param,
-      FUN = fn_str,
-      outcome = "no_row",
-      value = NA_real_,
-      exclude = NA_character_,
-      error_class = "",
-      error_msg = "",
-      stringsAsFactors = FALSE
-    ))
-  }
-
-  v <- sub$PPORRES[1]
-  ex <- sub$exclude[1]
-  outcome <- degenerate_classify_value(v = v, exclude = ex)
-
-  data.frame(
-    input = input_name,
+  degenerate_extract_row(
     param = param,
-    FUN = fn_str,
-    outcome = outcome,
-    value = as.numeric(v),
-    exclude = if (is.na(ex)) NA_character_ else as.character(ex),
-    error_class = "",
-    error_msg = "",
-    stringsAsFactors = FALSE
+    spec = spec,
+    res_df = run_res$result,
+    inp = inp,
+    input_name = input_name
   )
 }
 
-degenerate_run_input <- function(input_name, inputs, param_sets, all_cols) {
-  inp <- inputs[[input_name]]
-  params <- param_sets[[inp$param_subset]]
-  o_conc <- withCallingHandlers(
-    PKNCAconc(inp$conc, conc ~ time | subject),
-    warning = degenerate_muffle_warning,
-    message = degenerate_muffle_message
-  )
-  o_dose <- if (inp$has_dose) {
-    withCallingHandlers(
-      PKNCAdose(inp$dose, dose ~ time | subject),
-      warning = degenerate_muffle_warning,
-      message = degenerate_muffle_message
-    )
-  } else {
-    NA
+degenerate_can_batch <- function(param, inp, all_cols, int_auc_names) {
+  spec <- all_cols[[param]]
+  if (is.infinite(inp$end) && (param %in% int_auc_names)) {
+    return(FALSE)
   }
-  base_data <- degenerate_build_base_data(o_conc = o_conc, o_dose = o_dose, inp = inp)
+  if (PKNCA:::parameter_spec_is_secondary(spec)) {
+    return(FALSE)
+  }
+  if (isTRUE(PKNCA:::spec_is_sparse_only(spec)) || isTRUE(spec$sparse) ||
+      grepl("_(se|df)$", param)) {
+    return(FALSE)
+  }
+  if (param %in% c("volpk", "ae", "fe", "ertlst", "ermax", "ertmax", "erint", "erlst", "time.above")) {
+    return(FALSE)
+  }
+  TRUE
+}
+
+# Run a batch of compatible parameters in one pk.nca() call, falling back to
+# one call per parameter when the combined call errors.
+degenerate_run_batch <- function(params, all_cols, o_conc, o_dose, base_data, inp, input_name) {
+  if (!is.null(base_data) && length(params) > 1L) {
+    o_data <- base_data
+    for (p in params) {
+      spec <- all_cols[[p]]
+      o_data$intervals[[p]] <- if (is.logical(spec$values)) TRUE else 1
+    }
+    run_res <- withCallingHandlers(
+      tryCatch(
+        list(ok = TRUE, result = as.data.frame(pk.nca(o_data))),
+        error = degenerate_capture_error
+      ),
+      warning = degenerate_muffle_warning,
+      message = muffle_message
+    )
+    if (isTRUE(run_res$ok)) {
+      rows <- vector("list", length(params))
+      for (i in seq_along(params)) {
+        p <- params[i]
+        rows[[i]] <- degenerate_extract_row(
+          param = p,
+          spec = all_cols[[p]],
+          res_df = run_res$result,
+          inp = inp,
+          input_name = input_name
+        )
+      }
+      return(do.call(rbind, rows))
+    }
+  }
   rows <- vector("list", length(params))
   for (i in seq_along(params)) {
     p <- params[i]
@@ -416,14 +458,76 @@ degenerate_run_input <- function(input_name, inputs, param_sets, all_cols) {
   do.call(rbind, rows)
 }
 
+degenerate_run_input <- function(input_name, inputs, param_sets, all_cols, int_auc_names) {
+  inp <- inputs[[input_name]]
+  params <- param_sets[[inp$param_subset]]
+  o_conc <- withCallingHandlers(
+    PKNCAconc(inp$conc, conc ~ time | subject),
+    warning = degenerate_muffle_warning,
+    message = muffle_message
+  )
+  o_dose <- if (inp$has_dose) {
+    withCallingHandlers(
+      PKNCAdose(inp$dose, dose ~ time | subject),
+      warning = degenerate_muffle_warning,
+      message = muffle_message
+    )
+  } else {
+    NA
+  }
+  base_data <- degenerate_build_base_data(o_conc = o_conc, o_dose = o_dose, inp = inp)
+  batch_mask <- vapply(
+    params,
+    degenerate_can_batch,
+    logical(1),
+    inp = inp,
+    all_cols = all_cols,
+    int_auc_names = int_auc_names
+  )
+  batch_params <- params[batch_mask]
+  solo_params <- params[!batch_mask]
+  parts <- list()
+  if (length(batch_params) > 0L) {
+    parts[[length(parts) + 1L]] <- degenerate_run_batch(
+      params = batch_params,
+      all_cols = all_cols,
+      o_conc = o_conc,
+      o_dose = o_dose,
+      base_data = base_data,
+      inp = inp,
+      input_name = input_name
+    )
+  }
+  if (length(solo_params) > 0L) {
+    solo_rows <- vector("list", length(solo_params))
+    for (i in seq_along(solo_params)) {
+      p <- solo_params[i]
+      solo_rows[[i]] <- degenerate_run_one(
+        param = p,
+        spec = all_cols[[p]],
+        o_conc = o_conc,
+        o_dose = o_dose,
+        base_data = base_data,
+        inp = inp,
+        input_name = input_name
+      )
+    }
+    parts[[length(parts) + 1L]] <- do.call(rbind, solo_rows)
+  }
+  out <- do.call(rbind, parts)
+  out[match(params, out$param), , drop = FALSE]
+}
+
 degenerate_run_sweep <- function(inputs, param_sets) {
   all_cols <- get.interval.cols()
+  int_auc_names <- names(PKNCA:::interval_auc_params())
   parts <- lapply(
     names(inputs),
     degenerate_run_input,
     inputs = inputs,
     param_sets = param_sets,
-    all_cols = all_cols
+    all_cols = all_cols,
+    int_auc_names = int_auc_names
   )
   grid <- do.call(rbind, parts)
   rownames(grid) <- NULL
@@ -531,10 +635,7 @@ degenerate_gap_key <- function(entry) {
 }
 
 test_that("degenerate-input registry sweep upholds fail-loud and empty-after-cleaning contracts", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
-  PKNCA.options(progress = FALSE)
+  local_pknca_options(.default = TRUE, progress = FALSE)
 
   inputs <- degenerate_sweep_inputs()
   param_sets <- degenerate_sweep_params()
@@ -593,10 +694,7 @@ test_that("degenerate-input registry sweep upholds fail-loud and empty-after-cle
 })
 
 test_that("vectors emptied by cleaning do not trigger vacuous all()/any() in AUC, interpolation, or superposition", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
-  PKNCA.options(progress = FALSE)
+  local_pknca_options(.default = TRUE, progress = FALSE)
 
   t_vec <- c(0, 1, 2, 4, 8)
   c_na <- rep(NA_real_, 5)

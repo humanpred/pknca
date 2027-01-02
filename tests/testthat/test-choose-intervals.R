@@ -1673,10 +1673,6 @@ test_that("pknca_group_timeu reads timeu column when timeu_pref is also set", {
   expect_equal(o_data_q4h$intervals$end, c(245, 730))
 })
 
-mock_choose_intervals_no_units <- function(pkg) {
-  !identical(pkg, "units") && requireNamespace(pkg, quietly = TRUE)
-}
-
 test_that("pknca_group_timeu and choose.auc.intervals handle min and day without the units package", {
   d_conc <- data.frame(
     subject = rep(1:2, each = 3),
@@ -1710,7 +1706,7 @@ test_that("pknca_group_timeu and choose.auc.intervals handle min and day without
   with_units_ivl_min <- choose.auc.intervals(conc_min, doses_min, timeu = "min")
   with_units_ivl_day <- choose.auc.intervals(conc_day, doses_day, timeu = "day")
 
-  local_mocked_bindings(pknca_has_package = mock_choose_intervals_no_units)
+  local_without_package("units")
   expect_identical(pknca_group_timeu(o_min), with_units_min)
   expect_identical(pknca_group_timeu(o_day), with_units_day)
   expect_identical(

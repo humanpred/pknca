@@ -463,14 +463,6 @@ test_that("time_calc() tie case picks last before and first after", {
   )
 })
 
-mock_require_namespace_no_units <- function(package, ...) {
-  !identical(package, "units")
-}
-
-mock_has_package_no_units <- function(pkg) {
-  !identical(pkg, "units") && requireNamespace(pkg, quietly = TRUE)
-}
-
 base_difftime_time_calc <- function(time_event, time_obs, units) {
   first_event <- min(time_event, na.rm = TRUE)
   time_calc(
@@ -724,13 +716,7 @@ test_that("time_calc() matches pre-change fixture across classes, time zones, un
     )
   )
 
-  spelling_groups <- list(
-    secs = c("secs", "sec", "s"),
-    mins = c("mins", "min", "minute", "minutes"),
-    hours = c("hours", "hour", "hr", "h"),
-    days = c("days", "day"),
-    weeks = c("weeks", "week", "wk")
-  )
+  spelling_groups <- time_unit_spelling_groups
   na_ct <- as.POSIXct(NA_real_, origin = "1970-01-01", tz = "UTC")
   empty_ct <- as.POSIXct(character(0), tz = "UTC")
   na_dt <- as.difftime(NA_real_, units = "hours")
@@ -951,13 +937,7 @@ test_that("time_calc() with the units package matches single-division secs conve
   )
 
   # Every accepted spelling matches single-division secs conversion
-  spelling_groups <- list(
-    secs = c("secs", "sec", "s"),
-    mins = c("mins", "min", "minute", "minutes"),
-    hours = c("hours", "hour", "hr", "h"),
-    days = c("days", "day"),
-    weeks = c("weeks", "week", "wk")
-  )
+  spelling_groups <- time_unit_spelling_groups
   hours_per_unit <- c(
     secs = 1 / 3600,
     mins = 1 / 60,
@@ -1019,9 +999,7 @@ test_that("time_calc() with the units package matches single-division secs conve
       expect_identical(difftime_units_seen$units, c("secs", "secs"))
     }
   }
-  local_mocked_bindings(
-    pknca_has_package = mock_has_package_no_units
-  )
+  local_without_package("units")
   for (base_u in names(spelling_groups)) {
     for (u in spelling_groups[[base_u]]) {
       difftime_units_seen$units <- character(0)
@@ -1043,13 +1021,7 @@ test_that("time_calc() works without the units package for all accepted units", 
   )
   d_e <- as.difftime(c(0, 12), units = "hours")
   d_o <- as.difftime(c(-1, 5, 25), units = "hours")
-  spelling_groups <- list(
-    secs = c("secs", "sec", "s"),
-    mins = c("mins", "min", "minute", "minutes"),
-    hours = c("hours", "hour", "hr", "h"),
-    days = c("days", "day"),
-    weeks = c("weeks", "week", "wk")
-  )
+  spelling_groups <- time_unit_spelling_groups
   all_spellings <- unlist(spelling_groups, use.names = FALSE)
 
   with_units_posix <- list()
@@ -1059,9 +1031,7 @@ test_that("time_calc() works without the units package for all accepted units", 
     with_units_dt[[u]] <- time_calc(d_e, d_o, units = u)
   }
 
-  local_mocked_bindings(
-    pknca_has_package = mock_has_package_no_units
-  )
+  local_without_package("units")
   for (base_u in names(spelling_groups)) {
     ref_posix <- base_difftime_time_calc(e_utc, o_utc, units = base_u)
     ref_dt <- time_calc(

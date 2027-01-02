@@ -26,18 +26,6 @@ o_data_sec <-
     options = list(auc.method = "linear")
   )
 
-# An error raised while one interval is calculated is re-raised by
-# pk.nca.intervals() and wrapped again by purrr, so the class that identifies it
-# is only reachable through the chain of parents.
-condition_classes <- function(cnd) {
-  ret <- character(0)
-  while (!is.null(cnd)) {
-    ret <- c(ret, class(cnd))
-    cnd <- cnd$parent
-  }
-  unique(ret)
-}
-
 # 1: pknca_ref() is a validated marker object
 test_that("pknca_ref() marks a parameter and validates its input", {
   x <- pknca_ref("aucinf.obs")
@@ -921,12 +909,15 @@ test_that("secondary parameters abort with sparse data", {
   )
 })
 
+pknca_test_secondary_fun <- function(other, reference) {
+  other / reference
+}
+
 # A malformed secondary registration is reported when the parameter is used
 test_that("secondary_param_info() rejects registrations it cannot calculate", {
   local_interval_cols()
   fn_name <- "pknca_test_secondary_fun_"
-  assign(fn_name, function(other, reference) other/reference, envir = .GlobalEnv)
-  withr::defer(rm(list = fn_name, envir = .GlobalEnv))
+  local_global_fun(fn_name, pknca_test_secondary_fun)
   # A formal that is neither in formalsmap nor a parameter name
   add.interval.col(
     "pknca_test_secondary_col_",
@@ -4157,30 +4148,13 @@ test_that("secondary reference exclusion helpers handle degenerate inputs", {
   expect_identical(propagate_secondary_exclusions(renamed_obj), renamed_obj)
 })
 
-pknca_test_sec_by_route_fun <- function(auc) {
-  auc * 2
-}
-
 test_that("interval_requested_params() expands by_route dependencies with the union over routes", {
-  local_interval_cols()
-  assign("pknca_test_sec_by_route_fun", pknca_test_sec_by_route_fun, envir = globalenv())
-  withr::defer(rm("pknca_test_sec_by_route_fun", envir = globalenv()))
-
-  add.interval.col(
+  local_by_route_param(
     "pknca_test_sec_br",
-    FUN = "pknca_test_sec_by_route_fun",
-    values = c(FALSE, TRUE),
-    unit_type = "auc",
+    plain = "auclast",
+    iv_bolus = "aucivlast",
     pretty_name = "Test sec by route",
-    desc = "Test sec by route",
-    formalsmap = list(auc = "auclast"),
-    depends = "auclast",
-    by_route = list(
-      iv_bolus = list(
-        formalsmap = list(auc = "aucivlast"),
-        depends = "aucivlast"
-      )
-    )
+    desc = "Test sec by route"
   )
 
   row <- check.interval.specification(

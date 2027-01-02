@@ -796,10 +796,6 @@ test_that("pknca_warn_single_dose_aucs_unit reads timeu column when timeu_pref i
   )
 })
 
-mock_pkncadata_no_units <- function(pkg) {
-  !identical(pkg, "units") && requireNamespace(pkg, quietly = TRUE)
-}
-
 test_that("legacy single-dose intervals warn for min and day without the units package", {
   d_conc <- data.frame(
     subject = 1,
@@ -823,7 +819,7 @@ test_that("legacy single-dose intervals warn for min and day without the units p
     PKNCAdata(o_conc_day, o_dose, options = legacy)
   )
 
-  local_mocked_bindings(pknca_has_package = mock_pkncadata_no_units)
+  local_without_package("units")
   expect_warning(
     no_units_min <- PKNCAdata(o_conc_min, o_dose, options = legacy),
     regexp = "the time unit is 'min', so they end at 24 min",
@@ -1355,10 +1351,7 @@ test_that("PKNCAdata() automatic intervals match single-group runs across mixed 
 })
 
 test_that("PKNCAdata() reflects newly registered parameters and changed options across calls", {
-  # Restore options directly and after local_interval_cols() runs, so
-  # single.dose.aucs does not pick up the temporary parameter on exit.
-  saved_opts <- PKNCA.options()
-  withr::defer(assign("options", saved_opts, envir = PKNCA:::.PKNCAEnv))
+  local_pknca_options()
   local_interval_cols()
 
   d_conc <- data.frame(
@@ -1373,12 +1366,7 @@ test_that("PKNCAdata() reflects newly registered parameters and changed options 
   first_data <- PKNCAdata(o_conc, o_dose)
   expect_false("pknca_test_auto_param" %in% names(first_data$intervals))
 
-  assign(
-    "pknca_test_custom_auto_param",
-    pknca_test_custom_auto_param,
-    envir = globalenv()
-  )
-  withr::defer(rm("pknca_test_custom_auto_param", envir = globalenv()))
+  local_global_fun("pknca_test_custom_auto_param", pknca_test_custom_auto_param)
   add.interval.col(
     "pknca_test_auto_param",
     FUN = "pknca_test_custom_auto_param",

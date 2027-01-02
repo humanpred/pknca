@@ -865,9 +865,7 @@ test_that("newly registered interval-AUC parameters are caught automatically", {
 })
 
 test_that("assert_intervals() resolves keep_interval_cols from global PKNCA.options()", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
+  local_pknca_options(.default = TRUE)
 
   d_conc <- data.frame(
     id = 1,

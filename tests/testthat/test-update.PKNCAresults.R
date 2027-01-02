@@ -269,47 +269,46 @@ test_that("update() works when the concentration data drop unused factor levels 
 })
 
 test_that("unify_factor_join_keys gives factor keys one set of levels", {
-  ord <- function(x, levels) factor(x, levels = levels, ordered = TRUE)
   # One side's levels are a subset of the other's:  the larger set, in its order
   ret <-
     unify_factor_join_keys(
-      x = data.frame(g = ord("a", "a")),
-      y = data.frame(g = ord(c("a", "b"), c("b", "a"))),
+      x = data.frame(g = ordered("a", levels = "a")),
+      y = data.frame(g = ordered(c("a", "b"), levels = c("b", "a"))),
       by = "g"
     )
-  expect_identical(ret$x$g, ord("a", c("b", "a")))
-  expect_identical(ret$y$g, ord(c("a", "b"), c("b", "a")))
+  expect_identical(ret$x$g, ordered("a", levels = c("b", "a")))
+  expect_identical(ret$y$g, ordered(c("a", "b"), levels = c("b", "a")))
   # Neither is a subset:  the union, levels of x first
   ret <-
     unify_factor_join_keys(
-      x = data.frame(g = ord("a", c("c", "a"))),
-      y = data.frame(g = ord("b", c("a", "b"))),
+      x = data.frame(g = ordered("a", levels = c("c", "a"))),
+      y = data.frame(g = ordered("b", levels = c("a", "b"))),
       by = "g"
     )
-  expect_identical(ret$x$g, ord("a", c("c", "a", "b")))
-  expect_identical(ret$y$g, ord("b", c("c", "a", "b")))
+  expect_identical(ret$x$g, ordered("a", levels = c("c", "a", "b")))
+  expect_identical(ret$y$g, ordered("b", levels = c("c", "a", "b")))
   # Ordered and unordered with the same levels take the class of x
   ret <-
     unify_factor_join_keys(
       x = data.frame(g = factor("a")),
-      y = data.frame(g = ord("a", "a")),
+      y = data.frame(g = ordered("a", levels = "a")),
       by = "g"
     )
   expect_identical(ret$y$g, factor("a"))
   # Columns that are not factors on both sides, or not in `by`, are unchanged
-  x <- data.frame(g = ord("a", "a"), h = ord("a", "a"), i = 1L)
-  y <- data.frame(g = "a", h = ord("a", c("a", "b")), i = 1)
+  x <- data.frame(g = ordered("a", levels = "a"), h = ordered("a", levels = "a"), i = 1L)
+  y <- data.frame(g = "a", h = ordered("a", levels = c("a", "b")), i = 1)
   expect_identical(unify_factor_join_keys(x, y, by = c("g", "i")), list(x = x, y = y))
   # No key columns
   expect_identical(unify_factor_join_keys(x, y, by = character()), list(x = x, y = y))
   # The joins that error on differing ordered levels work
   expect_equal(
     join_unify_factor_keys(
-      data.frame(g = ord("a", "a"), v = 1),
-      data.frame(g = ord(c("a", "b"), c("a", "b")), w = 2:3),
+      data.frame(g = ordered("a", levels = "a"), v = 1),
+      data.frame(g = ordered(c("a", "b"), levels = c("a", "b")), w = 2:3),
       by = "g", join_fun = dplyr::full_join
     ),
-    data.frame(g = ord(c("a", "b"), c("a", "b")), v = c(1, NA), w = 2:3)
+    data.frame(g = ordered(c("a", "b"), levels = c("a", "b")), v = c(1, NA), w = 2:3)
   )
 })
 
@@ -1084,8 +1083,7 @@ test_that("update() drops normalized parameters with a warning", {
 })
 
 test_that("update() sets user_options from the new data on every path", {
-  old_max_missing <- PKNCA.options("max.missing")
-  withr::defer(PKNCA.options(max.missing = old_max_missing))
+  local_pknca_options()
 
   d_conc <- data.frame(
     Subject = 1:10,
@@ -1282,10 +1280,7 @@ test_that("update() sets user_options from the new data on every path", {
 })
 
 test_that("update() preserves global keep_interval_cols on incremental update", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
-  PKNCA.options(keep_interval_cols = "visit")
+  local_pknca_options(.default = TRUE, keep_interval_cols = "visit")
 
   d_conc <- data.frame(
     Subject = c(1, 1, 1, 2, 2, 2),

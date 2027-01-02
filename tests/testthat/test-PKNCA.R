@@ -20,10 +20,6 @@ test_that("pknca_install_units installs fraction, unitless, and mcg when absent"
   expect_true(units::ud_are_convertible("mcg", "ug"))
 })
 
-mock_require_namespace_units_absent <- function(package, ...) {
-  !identical(package, "units")
-}
-
 mock_require_namespace_units_present <- function(package, ...) {
   TRUE
 }
@@ -67,12 +63,12 @@ test_that("pknca_units_usable() enforces units >= 1.1-0", {
 
 test_that("pknca_units_usable() and pknca_has_package() respect installed version", {
   res_absent_usable <- with_mocked_bindings(
-    requireNamespace = mock_require_namespace_units_absent,
+    requireNamespace = mock_require_namespace_no_units,
     .package = "base",
     code = pknca_units_usable()
   )
   res_absent_has <- with_mocked_bindings(
-    requireNamespace = mock_require_namespace_units_absent,
+    requireNamespace = mock_require_namespace_no_units,
     .package = "base",
     code = pknca_has_package("units")
   )

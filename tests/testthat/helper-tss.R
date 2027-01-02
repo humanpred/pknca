@@ -1,18 +1,25 @@
 # Data and helpers for the time-to-steady-state tests
 
+tss_test_cache <- new.env(parent = emptyenv())
+
 # Theoph superposed every 12 hours for 14 doses with 10% log-normal noise
 # (seed 5), as in nca.reporter's example; subjects 1-6 are treatment A and
-# 7-12 treatment B
+# 7-12 treatment B.  Cached once per worker process because the result is
+# deterministic.
 tss_test_theoph <- function() {
-  theoph <- as.data.frame(datasets::Theoph)
-  theoph$conc[theoph$Time == 0] <- 0
-  o_single <- PKNCAconc(theoph, conc ~ Time | Subject)
-  d_conc <- superposition(o_single, dose.times = tss_test_dose_times(), tau = 168, n.tau = 1)
-  withr::local_seed(5)
-  d_conc$conc <- d_conc$conc * exp(stats::rnorm(nrow(d_conc), sd = 0.1))
-  d_conc$treatment <- ifelse(as.integer(as.character(d_conc$Subject)) <= 6, "A", "B")
-  d_conc$Subject <- as.character(d_conc$Subject)
-  d_conc
+  if (is.null(tss_test_cache$theoph)) {
+    local_pknca_options(.default = TRUE)
+    theoph <- as.data.frame(datasets::Theoph)
+    theoph$conc[theoph$Time == 0] <- 0
+    o_single <- PKNCAconc(theoph, conc ~ Time | Subject)
+    d_conc <- superposition(o_single, dose.times = tss_test_dose_times(), tau = 168, n.tau = 1)
+    withr::local_seed(5)
+    d_conc$conc <- d_conc$conc * exp(stats::rnorm(nrow(d_conc), sd = 0.1))
+    d_conc$treatment <- ifelse(as.integer(as.character(d_conc$Subject)) <= 6, "A", "B")
+    d_conc$Subject <- as.character(d_conc$Subject)
+    tss_test_cache$theoph <- d_conc
+  }
+  tss_test_cache$theoph
 }
 
 tss_test_dose_times <- function() {
@@ -53,26 +60,9 @@ tss_test_linear_rise <- function() {
   d
 }
 
-# Evaluate `expr`, returning its value and the warnings it gave (muffled)
-tss_test_with_warnings <- function(expr) {
-  acc <- new.env(parent = emptyenv())
-  acc$warnings <- list()
-  value <-
-    withCallingHandlers(
-      expr,
-      warning = function(cnd) tss_test_keep_warning(cnd, acc)
-    )
-  list(value = value, warnings = acc$warnings)
-}
-
-tss_test_keep_warning <- function(cnd, acc) {
-  acc$warnings[[length(acc$warnings) + 1]] <- cnd
-  invokeRestart("muffleWarning")
-}
-
-# The first class of each warning kept by tss_test_with_warnings()
+# The first class of each warning kept by collect_warnings()
 tss_test_warning_classes <- function(x) {
-  vapply(x$warnings, function(w) class(w)[1], "")
+  vapply(x$warnings, pknca_test_first_class, "")
 }
 
 # Check the "estimates" attribute of a pk.tss() result:  its columns and status
@@ -133,7 +123,7 @@ tss_test_candidates <- function(trt) {
   ret <- list()
   for (ranef in names(formulas$ranef.by)) {
     fit <-
-      tss_test_with_warnings(
+      collect_warnings(
         nlme::nlme(
           conc ~ ctrough.ss * (1 - exp(tss.constant * time / tss)),
           fixed = list(formulas$ctrough.by[[1]]$formula, formulas$tss.by[[1]]$formula),
@@ -161,19 +151,8 @@ tss_test_tolerance_unconverged <- 1e-3
 
 # Evaluate `expr`, returning its value and the messages it gave (muffled)
 tss_test_with_messages <- function(expr) {
-  acc <- new.env(parent = emptyenv())
-  acc$messages <- list()
-  value <-
-    withCallingHandlers(
-      expr,
-      message = function(cnd) tss_test_keep_message(cnd, acc)
-    )
-  list(value = value, messages = acc$messages)
-}
-
-tss_test_keep_message <- function(cnd, acc) {
-  acc$messages[[length(acc$messages) + 1]] <- cnd
-  invokeRestart("muffleMessage")
+  collected <- collect_conditions(expr, class = "message")
+  list(value = collected$value, messages = collected$conditions)
 }
 
 # The text of each message of class `class` kept by tss_test_with_messages()

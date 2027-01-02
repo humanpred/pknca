@@ -361,11 +361,7 @@ test_that("the consistent sets follow the registry", {
   expect_true(all(c("cav.last", "ctrough", "deg.fluc") %in% sets$finite_only))
   # A new registration drops the cache, and the next call includes the new
   # parameter wherever its dependencies go
-  original <- get("interval.cols", envir = PKNCA:::.PKNCAEnv)
-  on.exit({
-    assign("interval.cols", original, envir = PKNCA:::.PKNCAEnv)
-    PKNCA:::interval_cols_clear_caches()
-  })
+  local_interval_cols()
   add.interval.col(
     "cl.test.consistency",
     FUN = "pk.calc.cl",
@@ -384,32 +380,15 @@ test_that("the consistent sets follow the registry", {
   )
 })
 
-pknca_test_consist_by_route <- function(auc) {
-  auc * 2
-}
-
 test_that("interval consistency check judges by_route parameters on the interval's route", {
-  local_interval_cols()
-  assign("pknca_test_consist_by_route", pknca_test_consist_by_route, envir = globalenv())
-  withr::defer(rm("pknca_test_consist_by_route", envir = globalenv()))
-
   # Default uses auclast ("last"), iv_bolus uses aucivall ("all")
-  add.interval.col(
+  local_by_route_param(
     "pknca_test_consist_br",
-    FUN = "pknca_test_consist_by_route",
-    values = c(FALSE, TRUE),
-    unit_type = "auc",
+    plain = "auclast",
+    iv_bolus = "aucivall",
     pretty_name = "Test consistency by route",
     desc = "Test consistency by route",
-    formalsmap = list(auc = "auclast"),
-    depends = "auclast",
-    selection = list(concept = "clearance"),
-    by_route = list(
-      iv_bolus = list(
-        formalsmap = list(auc = "aucivall"),
-        depends = "aucivall"
-      )
-    )
+    selection = list(concept = "clearance")
   )
 
   # Direct calls with route argument
@@ -466,22 +445,14 @@ test_that("interval consistency check judges by_route parameters on the interval
   )
 
   # Continuous infusion (duration 24 sampled to 24) vs infusion (duration 1)
-  add.interval.col(
+  local_by_route_param(
     "pknca_test_consist_cont",
-    FUN = "pknca_test_consist_by_route",
-    values = c(FALSE, TRUE),
-    unit_type = "auc",
+    plain = "auclast",
+    iv_bolus = "aucall",
     pretty_name = "Test consistency continuous",
     desc = "Test consistency continuous",
-    formalsmap = list(auc = "auclast"),
-    depends = "auclast",
     selection = list(concept = "clearance"),
-    by_route = list(
-      iv_continuous_infusion = list(
-        formalsmap = list(auc = "aucall"),
-        depends = "aucall"
-      )
-    )
+    route = "iv_continuous_infusion"
   )
   d_conc_24 <- data.frame(
     id = 1, time = c(0, 1, 2, 4, 8, 24), conc = c(0, 2, 4, 6, 8, 10)
@@ -693,25 +664,13 @@ test_that("intervals_route_classes resolves routes with POSIXct times and relati
 
   # Confirm by_route consistency check resolves iv_bolus with POSIXct times and
   # relative numeric interval [0, 24]
-  local_interval_cols()
-  assign("pknca_test_consist_by_route", pknca_test_consist_by_route, envir = globalenv())
-  withr::defer(rm("pknca_test_consist_by_route", envir = globalenv()))
-  add.interval.col(
+  local_by_route_param(
     "pknca_test_consist_dt_br",
-    FUN = "pknca_test_consist_by_route",
-    values = c(FALSE, TRUE),
-    unit_type = "auc",
+    plain = "auclast",
+    iv_bolus = "aucivall",
     pretty_name = "Test consistency dt by route",
     desc = "Test consistency dt by route",
-    formalsmap = list(auc = "auclast"),
-    depends = "auclast",
-    selection = list(concept = "clearance"),
-    by_route = list(
-      iv_bolus = list(
-        formalsmap = list(auc = "aucivall"),
-        depends = "aucivall"
-      )
-    )
+    selection = list(concept = "clearance")
   )
   # Consistent on each route: bolus with aucivall, infusion with auclast
   iv_dt_br_ok <- data.frame(
@@ -812,8 +771,7 @@ pknca_test_pair_cross_fun <- function(x, y) {
 
 test_that("pair_reason uses the generic fallback when dimensions overlap but no basis fits both", {
   local_interval_cols()
-  assign("pknca_test_pair_cross_fun", pknca_test_pair_cross_fun, envir = globalenv())
-  withr::defer(rm("pknca_test_pair_cross_fun", envir = globalenv()))
+  local_global_fun("pknca_test_pair_cross_fun", pknca_test_pair_cross_fun)
   add.interval.col(
     "pknca_test_cross_a",
     FUN = "pknca_test_pair_cross_fun",

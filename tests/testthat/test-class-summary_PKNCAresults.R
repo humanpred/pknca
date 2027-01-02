@@ -8,12 +8,7 @@
 test_that("PKNCAresults summary", {
   # Note that generate.conc sets the random seed, so it doesn't have
   # to happen here.
-  tmpconc <- generate.conc(2, 1, 0:24)
-  tmpdose <- generate.dose(tmpconc)
-  myconc <- PKNCAconc(tmpconc, formula = conc ~ time | treatment + ID)
-  mydose <- PKNCAdose(tmpdose, formula = dose ~ time | treatment + ID)
-  mydata <- PKNCAdata(myconc, mydose, intervals = PKNCA.options("single.dose.aucs"))
-  myresult <- pk.nca(mydata)
+  myresult <- generated_nca(2, 1, 0:24, intervals = PKNCA.options("single.dose.aucs"))$result
 
   # Testing the summarization
   mysummary <- summary(myresult)
@@ -184,12 +179,7 @@ test_that("PKNCAresults summary counts N correctly", {
 })
 
 test_that("dropping `start` and `end` from groups is allowed with a warning.", {
-  tmpconc <- generate.conc(2, 1, 0:24)
-  tmpdose <- generate.dose(tmpconc)
-  myconc <- PKNCAconc(tmpconc, formula = conc ~ time | treatment + ID)
-  mydose <- PKNCAdose(tmpdose, formula = dose ~ time | treatment + ID)
-  mydata <- PKNCAdata(myconc, mydose, intervals = PKNCA.options("single.dose.aucs"))
-  myresult <- pk.nca(mydata)
+  myresult <- generated_nca(2, 1, 0:24, intervals = PKNCA.options("single.dose.aucs"))$result
 
   expect_warning(
     current_summary <- summary(myresult, drop_group = c("ID", "start")),
@@ -201,12 +191,7 @@ test_that("dropping `start` and `end` from groups is allowed with a warning.", {
 test_that("summary.PKNCAresults manages exclusions as missing not as non-existent.", {
   # Note that generate.conc sets the random seed, so it doesn't have
   # to happen here.
-  tmpconc <- generate.conc(2, 1, 0:24)
-  tmpdose <- generate.dose(tmpconc)
-  myconc <- PKNCAconc(tmpconc, formula = conc ~ time | treatment + ID)
-  mydose <- PKNCAdose(tmpdose, formula = dose ~ time | treatment + ID)
-  mydata <- PKNCAdata(myconc, mydose, intervals = PKNCA.options("single.dose.aucs"))
-  myresult <- pk.nca(mydata)
+  myresult <- generated_nca(2, 1, 0:24, intervals = PKNCA.options("single.dose.aucs"))$result
   myresult_excluded <-
     exclude(
       myresult,
@@ -286,12 +271,7 @@ test_that("summary.PKNCAresults manages exclusions as missing not as non-existen
 })
 
 test_that("print.summary_PKNCAresults works", {
-  tmpconc <- generate.conc(2, 1, 0:24)
-  tmpdose <- generate.dose(tmpconc)
-  myconc <- PKNCAconc(tmpconc, formula = conc ~ time | treatment + ID)
-  mydose <- PKNCAdose(tmpdose, formula = dose ~ time | treatment + ID)
-  mydata <- PKNCAdata(myconc, mydose, intervals = PKNCA.options("single.dose.aucs"))
-  myresult <- pk.nca(mydata)
+  myresult <- generated_nca(2, 1, 0:24, intervals = PKNCA.options("single.dose.aucs"))$result
 
   expect_output(
     print(summary(myresult)),
@@ -307,12 +287,7 @@ test_that("print.summary_PKNCAresults works", {
 })
 
 test_that("print.summary_PKNCAresults supports caption_prefix", {
-  tmpconc <- generate.conc(2, 1, 0:24)
-  tmpdose <- generate.dose(tmpconc)
-  myconc <- PKNCAconc(tmpconc, formula = conc ~ time | treatment + ID)
-  mydose <- PKNCAdose(tmpdose, formula = dose ~ time | treatment + ID)
-  mydata <- PKNCAdata(myconc, mydose, intervals = PKNCA.options("single.dose.aucs"))
-  myresult <- pk.nca(mydata)
+  myresult <- generated_nca(2, 1, 0:24, intervals = PKNCA.options("single.dose.aucs"))$result
   
   expect_output(
     print(summary(myresult, caption_prefix = "Summary:")),
@@ -366,12 +341,10 @@ test_that("the not calculated abbreviation is described in the caption only when
 
 test_that("summary pretty_name control", {
   skip_if_not_installed("units", minimum_version = "1.1-0")
-  tmpconc <- generate.conc(2, 1, 0:24)
-  tmpdose <- generate.dose(tmpconc)
-  myconc <- PKNCAconc(tmpconc, formula = conc ~ time | treatment + ID)
-  mydose <- PKNCAdose(tmpdose, formula = dose ~ time | treatment + ID)
-  mydata <- PKNCAdata(myconc, mydose, intervals = PKNCA.options("single.dose.aucs"))
-  myresult <- pk.nca(mydata)
+  gen <- generated_nca(2, 1, 0:24, intervals = PKNCA.options("single.dose.aucs"))
+  myconc <- gen$conc
+  mydose <- gen$dose
+  myresult <- gen$result
 
   d_units_orig <- pknca_units_table(concu = "ng/mL", doseu = "mg", amountu = "mg", timeu = "hr")
   d_units_std <-
@@ -462,6 +435,7 @@ test_that("summary pretty_name control", {
 })
 
 test_that("roundingSummarize", {
+  local_interval_cols()
   expect_error(
     roundingSummarize(1, "foo"),
     regexp = "foo is not in the summarization instructions from PKNCA.set.summary"
@@ -471,14 +445,6 @@ test_that("roundingSummarize", {
   expect_equal(roundingSummarize(1.2345, "lambda.z.n.points"), "1.2")
   PKNCA.set.summary(name = "lambda.z.n.points", description = "not a real parameter", point = mean, spread = sd, rounding = list(round = 1))
   expect_equal(roundingSummarize(1.2345, "lambda.z.n.points"), "1.2")
-
-  # reset it
-  PKNCA.set.summary(
-    name = "lambda.z.n.points",
-    description = "median and range",
-    point = business.median,
-    spread = business.range
-  )
 })
 
 test_that("PKNCAresults summary counts N and n", {
@@ -668,17 +634,16 @@ test_that("the deprecated sparse_auclast is summarized with sparse_auc_se (#170)
 })
 
 test_that("summary() joins ordered factor groups whose levels differ between the data and the intervals", {
-  ord <- function(x, levels) factor(x, levels = levels, ordered = TRUE)
   d_conc <-
     data.frame(
-      subject = ord(rep(c("a", "b"), each = 4), c("b", "a")),
+      subject = ordered(rep(c("a", "b"), each = 4), levels = c("b", "a")),
       time = rep(c(0, 1, 2, 4), 2),
       conc = c(0, 4, 2, 1, 0, 3, 2, 1)
     )
-  d_dose <- data.frame(subject = ord(c("a", "b"), c("c", "b", "a")), time = 0, dose = 10)
+  d_dose <- data.frame(subject = ordered(c("a", "b"), levels = c("c", "b", "a")), time = 0, dose = 10)
   d_interval <-
     data.frame(
-      subject = ord(c("a", "b"), c("a", "b", "d")),
+      subject = ordered(c("a", "b"), levels = c("a", "b", "d")),
       start = 0, end = 4, cmax = TRUE, auclast = TRUE
     )
   o_nca <-
@@ -706,10 +671,7 @@ test_that("summary() refuses a not_calculated or not_requested that is not one s
   expect_error(summary(o_nca, not_requested = character(0)), class = "pknca_error_summary_string_invalid")
   # NA is a string here:  the cell is NA
   expect_s3_class(summary(o_nca, not_calculated = NA_character_), "summary_PKNCAresults")
-  original <- PKNCA.set.summary()$cmax
-  withr::defer(
-    PKNCA.set.summary(name = "cmax", description = original$description, point = original$point, spread = original$spread, rounding = original$rounding)
-  )
+  local_interval_cols()
   PKNCA.set.summary(name = "cmax", description = "two values", point = range, spread = stats::sd)
   expect_error(summary(o_nca), class = "pknca_error_summary_point_invalid")
 })
@@ -860,9 +822,8 @@ test_that("summary.PKNCAresults includes normalized parameters", {
 })
 
 test_that("summary.PKNCAresults() respects max.missing from PKNCAdata options and global options", {
-  old_max_missing <- PKNCA.options("max.missing")
-  withr::defer(PKNCA.options(max.missing = old_max_missing))
-  PKNCA.options(max.missing = 0.5)
+  local_pknca_options(max.missing = 0.5)
+  local_interval_cols()
 
   d_conc <- data.frame(
     Subject = 1:10,
@@ -925,16 +886,6 @@ test_that("summary.PKNCAresults() respects max.missing from PKNCAdata options an
   # Custom summary function with explicit max.missing wins over analysis options;
   # plain functions without an options formal still run
   PKNCA.options(max.missing = 0.5)
-  orig_cmax <- PKNCA.set.summary()$cmax
-  withr::defer(
-    PKNCA.set.summary(
-      name = "cmax",
-      description = orig_cmax$description,
-      point = orig_cmax$point,
-      spread = orig_cmax$spread,
-      rounding = orig_cmax$rounding
-    )
-  )
   PKNCA.set.summary(
     name = "cmax",
     description = "arithmetic mean",
@@ -951,9 +902,8 @@ user_wrap_business_mean <- function(x, ...) {
 }
 
 test_that("summary.PKNCAresults() merges PKNCAdata options over current global options", {
-  old_max_missing <- PKNCA.options("max.missing")
-  withr::defer(PKNCA.options(max.missing = old_max_missing))
-  PKNCA.options(max.missing = 0.5)
+  local_pknca_options(max.missing = 0.5)
+  local_interval_cols()
 
   d_conc <- data.frame(
     Subject = 1:10,
@@ -1050,16 +1000,6 @@ test_that("summary.PKNCAresults() merges PKNCAdata options over current global o
 
   # User summary function wrapping business.mean() without an options formal
   # runs without error and reads global max.missing
-  orig_cmax <- PKNCA.set.summary()$cmax
-  withr::defer(
-    PKNCA.set.summary(
-      name = "cmax",
-      description = orig_cmax$description,
-      point = orig_cmax$point,
-      spread = orig_cmax$spread,
-      rounding = orig_cmax$rounding
-    )
-  )
   PKNCA.set.summary(
     name = "cmax",
     description = "arithmetic mean",
@@ -1073,8 +1013,7 @@ test_that("summary.PKNCAresults() merges PKNCAdata options over current global o
 })
 
 test_that("pk.nca(as_PKNCAdata(res)) keeps summary() responsive to global max.missing", {
-  old_max_missing <- PKNCA.options("max.missing")
-  withr::defer(PKNCA.options(max.missing = old_max_missing))
+  local_pknca_options()
 
   d_conc <- data.frame(
     Subject = 1:10,
@@ -1154,10 +1093,7 @@ test_that("summary() and CDISC PPGRPID read keep_interval_cols from calculation 
 })
 
 test_that("summary() preserves global keep_interval_cols", {
-  saved_opts <- PKNCA.options()
-  withr::defer(do.call(PKNCA.options, saved_opts))
-  PKNCA.options(default = TRUE)
-  PKNCA.options(keep_interval_cols = "visit")
+  local_pknca_options(.default = TRUE, keep_interval_cols = "visit")
 
   d_conc <- data.frame(
     Subject = c(1, 1, 1, 2, 2, 2),

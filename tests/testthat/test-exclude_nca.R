@@ -641,24 +641,6 @@ test_that("exclusion rules do not load testthat", {
   expect_equal(utils::tail(out, 1), "FALSE")
 })
 
-# Collect the conditions of one class while evaluating an expression
-collect_conditions <- function(expr, class) {
-  acc <- new.env(parent = emptyenv())
-  acc$conditions <- list()
-  value <-
-    withCallingHandlers(
-      expr,
-      condition = function(cnd) {
-        if (inherits(cnd, class)) {
-          acc$conditions[[length(acc$conditions) + 1]] <- cnd
-          if (inherits(cnd, "warning")) invokeRestart("muffleWarning")
-          if (inherits(cnd, "message")) invokeRestart("muffleMessage")
-        }
-      }
-    )
-  list(value = value, conditions = acc$conditions)
-}
-
 # The main fixture's Tmax values 1, 1, 2, 2, 2, and 8 have quartiles 1.25 and
 # 2:  the inner fences are 0.125 and 3.125 hours (widened 10% to 0.1125 and
 # 3.4375), and the outer fences -1 and 4.25 hours (0 and 4.675 after limiting
@@ -1640,30 +1622,13 @@ test_that("exclude_nca_tmax_coverage checks each imputation method of a split in
   )
 })
 
-pknca_test_excl_by_route <- function(auc) {
-  auc * 2
-}
-
 test_that("exclude_nca_max.aucinf.pext excludes a route-switching parameter on both infusions and boluses", {
-  local_interval_cols()
-  assign("pknca_test_excl_by_route", pknca_test_excl_by_route, envir = globalenv())
-  withr::defer(rm("pknca_test_excl_by_route", envir = globalenv()))
-
-  add.interval.col(
+  local_by_route_param(
     "pknca_test_excl_br",
-    FUN = "pknca_test_excl_by_route",
-    values = c(FALSE, TRUE),
-    unit_type = "auc",
+    plain = "aucinf.obs",
+    iv_bolus = "aucivinf.obs",
     pretty_name = "Test excl by route",
-    desc = "Test excl by route",
-    formalsmap = list(auc = "aucinf.obs"),
-    depends = "aucinf.obs",
-    by_route = list(
-      iv_bolus = list(
-        formalsmap = list(auc = "aucivinf.obs"),
-        depends = "aucivinf.obs"
-      )
-    )
+    desc = "Test excl by route"
   )
 
   rule <- exclude_nca_max.aucinf.pext(20)
