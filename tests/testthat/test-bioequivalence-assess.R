@@ -346,17 +346,23 @@ test_that(".be_isc errors when it cannot be estimated", {
   part_seq <- work
   part_seq$.sequence[part_seq$.subject == "3"] <- NA
   expect_error(.be_isc(part_seq, "R", "T"), class = "pknca_error_be_isc_sequence_missing")
+  expect_error(.be_isc(part_seq, "R", "T"), class = "pknca_error_be_not_estimable")
   expect_identical(.be_isc_or_na(part_seq, "R", "T"), .be_isc_na())
   # One subject per sequence leaves no degrees of freedom.
   expect_error(
     .be_isc(work[work$.subject %in% c("1", "2"), ], "R", "T"),
     class = "pknca_error_be_isc_insufficient"
   )
+  expect_error(
+    .be_isc(work[work$.subject %in% c("1", "2"), ], "R", "T"),
+    class = "pknca_error_be_not_estimable"
+  )
   # Subject 3 is in sequence TRTR; one of its rows says RTRT.
   mixed <- work
   mixed$.sequence <- as.character(mixed$.sequence)
   mixed$.sequence[which(mixed$.subject == "3")[1]] <- "RTRT"
   expect_error(.be_isc(mixed, "R", "T"), class = "pknca_error_be_isc_sequence_inconsistent")
+  expect_error(.be_isc(mixed, "R", "T"), class = "pknca_error_be_not_estimable")
   expect_identical(.be_isc_or_na(mixed, "R", "T"), .be_isc_na())
   # be_assess() rejects a missing sequence in be_dataset(), before any model
   # could drop the row, for every regulator.
@@ -1847,6 +1853,12 @@ test_that("contrast helpers handle non-default contrasts, aliasing, and degenera
       class = "pknca_error_be_trt_not_estimable"
     )
   )
+  expect_no_warning(
+    expect_error(
+      be_assess(d_alias, "treatment", "0", "auclast", model_type = "anova"),
+      class = "pknca_error_be_not_estimable"
+    )
+  )
   w_alias <- data.frame(
     .subject = factor(d_alias$subject),
     .sequence = factor(d_alias$sequence),
@@ -1865,8 +1877,33 @@ test_that("contrast helpers handle non-default contrasts, aliasing, and degenera
     class = "pknca_error_be_trt_not_estimable"
   )
   expect_error(
+    .be_trt_contrast(m_sas, "missing", "0"),
+    class = "pknca_error_be_not_estimable"
+  )
+  expect_error(
+    .be_trt_contrast_vec(stats::terms(m_sas), w, "1", "missing"),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+  expect_error(
+    .be_trt_contrast_vec(stats::terms(m_sas), w, "1", "missing"),
+    class = "pknca_error_be_not_estimable"
+  )
+  expect_error(
     .be_trt_contrast_vec(stats::terms(m_sas), w[0, , drop = FALSE], "1", "0"),
     class = "pknca_error_be_trt_not_estimable"
+  )
+  expect_error(
+    .be_trt_contrast_vec(stats::terms(m_sas), w[0, , drop = FALSE], "1", "0"),
+    class = "pknca_error_be_not_estimable"
+  )
+  w_no_trt <- w[, setdiff(names(w), ".trt"), drop = FALSE]
+  expect_error(
+    .be_trt_contrast_vec(stats::terms(m_sas), w_no_trt, "1", "0"),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+  expect_error(
+    .be_trt_contrast_vec(stats::terms(m_sas), w_no_trt, "1", "0"),
+    class = "pknca_error_be_not_estimable"
   )
   expect_true(.be_contrast_estimable(matrix(0, 2, 2), c(0, 0), integer(0)))
   expect_false(.be_contrast_estimable(matrix(0, 2, 2), c(0, 1), integer(0)))
@@ -1935,7 +1972,11 @@ be_failing_lmer_fit_single <- function(ds_ep, model_type = c("lmer", "nlme", "an
                                        real_fit_single = NULL) {
   model_type <- match.arg(model_type)
   if (identical(model_type, "lmer")) {
-    .be_abort_lmer_failed(simpleError("mocked lmer failure"), ds_ep)
+    .be_abort_model_failed(
+      simpleError("mocked lmer failure"), ds_ep,
+      model = "The mixed model (lme4::lmer())",
+      class = "pknca_error_be_lmer_failed"
+    )
   }
   real_fit_single(
     ds_ep, model_type = model_type, scaling = scaling, comparison = comparison
@@ -2246,6 +2287,7 @@ test_that("crossover anova stops with pknca_error_be_lmer_failed when the lmer f
     be_assess(d_2x2, "treatment", "R", "auclast", regulator = "ABE", model_type = "anova"),
     class = "pknca_error_be_lmer_failed"
   )
+  expect_s3_class(err, "pknca_error_be_model_failed")
   expect_s3_class(err, "pknca_error_be_not_estimable")
   expect_match(conditionMessage(err$parent), "mocked lmer failure", fixed = TRUE)
 })
@@ -3166,6 +3208,10 @@ test_that("be_fit_model_single anova and isc preserve fit$model and degenerate-a
     be_extract_param(fit_deg, ds_deg, alpha = 0.10, comparison = "all_arms"),
     class = "pknca_error_be_trt_not_estimable"
   )
+  expect_error(
+    be_extract_param(fit_deg, ds_deg, alpha = 0.10, comparison = "all_arms"),
+    class = "pknca_error_be_not_estimable"
+  )
 
   # Single-sequence 2x2 crossover (treatment aliased with period) fits at fit
   # time with .logval ~ .period + .trt and fails at extraction time without
@@ -3187,6 +3233,12 @@ test_that("be_fit_model_single anova and isc preserve fit$model and degenerate-a
     expect_error(
       be_extract_param(fit_1seq, ds_1seq, alpha = 0.10),
       class = "pknca_error_be_trt_not_estimable"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      be_extract_param(fit_1seq, ds_1seq, alpha = 0.10),
+      class = "pknca_error_be_not_estimable"
     )
   )
 })
@@ -3443,6 +3495,13 @@ test_that(".be_anova_fit handles crossover covariates through the non-reuse path
     ),
     class = "pknca_error_be_covariate_aliased"
   )
+  expect_error(
+    be_assess(
+      d_seq, "treatment", "R", "auclast",
+      regulator = "ABE", model_type = "anova", covariates = "SEQ_COPY"
+    ),
+    class = "pknca_error_be_not_estimable"
+  )
 
   # Degenerate inputs to .be_anova_fit().
   ds <- be_dataset(d_2x2, "treatment", "R", "auclast")
@@ -3452,6 +3511,10 @@ test_that(".be_anova_fit handles crossover covariates through the non-reuse path
     class = "pknca_error_be_trt_not_estimable"
   )
   expect_s3_class(err_empty, "pknca_error_be_not_estimable")
+  expect_error(
+    .be_anova_fit(w[0L, , drop = FALSE], reference_value = "R"),
+    class = "pknca_error_be_not_estimable"
+  )
 
   w_na <- w
   w_na$.logval <- NA_real_
@@ -4068,14 +4131,54 @@ test_that("multi-arm degenerate cases behave consistently under pairwise and all
   # pknca_error_be_covariate_constant.
   d_const <- d_par
   d_const$SITE <- ifelse(d_const$treatment == "T2", "B", "A")
-  expect_error(
+  err_const <- expect_error(
     be_assess(d_const, "treatment", "R", "auclast", covariates = "SITE", comparison = "pairwise"),
     class = "pknca_error_be_covariate_constant"
   )
+  expect_s3_class(err_const, "pknca_error_be_not_estimable")
   expect_error(
     be_assess(d_const, "treatment", "R", "auclast", covariates = "SITE", comparison = "all_arms"),
     class = "pknca_error_be_covariate_aliased"
   )
+})
+
+test_that("multi-arm crossover with one endpoint missing a test arm succeeds across model types", {
+  skip_if_no_be_mixed()
+  skip_if_not_installed("nlme")
+
+  withr::local_seed(1)
+  d <- expand.grid(
+    subject = 1:9,
+    period = 1:3,
+    PPTESTCD = c("cmax", "auclast")
+  )
+  d$PPTESTCD <- as.character(d$PPTESTCD)
+  d$treatment <- c("R", "T1", "T2")[(d$subject + d$period) %% 3 + 1]
+  d$PPORRES <- exp(stats::rnorm(nrow(d), 3, 0.1))
+  d <- d[!(d$PPTESTCD == "auclast" & d$treatment == "T2"), ]
+
+  for (mt in c("lmer", "anova", "isc", "nlme")) {
+    expect_no_warning(
+      expect_warning(
+        res <- suppressMessages(
+          be_assess(
+            d,
+            reference_col = "treatment",
+            reference_value = "R",
+            endpoints = c("cmax", "auclast"),
+            subject = "subject",
+            model_type = mt
+          )
+        ),
+        class = "pknca_warning_be_units_missing"
+      )
+    )
+    expect_identical(res$endpoint, c("cmax", "cmax", "auclast"), label = mt)
+    expect_identical(res$test, c("T1", "T2", "T1"), label = mt)
+    expect_true(all(is.finite(res$gmr_percent)), label = mt)
+    expect_true(all(is.finite(res$ci_lower)), label = mt)
+    expect_true(all(is.finite(res$ci_upper)), label = mt)
+  }
 })
 
 test_that("direct be_fit_model_single() and be_extract_param() follow comparison on 3-arm data", {

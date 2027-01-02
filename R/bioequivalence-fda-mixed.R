@@ -25,8 +25,9 @@
 # residual variance is fixed at zero, which leaves the likelihood, the
 # estimates, and their variance unchanged.
 #
-# Every error raised here has the class `pknca_error_be_fda_model`, so callers
-# can defer it until a decision needs the model.
+# Every error raised here has the class `pknca_error_be_fda_model` (inheriting
+# `pknca_error_be_not_estimable`), so callers can defer it until a decision
+# needs the model.
 #
 # Parameter scales: `theta` holds the natural covariance parameters (the lower
 # triangle of G by column, then the residual variance of each replicated
@@ -58,7 +59,8 @@
       ),
       class = c(
         "pknca_error_be_fda_model_aliased",
-        "pknca_error_be_fda_model"
+        "pknca_error_be_fda_model",
+        "pknca_error_be_not_estimable"
       )
     )
   }
@@ -342,10 +344,14 @@
         "The FDA mixed model has %d covariance parameters but only %d residual degrees of freedom.",
         n_par, length(d$y) - ncol(d$X)
       ),
-      class = c("pknca_error_be_fda_model_insufficient", "pknca_error_be_fda_model")
+      class = c(
+        "pknca_error_be_fda_model_insufficient",
+        "pknca_error_be_fda_model",
+        "pknca_error_be_not_estimable"
+      )
     )
   }
-  best <- .be_fda_optimize(d)
+  best <- .be_fda_optimize(d, ds_ep = ds_ep)
   theta <- .be_fda_theta(best$par, d)
   .be_fda_check_variances(theta, d)
   if (max(abs(.be_fda_objective_grad(best$par, d))) > 1e-3 * max(1, abs(best$value))) {
@@ -370,7 +376,11 @@
   if (is.null(cov_par)) {
     rlang::abort(
       "The information matrix of the FDA mixed model is singular, so its Satterthwaite degrees of freedom are not available.",
-      class = c("pknca_error_be_fda_model_singular", "pknca_error_be_fda_model")
+      class = c(
+        "pknca_error_be_fda_model_singular",
+        "pknca_error_be_fda_model",
+        "pknca_error_be_not_estimable"
+      )
     )
   }
   contrasts <- list()
@@ -384,7 +394,11 @@
     if (!is.finite(df) || df <= 0) {
       rlang::abort(
         sprintf("The Satterthwaite degrees of freedom of the FDA mixed model are not positive (%g).", df),
-        class = c("pknca_error_be_fda_model_df", "pknca_error_be_fda_model")
+        class = c(
+          "pknca_error_be_fda_model_df",
+          "pknca_error_be_fda_model",
+          "pknca_error_be_not_estimable"
+        )
       )
     }
     contrasts[[tl]] <- list(
@@ -399,18 +413,38 @@
 # Maximize the REML log-likelihood from two starting points (high and zero
 # between-subject correlation) and return the better optim() result.  Stops
 # unless a fit converged to a finite likelihood.
-.be_fda_optimize <- function(d) {
+.be_fda_optimize <- function(d, ds_ep = NULL) {
   best <- NULL
+  last_err <- NULL
   for (rho in c(0.9, 0)) {
-    opt <- stats::optim(
-      .be_fda_start(d, rho), .be_fda_objective, .be_fda_objective_grad, d = d,
-      method = "BFGS", control = list(maxit = 2000, reltol = 1e-14)
+    opt <- tryCatch(
+      stats::optim(
+        .be_fda_start(d, rho), .be_fda_objective, .be_fda_objective_grad,
+        d = d, method = "BFGS", control = list(maxit = 2000, reltol = 1e-14)
+      ),
+      error = identity
     )
-    if (opt$convergence == 0 && opt$value < .Machine$double.xmax && (is.null(best) || opt$value < best$value)) {
+    if (inherits(opt, "error")) {
+      last_err <- opt
+      next
+    }
+    if (
+      opt$convergence == 0 &&
+        opt$value < .Machine$double.xmax &&
+        (is.null(best) || opt$value < best$value)
+    ) {
       best <- opt
     }
   }
   if (is.null(best)) {
+    if (!is.null(last_err)) {
+      .be_abort_model_failed(
+        last_err, ds_ep,
+        model = "The FDA mixed model (stats::optim())",
+        class = "pknca_error_be_fda_model_failed",
+        extra_classes = "pknca_error_be_fda_model"
+      )
+    }
     .be_fda_abort_convergence()
   }
   best
@@ -419,7 +453,11 @@
 .be_fda_abort_convergence <- function() {
   rlang::abort(
     "The REML fit of the FDA mixed model did not converge.",
-    class = c("pknca_error_be_fda_model_convergence", "pknca_error_be_fda_model")
+    class = c(
+      "pknca_error_be_fda_model_convergence",
+      "pknca_error_be_fda_model",
+      "pknca_error_be_not_estimable"
+    )
   )
 }
 
@@ -437,7 +475,11 @@
         "The within-subject variance of formulation(s) %s is zero, so the FDA mixed model is degenerate.",
         paste(d$levels[d$replicated][zero], collapse = ", ")
       ),
-      class = c("pknca_error_be_fda_model_degenerate", "pknca_error_be_fda_model")
+      class = c(
+        "pknca_error_be_fda_model_degenerate",
+        "pknca_error_be_fda_model",
+        "pknca_error_be_not_estimable"
+      )
     )
   }
   invisible(theta)

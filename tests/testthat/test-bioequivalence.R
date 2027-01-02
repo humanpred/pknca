@@ -269,21 +269,39 @@ test_that("a mixed model that lme4 cannot fit is a comparison that cannot be est
     fixed = TRUE,
     class = "pknca_error_be_lmer_failed"
   )
+  expect_s3_class(err, "pknca_error_be_model_failed")
   expect_s3_class(err, "pknca_error_be_not_estimable")
   expect_identical(conditionMessage(err$parent), "objective in x0 returns NA")
-  # be_compare() raises it when every framework fails with it.
-  expect_error(
+  # be_compare() raises it when every framework fails with it, keeping classes
+  # and parent intact.
+  err_cmp <- expect_error(
     expect_warning(
       be_compare(d_two, reference_col = "form", reference_value = "R", endpoints = "auclast", regulators = "ABE"),
       class = "pknca_warning_be_skipped_framework"
     ),
-    class = "pknca_error_be_not_estimable"
+    class = "pknca_error_be_lmer_failed"
   )
+  expect_s3_class(err_cmp, "pknca_error_be_model_failed")
+  expect_s3_class(err_cmp, "pknca_error_be_not_estimable")
+  expect_identical(conditionMessage(err_cmp$parent), "objective in x0 returns NA")
   # The classed errors of the model formula keep their own class.
   d <- make_be_df()
   d$ARM <- d$form
   expect_error(
     be_assess(d, reference_col = "form", reference_value = "R", endpoints = "auclast", covariates = "ARM"),
+    class = "pknca_error_be_covariate_aliased"
+  )
+  expect_error(
+    be_assess(d, reference_col = "form", reference_value = "R", endpoints = "auclast", covariates = "ARM"),
+    class = "pknca_error_be_not_estimable"
+  )
+  expect_error(
+    suppressWarnings(
+      be_compare(
+        d, reference_col = "form", reference_value = "R", endpoints = "auclast",
+        regulators = c("ABE", "descriptive"), covariates = "ARM"
+      )
+    ),
     class = "pknca_error_be_covariate_aliased"
   )
 })
@@ -585,17 +603,97 @@ test_that("be_dataset validates covariates", {
     class = "pknca_error_be_covariate_design_col"
   )
   d$WT[3] <- NA
-  expect_error(
+  err_na <- expect_error(
     be_dataset(d, "treatment", "R", "auclast", covariates = "WT"),
+    regexp = "^Covariate\\(s\\) WT have missing values in rows that would be analyzed\\.$",
     class = "pknca_error_be_covariate_missing"
   )
-  # a missing covariate on a row that is dropped (missing value) is not an error
+  expect_false(inherits(err_na, "pknca_error_be_covariate_not_finite"))
+  expect_false(inherits(err_na, "pknca_error_be_not_estimable"))
+
+  # Non-finite numeric covariates (Inf, -Inf, NaN) in analyzed rows stop with
+  # pknca_error_be_covariate_not_finite (inheriting
+  # pknca_error_be_covariate_missing, not pknca_error_be_not_estimable).
+  for (bad_val in c(Inf, -Inf, NaN)) {
+    d_nf <- generate_be_parallel()
+    d_nf$WT[3] <- bad_val
+    err_nf <- expect_error(
+      be_assess(d_nf, "treatment", "R", "auclast", covariates = "WT"),
+      regexp = "^Covariate\\(s\\) WT have values that are not finite in rows that would be analyzed\\.$",
+      class = "pknca_error_be_covariate_not_finite"
+    )
+    expect_s3_class(err_nf, "pknca_error_be_covariate_missing")
+    expect_false(inherits(err_nf, "pknca_error_be_not_estimable"))
+  }
+
+  # Non-finite values in numeric-backed S3 covariates (Date, POSIXct, difftime)
+  # stop with pknca_error_be_covariate_not_finite rather than failing in qr().
+  d_date <- generate_be_parallel()
+  d_date$VISIT_DATE <- as.Date("2025-01-01") + seq_len(nrow(d_date))
+  d_date$VISIT_DATE[3] <- as.Date(Inf, origin = "1970-01-01")
+  err_date <- expect_error(
+    be_dataset(d_date, "treatment", "R", "auclast", covariates = "VISIT_DATE"),
+    regexp = "^Covariate\\(s\\) VISIT_DATE have values that are not finite in rows that would be analyzed\\.$",
+    class = "pknca_error_be_covariate_not_finite"
+  )
+  expect_s3_class(err_date, "pknca_error_be_covariate_missing")
+  expect_false(inherits(err_date, "pknca_error_be_not_estimable"))
+
+  d_dt <- generate_be_parallel()
+  d_dt$ELAPSED <- as.difftime(seq_len(nrow(d_dt)), units = "hours")
+  d_dt$ELAPSED[3] <- as.difftime(Inf, units = "hours")
+  err_dt <- expect_error(
+    be_dataset(d_dt, "treatment", "R", "auclast", covariates = "ELAPSED"),
+    regexp = "^Covariate\\(s\\) ELAPSED have values that are not finite in rows that would be analyzed\\.$",
+    class = "pknca_error_be_covariate_not_finite"
+  )
+  expect_s3_class(err_dt, "pknca_error_be_covariate_missing")
+  expect_false(inherits(err_dt, "pknca_error_be_not_estimable"))
+
+  # Degenerate and typed inputs to .be_covariate_issue(): empty, single-value,
+  # POSIXct, Date NA, and factor codes.
+  expect_identical(.be_covariate_issue(numeric(0)), "ok")
+  expect_identical(.be_covariate_issue(as.Date(character(0))), "ok")
+  expect_identical(.be_covariate_issue(1), "ok")
+  expect_identical(.be_covariate_issue(NA_real_), "missing")
+  expect_identical(.be_covariate_issue(Inf), "not_finite")
+  expect_identical(.be_covariate_issue(as.Date(c("2025-01-01", NA))), "missing")
+  expect_identical(
+    .be_covariate_issue(as.POSIXct(c(1, -Inf), origin = "1970-01-01", tz = "UTC")),
+    "not_finite"
+  )
+  expect_identical(.be_covariate_issue(factor(c("a", "b"))), "ok")
+  expect_identical(.be_covariate_issue(factor(c("a", NA))), "missing")
+
+  # Mixed missing and non-finite covariates report both covariate names.
+  d_mix <- generate_be_parallel()
+  d_mix$AGE <- seq_len(nrow(d_mix))
+  d_mix$WT[2] <- NA
+  d_mix$AGE[4] <- Inf
+  err_mix <- expect_error(
+    be_dataset(d_mix, "treatment", "R", "auclast", covariates = c("WT", "AGE")),
+    regexp = "^Covariate\\(s\\) WT, AGE have missing values or values that are not finite in rows that would be analyzed\\.$",
+    class = "pknca_error_be_covariate_not_finite"
+  )
+  expect_s3_class(err_mix, "pknca_error_be_covariate_missing")
+  expect_false(inherits(err_mix, "pknca_error_be_not_estimable"))
+
+  # A missing or non-finite covariate on a row that is dropped (missing value)
+  # is not an error.
   d$PPORRES[3] <- NA
   expect_s3_class(be_dataset(d, "treatment", "R", "auclast", covariates = "WT"), "be_dataset")
+  d_drop_inf <- generate_be_parallel()
+  d_drop_inf$WT[3] <- Inf
+  d_drop_inf$PPORRES[3] <- NA
+  expect_s3_class(
+    be_dataset(d_drop_inf, "treatment", "R", "auclast", covariates = "WT"),
+    "be_dataset"
+  )
   # nor is one on a row of an endpoint that is not analyzed
   d_cmax <- generate_be_parallel()
   d_cmax$PPTESTCD <- "cmax"
   d_cmax$WT[5] <- NA
+  d_cmax$WT[6] <- Inf
   expect_s3_class(
     be_dataset(rbind(generate_be_parallel(), d_cmax), "treatment", "R", "auclast", covariates = "WT"),
     "be_dataset"
@@ -605,10 +703,11 @@ test_that("be_dataset validates covariates", {
 test_that("a covariate with a single value is an error", {
   d <- generate_be_parallel()
   d$SITE <- "A"
-  expect_error(
+  err <- expect_error(
     be_assess(d, "treatment", "R", "auclast", covariates = "SITE"),
     class = "pknca_error_be_covariate_constant"
   )
+  expect_s3_class(err, "pknca_error_be_not_estimable")
 })
 
 test_that("a covariate aliased with treatment is an error, not a silent NA", {
@@ -636,11 +735,37 @@ test_that("the fixed-effects contrast refuses a treatment nested within subject"
     be_assess(d, "treatment", "R", "auclast", model_type = "anova"),
     class = "pknca_error_be_trt_not_estimable"
   )
+  expect_error(
+    be_assess(d, "treatment", "R", "auclast", model_type = "anova"),
+    class = "pknca_error_be_not_estimable"
+  )
   ds <- be_dataset(d, "treatment", "R", "auclast")
   fit <- be_fit_model_single(ds$data, "anova", scaling = FALSE)
   expect_error(
     be_extract_param(fit, ds$data, alpha = 0.1),
     class = "pknca_error_be_trt_not_estimable"
+  )
+  expect_error(
+    be_extract_param(fit, ds$data, alpha = 0.1),
+    class = "pknca_error_be_not_estimable"
+  )
+  expect_error(
+    suppressWarnings(
+      be_compare(
+        d, "treatment", "R", "auclast",
+        regulators = c("ABE", "descriptive"), model_type = "anova"
+      )
+    ),
+    class = "pknca_error_be_trt_not_estimable"
+  )
+  expect_error(
+    suppressWarnings(
+      be_compare(
+        d, "treatment", "R", "auclast",
+        regulators = c("ABE", "descriptive"), model_type = "anova"
+      )
+    ),
+    class = "pknca_error_be_not_estimable"
   )
 })
 
@@ -977,6 +1102,7 @@ test_that("an intra-subject-contrast regulator errors when no subject has both f
   p <- be_extract_param(be_fit_model_single(ds$data, "anova", scaling = FALSE), ds$data)
   p$endpoint <- "auclast"
   expect_error(be_table(p, "FDA"), class = "pknca_error_be_isc_insufficient")
+  expect_error(be_table(p, "FDA"), class = "pknca_error_be_not_estimable")
 })
 
 test_that("be_design counts test replication per test formulation", {
@@ -1742,28 +1868,61 @@ test_that("be_design handles dropouts, unbalanced partial replicates, and NA per
   expect_identical(des_natrt$feasible, f_full)
 })
 
-test_that(".be_abort_lmer_failed re-signals pknca_error_* conditions with rlang::cnd_signal()", {
+test_that(".be_abort_model_failed re-signals pknca_error_* and wraps model errors", {
   ds_ep <- data.frame(PPTESTCD = "auclast", stringsAsFactors = FALSE)
   cnd_pknca <- rlang::error_cnd(
     class = "pknca_error_be_covariate_aliased",
     message = "covariate aliased"
   )
   err_pass <- expect_error(
-    PKNCA:::.be_abort_lmer_failed(cnd_pknca, ds_ep),
+    PKNCA:::.be_abort_model_failed(
+      cnd_pknca, ds_ep,
+      model = "The mixed model (lme4::lmer())",
+      class = "pknca_error_be_lmer_failed"
+    ),
     regexp = "covariate aliased",
     fixed = TRUE,
     class = "pknca_error_be_covariate_aliased"
   )
   expect_false(inherits(err_pass, "pknca_error_be_lmer_failed"))
+  expect_false(inherits(err_pass, "pknca_error_be_model_failed"))
 
   cnd_other <- simpleError("singularity failure")
   err_wrap <- expect_error(
-    PKNCA:::.be_abort_lmer_failed(cnd_other, ds_ep),
-    regexp = "endpoint auclast could not be fit",
+    PKNCA:::.be_abort_model_failed(
+      cnd_other, ds_ep,
+      model = "The mixed model (lme4::lmer())",
+      class = "pknca_error_be_lmer_failed"
+    ),
+    regexp = "The mixed model (lme4::lmer()) for endpoint auclast could not be fit, so the comparison cannot be estimated.",
+    fixed = TRUE,
     class = "pknca_error_be_lmer_failed"
   )
+  expect_s3_class(err_wrap, "pknca_error_be_model_failed")
   expect_s3_class(err_wrap, "pknca_error_be_not_estimable")
   expect_identical(err_wrap$parent, cnd_other)
+
+  # Without endpoint metadata (NULL, missing PPTESTCD, or NA/empty PPTESTCD),
+  # the message omits "for endpoint ...".
+  for (ds_empty in list(
+    NULL,
+    data.frame(x = 1),
+    data.frame(PPTESTCD = c(NA_character_, ""), stringsAsFactors = FALSE)
+  )) {
+    err_no_ep <- expect_error(
+      PKNCA:::.be_abort_model_failed(
+        cnd_other, ds_empty,
+        model = "The linear model (stats::lm())",
+        class = "pknca_error_be_lm_failed"
+      ),
+      regexp = "The linear model (stats::lm()) could not be fit, so the comparison cannot be estimated.",
+      fixed = TRUE,
+      class = "pknca_error_be_lm_failed"
+    )
+    expect_s3_class(err_no_ep, "pknca_error_be_model_failed")
+    expect_s3_class(err_no_ep, "pknca_error_be_not_estimable")
+    expect_identical(err_no_ep$parent, cnd_other)
+  }
 })
 
 test_that(".be_format_table rounds numeric columns and formats criterion", {
@@ -1875,8 +2034,20 @@ test_that("be_assess warns when treatment is aliased with period and keeps the C
   )
   expect_no_warning(
     expect_error(
+      be_assess(d_1seq, "treatment", "R", "auclast", model_type = "anova"),
+      class = "pknca_error_be_not_estimable"
+    )
+  )
+  expect_no_warning(
+    expect_error(
       be_assess(d_1seq, "treatment", "R", "auclast", model_type = "isc"),
       class = "pknca_error_be_trt_not_estimable"
+    )
+  )
+  expect_no_warning(
+    expect_error(
+      be_assess(d_1seq, "treatment", "R", "auclast", model_type = "isc"),
+      class = "pknca_error_be_not_estimable"
     )
   )
   expect_no_warning(
@@ -2103,18 +2274,20 @@ test_that("be_assess and be_compare warn once on a one-sequence replicate design
     )),
     1L
   )
-  # be_compare() when every regulator fails emits no period-aliasing warning.
+  # be_compare() when every regulator fails re-signals the estimability error
+  # and emits no period-aliasing warning.
   cmp_fail_box <- new.env(parent = emptyenv())
   cmp_fail_box$warnings <- list()
-  expect_error(
+  err_cmp_fail <- expect_error(
     suppressMessages(
       withCallingHandlers(
         be_compare(d_rtrt_lo, "treatment", "R", "cmax", regulators = "FDA"),
         warning = purrr::partial(record_be_warning, box = cmp_fail_box)
       )
     ),
-    class = "pknca_error_be_no_frameworks"
+    class = "pknca_error_be_fda_model_unavailable"
   )
+  expect_s3_class(err_cmp_fail, "pknca_error_be_not_estimable")
   expect_identical(
     sum(vapply(
       cmp_fail_box$warnings, inherits, logical(1),
@@ -2945,4 +3118,419 @@ test_that("be_assess computes finite Satterthwaite df above emmeans 3000-row lim
   p_big <- be_extract_param(be_fit_model_single(ds_big, "lmer"), ds_big)
   expect_true(is.finite(p_big$model_df))
   expect_equal(p_big$model_df, 1598, tolerance = 1e-6)
+})
+
+# Named helpers for mocking emmeans extraction failures without anonymous
+# functions.
+be_mock_emmeans_part_fail <- function(...) {
+  rlang::abort("mocked emmeans summary failure")
+}
+
+be_mock_anova_emmeans_fail <- function(...) {
+  rlang::abort("mocked parallel emmeans failure")
+}
+
+be_mock_covariate_terms_bug <- function(ds) {
+  stop("formula builder defect")
+}
+
+be_mock_model_formula_bug <- function(ds_ep, random) {
+  stop("formula builder defect")
+}
+
+test_that("underlying model-fit and emmeans errors carry pknca_error_be_model_failed and pknca_error_be_not_estimable", {
+  # 1. stats::lm() failure via be_fit_model_anova(), .be_anova_fit(), and
+  #    .be_arm_var() (real failure from Inf response).
+  d_par_inf <- data.frame(
+    subject = 1:10,
+    period = 1L,
+    treatment = rep(c("R", "T"), each = 5L),
+    PPTESTCD = "auclast",
+    PPORRES = c(Inf, 100, 105, 95, 102, 110, 108, 112, 105, 115),
+    PPORRESU = "h*ng/mL",
+    stringsAsFactors = FALSE
+  )
+  err_lm <- expect_error(
+    be_assess(d_par_inf, "treatment", "R", "auclast", model_type = "anova"),
+    regexp = "The linear model (stats::lm()) for endpoint auclast could not be fit, so the comparison cannot be estimated.",
+    fixed = TRUE,
+    class = "pknca_error_be_lm_failed"
+  )
+  expect_s3_class(err_lm, "pknca_error_be_model_failed")
+  expect_s3_class(err_lm, "pknca_error_be_not_estimable")
+  expect_identical(conditionMessage(err_lm$parent), "NA/NaN/Inf in 'y'")
+
+  err_lm_cmp <- expect_error(
+    suppressWarnings(
+      be_compare(
+        d_par_inf, "treatment", "R", "auclast",
+        regulators = c("ABE", "descriptive"), model_type = "anova"
+      )
+    ),
+    class = "pknca_error_be_lm_failed"
+  )
+  expect_s3_class(err_lm_cmp, "pknca_error_be_model_failed")
+  expect_s3_class(err_lm_cmp, "pknca_error_be_not_estimable")
+  expect_identical(conditionMessage(err_lm_cmp$parent), "NA/NaN/Inf in 'y'")
+
+  # Direct .be_anova_fit() with Inf in .logval wraps stats::lm().
+  ds_par_inf <- PKNCA:::.be_prepare_model_data(
+    be_dataset(d_par_inf, "treatment", "R", "auclast")$data
+  )
+  err_anova_fit <- expect_error(
+    PKNCA:::.be_anova_fit(ds_par_inf),
+    class = "pknca_error_be_lm_failed"
+  )
+  expect_s3_class(err_anova_fit, "pknca_error_be_model_failed")
+  expect_s3_class(err_anova_fit, "pknca_error_be_not_estimable")
+  expect_identical(conditionMessage(err_anova_fit$parent), "NA/NaN/Inf in 'y'")
+
+  # be_within_var(model_type = "anova") wraps stats::lm() in .be_arm_var().
+  d_wv_inf <- generate_be_replicate(nsub = 8L, seed = 20240501, design = "full")
+  d_wv_inf$PK[1L] <- Inf
+  err_wv_lm <- expect_error(
+    be_within_var(
+      d_wv_inf, "PK", "subject", "period", "treatment", "R",
+      model_type = "anova"
+    ),
+    regexp = "The linear model (stats::lm()) could not be fit, so the comparison cannot be estimated.",
+    fixed = TRUE,
+    class = "pknca_error_be_lm_failed"
+  )
+  expect_s3_class(err_wv_lm, "pknca_error_be_model_failed")
+  expect_s3_class(err_wv_lm, "pknca_error_be_not_estimable")
+  expect_identical(conditionMessage(err_wv_lm$parent), "NA/NaN/Inf in 'y'")
+
+  # 2. nlme::lme() failure via be_fit_model_nlme() (real failure: single-
+  #    sequence RT where period is aliased with treatment) and via
+  #    be_within_var(model_type = "nlme") (single-sequence TRTR).
+  d_rt <- data.frame(
+    subject = rep(1:12, times = 2L),
+    sequence = "RT",
+    period = rep(1:2, each = 12L),
+    trt = rep(c("alone", "DDI"), each = 12L),
+    PPTESTCD = "auclast",
+    PPORRES = c(
+      95, 102, 88, 110, 99, 105, 92, 108, 101, 97, 104, 96,
+      142, 155, 130, 165, 148, 158, 138, 162, 152, 145, 156, 144
+    ),
+    PPORRESU = "h*ng/mL",
+    stringsAsFactors = FALSE
+  )
+  err_nlme <- expect_error(
+    be_assess(
+      d_rt, "trt", "alone", "auclast",
+      regulator = "descriptive", heteroscedastic = TRUE
+    ),
+    regexp = "The mixed model (nlme::lme()) for endpoint auclast could not be fit, so the comparison cannot be estimated.",
+    fixed = TRUE,
+    class = "pknca_error_be_nlme_failed"
+  )
+  expect_s3_class(err_nlme, "pknca_error_be_model_failed")
+  expect_s3_class(err_nlme, "pknca_error_be_not_estimable")
+  expect_identical(
+    conditionMessage(err_nlme$parent),
+    "Singularity in backsolve at level 0, block 1"
+  )
+
+  err_nlme_cmp <- expect_error(
+    suppressWarnings(
+      be_compare(
+        d_rt, "trt", "alone", "auclast",
+        regulators = c("ABE", "descriptive"), heteroscedastic = TRUE
+      )
+    ),
+    class = "pknca_error_be_nlme_failed"
+  )
+  expect_s3_class(err_nlme_cmp, "pknca_error_be_model_failed")
+  expect_s3_class(err_nlme_cmp, "pknca_error_be_not_estimable")
+  expect_identical(
+    conditionMessage(err_nlme_cmp$parent),
+    "Singularity in backsolve at level 0, block 1"
+  )
+
+  d_trtr <- data.frame(
+    subject = rep(1:6, each = 4L),
+    period = rep(1:4, times = 6L),
+    trt = rep(c("T", "R", "T", "R"), times = 6L),
+    val = c(
+      105, 98, 108, 102, 92, 95, 97, 90, 112, 104, 115, 109,
+      88, 91, 86, 94, 120, 110, 118, 113, 99, 101, 103, 96
+    ),
+    stringsAsFactors = FALSE
+  )
+  err_wv_nlme <- expect_error(
+    be_within_var(
+      d_trtr, "val", "subject", "period", "trt", "R",
+      model_type = "nlme"
+    ),
+    regexp = "The mixed model (nlme::lme()) could not be fit, so the comparison cannot be estimated.",
+    fixed = TRUE,
+    class = "pknca_error_be_nlme_failed"
+  )
+  expect_s3_class(err_wv_nlme, "pknca_error_be_model_failed")
+  expect_s3_class(err_wv_nlme, "pknca_error_be_not_estimable")
+  expect_identical(
+    conditionMessage(err_wv_nlme$parent),
+    "Singularity in backsolve at level 0, block 1"
+  )
+
+  # 3. nlme::gls() failure via be_fit_model_gls() (real failures: period
+  #    aliased with treatment in a parallel study, and constant arm values).
+  d_gls_alias <- data.frame(
+    subject = 1:10,
+    period = rep(1:2, each = 5L),
+    treatment = rep(c("R", "T"), each = 5L),
+    PPTESTCD = "auclast",
+    PPORRES = c(95, 102, 98, 105, 100, 108, 112, 104, 115, 110),
+    PPORRESU = "h*ng/mL",
+    stringsAsFactors = FALSE
+  )
+  err_gls <- expect_error(
+    be_assess(
+      d_gls_alias, "treatment", "R", "auclast",
+      heteroscedastic = TRUE
+    ),
+    regexp = "The generalized least-squares model (nlme::gls()) for endpoint auclast could not be fit, so the comparison cannot be estimated.",
+    fixed = TRUE,
+    class = "pknca_error_be_gls_failed"
+  )
+  expect_s3_class(err_gls, "pknca_error_be_model_failed")
+  expect_s3_class(err_gls, "pknca_error_be_not_estimable")
+  expect_identical(
+    conditionMessage(err_gls$parent),
+    'computed "gls" fit is singular, rank 3'
+  )
+
+  d_gls_const <- data.frame(
+    subject = 1:10,
+    period = 1L,
+    treatment = rep(c("R", "T"), each = 5L),
+    PPTESTCD = "auclast",
+    PPORRES = c(rep(100, 5L), 95, 102, 110, 98, 105),
+    PPORRESU = "h*ng/mL",
+    stringsAsFactors = FALSE
+  )
+  err_gls_const <- expect_error(
+    be_assess(
+      d_gls_const, "treatment", "R", "auclast",
+      heteroscedastic = TRUE
+    ),
+    class = "pknca_error_be_gls_failed"
+  )
+  expect_s3_class(err_gls_const, "pknca_error_be_model_failed")
+  expect_s3_class(err_gls_const, "pknca_error_be_not_estimable")
+  expect_identical(
+    conditionMessage(err_gls_const$parent),
+    "false convergence (8)"
+  )
+
+  err_gls_cmp <- expect_error(
+    suppressWarnings(
+      be_compare(
+        d_gls_alias, "treatment", "R", "auclast",
+        regulators = c("ABE", "descriptive"), heteroscedastic = TRUE
+      )
+    ),
+    class = "pknca_error_be_gls_failed"
+  )
+  expect_s3_class(err_gls_cmp, "pknca_error_be_model_failed")
+  expect_s3_class(err_gls_cmp, "pknca_error_be_not_estimable")
+  expect_identical(
+    conditionMessage(err_gls_cmp$parent),
+    'computed "gls" fit is singular, rank 3'
+  )
+
+  # 4. emmeans extraction failure: real failure via be_extract_param() on a gls
+  #    fit whose covariate column is missing from ds_ep, plus end-to-end
+  #    be_assess() / be_compare() via local_mocked_bindings on internal wrappers.
+  skip_if_not_installed("emmeans")
+  d_gls_cov <- data.frame(
+    subject = 1:6,
+    period = 1L,
+    treatment = rep(c("R", "T"), each = 3L),
+    WT = c(60, 70, 80, 65, 75, 85),
+    PPTESTCD = "auclast",
+    PPORRES = c(100, 105, 110, 115, 120, 125),
+    PPORRESU = "h*ng/mL",
+    stringsAsFactors = FALSE
+  )
+  ds_gls_cov <- be_dataset(
+    d_gls_cov, "treatment", "R", "auclast", covariates = "WT"
+  )$data
+  fit_gls_cov <- be_fit_model_single(ds_gls_cov, model_type = "gls")
+  ds_gls_nocov <- ds_gls_cov[, setdiff(names(ds_gls_cov), ".cov_WT"), drop = FALSE]
+  err_emm_real <- expect_error(
+    be_extract_param(fit_gls_cov, ds_gls_nocov),
+    regexp = "The model summary (emmeans) for endpoint auclast could not be computed, so the comparison cannot be estimated.",
+    fixed = TRUE,
+    class = "pknca_error_be_emmeans_failed"
+  )
+  expect_s3_class(err_emm_real, "pknca_error_be_model_failed")
+  expect_s3_class(err_emm_real, "pknca_error_be_not_estimable")
+  expect_identical(
+    conditionMessage(err_emm_real$parent),
+    "undefined columns selected"
+  )
+
+  d_par_ok <- generate_be_parallel(
+    n_per_arm = 6L, seed = 20260927,
+    effect = c(R = 0, T = log(1.05)), sd = c(R = 0.2, T = 0.2)
+  )
+  local({
+    local_mocked_bindings(.be_emmeans_part_impl = be_mock_emmeans_part_fail)
+    err_emm_gls <- expect_error(
+      be_assess(d_par_ok, "treatment", "R", "auclast", heteroscedastic = TRUE),
+      regexp = "The model summary (emmeans) for endpoint auclast could not be computed, so the comparison cannot be estimated.",
+      fixed = TRUE,
+      class = "pknca_error_be_emmeans_failed"
+    )
+    expect_s3_class(err_emm_gls, "pknca_error_be_model_failed")
+    expect_s3_class(err_emm_gls, "pknca_error_be_not_estimable")
+    expect_identical(
+      conditionMessage(err_emm_gls$parent),
+      "mocked emmeans summary failure"
+    )
+    err_emm_cmp <- expect_error(
+      suppressWarnings(
+        be_compare(
+          d_par_ok, "treatment", "R", "auclast",
+          regulators = c("ABE", "descriptive"), heteroscedastic = TRUE
+        )
+      ),
+      class = "pknca_error_be_emmeans_failed"
+    )
+    expect_s3_class(err_emm_cmp, "pknca_error_be_model_failed")
+    expect_s3_class(err_emm_cmp, "pknca_error_be_not_estimable")
+    expect_identical(
+      conditionMessage(err_emm_cmp$parent),
+      "mocked emmeans summary failure"
+    )
+  })
+  local({
+    local_mocked_bindings(.be_anova_emmeans_arms = be_mock_anova_emmeans_fail)
+    err_emm_par <- expect_error(
+      be_assess(d_par_ok, "treatment", "R", "auclast", model_type = "anova"),
+      regexp = "The model summary (emmeans) for endpoint auclast could not be computed, so the comparison cannot be estimated.",
+      fixed = TRUE,
+      class = "pknca_error_be_emmeans_failed"
+    )
+    expect_s3_class(err_emm_par, "pknca_error_be_model_failed")
+    expect_s3_class(err_emm_par, "pknca_error_be_not_estimable")
+    expect_identical(
+      conditionMessage(err_emm_par$parent),
+      "mocked parallel emmeans failure"
+    )
+  })
+})
+
+test_that("formula-building defects and covariate errors propagate outside model tryCatch wrappers", {
+  d_par <- generate_be_parallel(n_per_arm = 6L, seed = 20260927)
+  ds_par <- PKNCA:::.be_prepare_model_data(
+    be_dataset(d_par, "treatment", "R", "auclast")$data
+  )
+  d_rep <- be_replicate_long(
+    generate_be_replicate(12, 5, "full"), "auclast"
+  )
+  ds_rep <- PKNCA:::.be_prepare_model_data(
+    be_dataset(d_rep, "treatment", "R", "auclast")$data
+  )
+
+  # A defect in formula building must not be wrapped as a model-fit failure.
+  local({
+    local_mocked_bindings(.be_covariate_terms = be_mock_covariate_terms_bug)
+    err_anova <- expect_error(
+      PKNCA:::.be_anova_fit(ds_par),
+      regexp = "formula builder defect",
+      fixed = TRUE
+    )
+    expect_false(inherits(err_anova, "pknca_error_be_model_failed"))
+  })
+
+  local({
+    local_mocked_bindings(.be_model_formula = be_mock_model_formula_bug)
+    err_lm <- expect_error(
+      PKNCA:::be_fit_model_anova(ds_par),
+      regexp = "formula builder defect",
+      fixed = TRUE
+    )
+    expect_false(inherits(err_lm, "pknca_error_be_model_failed"))
+
+    err_nlme <- expect_error(
+      PKNCA:::be_fit_model_nlme(ds_rep),
+      regexp = "formula builder defect",
+      fixed = TRUE
+    )
+    expect_false(inherits(err_nlme, "pknca_error_be_model_failed"))
+
+    err_gls <- expect_error(
+      PKNCA:::be_fit_model_gls(ds_par),
+      regexp = "formula builder defect",
+      fixed = TRUE
+    )
+    expect_false(inherits(err_gls, "pknca_error_be_model_failed"))
+
+    if (requireNamespace("lme4", quietly = TRUE) &&
+        requireNamespace("lmerTest", quietly = TRUE)) {
+      err_lmer <- expect_error(
+        PKNCA:::be_fit_model_lmer(ds_rep),
+        regexp = "formula builder defect",
+        fixed = TRUE
+      )
+      expect_false(inherits(err_lmer, "pknca_error_be_model_failed"))
+    }
+  })
+
+  # Classed covariate-estimability errors propagate unchanged without being
+  # wrapped in pknca_error_be_model_failed.
+  d_cov_alias <- data.frame(
+    subject = 1:10,
+    period = 1L,
+    treatment = rep(c("R", "T"), each = 5L),
+    GROUP = rep(c("A", "B"), each = 5L),
+    PPTESTCD = "auclast",
+    PPORRES = c(95, 102, 98, 105, 100, 108, 112, 104, 115, 110),
+    PPORRESU = "h*ng/mL",
+    stringsAsFactors = FALSE
+  )
+  ds_cov_alias <- PKNCA:::.be_prepare_model_data(
+    be_dataset(
+      d_cov_alias, "treatment", "R", "auclast", covariates = "GROUP"
+    )$data
+  )
+  for (fn in list(
+    PKNCA:::.be_anova_fit,
+    PKNCA:::be_fit_model_anova,
+    PKNCA:::be_fit_model_gls
+  )) {
+    err_cov <- expect_error(
+      fn(ds_cov_alias),
+      class = "pknca_error_be_covariate_aliased"
+    )
+    expect_s3_class(err_cov, "pknca_error_be_not_estimable")
+    expect_false(inherits(err_cov, "pknca_error_be_model_failed"))
+  }
+
+  d_rep_cov <- d_rep
+  d_rep_cov$GROUP <- ifelse(d_rep_cov$treatment == "R", "A", "B")
+  ds_rep_cov <- PKNCA:::.be_prepare_model_data(
+    be_dataset(
+      d_rep_cov, "treatment", "R", "auclast", covariates = "GROUP"
+    )$data
+  )
+  err_nlme_cov <- expect_error(
+    PKNCA:::be_fit_model_nlme(ds_rep_cov),
+    class = "pknca_error_be_covariate_aliased"
+  )
+  expect_s3_class(err_nlme_cov, "pknca_error_be_not_estimable")
+  expect_false(inherits(err_nlme_cov, "pknca_error_be_model_failed"))
+  if (requireNamespace("lme4", quietly = TRUE) &&
+      requireNamespace("lmerTest", quietly = TRUE)) {
+    err_lmer_cov <- expect_error(
+      PKNCA:::be_fit_model_lmer(ds_rep_cov),
+      class = "pknca_error_be_covariate_aliased"
+    )
+    expect_s3_class(err_lmer_cov, "pknca_error_be_not_estimable")
+    expect_false(inherits(err_lmer_cov, "pknca_error_be_model_failed"))
+  }
 })
