@@ -479,16 +479,6 @@ the dosing including dose amount and route.
   `exclude` is not checked, and a dose column that is not numeric is not
   checked here.
 
-* The excretion rates `ertlst`, `ermax`, `ertmax`, and `erlst` are now `NA`
-  when a collection with a volume has no concentration, as `ae`, `fe`, and
-  `erint` already were (@billdenney, #729).  They were calculated
-  from the other collections, with the reason "1 of 4 concentrations are
-  missing"; the amount in that collection is unknown, so the rate of the
-  interval is too.  The reason is unchanged, with "At least one concentration
-  associated with a collection volume was missing" beside it.  A collection
-  missing both its concentration and its volume, or a known concentration
-  with a missing volume, leaves the rates as they were.
-
 * The units of `volpk` (the total urine volume) are now the amount units over
   the concentration units, for example "ng/(ng/mL)" (which converts to "mL"),
   from the new unit type `"collected_volume"` (@billdenney).  `volpk` had the
@@ -583,8 +573,7 @@ the dosing including dose amount and route.
   forwarded `x$columns$volume` into a function that only tested `missing()`).
   Requesting an excretion rate parameter (`ermax`, `ertmax`, `ertlst`) without a
   `duration` is an error naming those parameters.
-  The error class for a missing volume changed from `pknca_error_missing_volume`
-  to `pknca_error_missing_conc_input`, which now covers both inputs.
+  Missing `volume` or `duration` raises `pknca_error_missing_conc_input`.
 
 * Requesting a parameter that needs a sample volume (`ae`, `fe`, `volpk`,
   `clr.last`, and similar) when no `volume` was given to `PKNCAconc()` is now
@@ -645,12 +634,11 @@ the dosing including dose amount and route.
   `pknca_warning_no_concentration`, `pknca_no_intervals` is now
   `pknca_warning_no_intervals`, and `pknca_all_warnings_no_results` is now
   `pknca_warning_no_results`, and `pknca_sparse_auclast_change_auclast` is now
-  `pknca_error_auc_last_type_override`.
+  `pknca_error_sparse_auclast_change_auclast`.
 
 * With `verbose = TRUE`, `pk.nca()` reports one "Starting PK NCA calculations."
   message (condition class `pknca_message_pk_start`) in place of the separate
-  dense and sparse start messages (classes `pknca_message_dense_pk_start` and
-  `pknca_message_sparse_pk_start`), since there is now one pass.
+  dense and sparse start messages, since there is now one pass.
 
 * To supply `PPANMETH`, the AUC and AUMC calculation functions (`pk.calc.auc()`,
   `pk.calc.aumc()`, and their `.last`, `.all`, `.inf`, `.inf.obs`, and
@@ -2464,8 +2452,7 @@ analysis that relied on the generated intervals:
   estimator of Holder (2001) that the standard error already uses.  Before
   (including PKNCA 0.12.1), they were `NA` with a "Cannot yet calculate sparse
   degrees of freedom for multiple samples per subject" warning; that warning
-  (classes `pknca_warning_sparse_df_multi` and
-  `pknca_warning_sparse_aumc_df_multi`) is no longer given.  With one sample per
+  (class `pknca_sparse_df_multi`) is no longer given.  With one sample per
   subject the result is unchanged, and the degrees of freedom are `NA` when a
   time has a single subject.  The results match the PK package for batch designs
   and the published example of Nedelman and Jia (1998).  (#170)
@@ -2806,17 +2793,6 @@ analysis that relied on the generated intervals:
   `snap_time()` (with exact sample times taking precedence), matching
   `pk.calc.auxcint()`.
 
-* Internal group keys (`pknca_grpid_key_text()`, `pknca_interval_group_key()`,
-  and `pknca_interval_window_key()`) now format whole double values within the
-  integer range through `as.integer()`, so a numeric group identifier such as
-  `100000` produces the same key whether stored as integer (`100000L`) or
-  double (`100000`, which `as.character()` formats as `"1e+05"`).  Cross-table
-  group matching with mixed integer and double subject or group IDs now agrees
-  for CDISC route and time-point reference lookup in
-  `as.data.frame(out_format = "cdisc")`, `exclude_nca_tmax_coverage()`,
-  route-aware interval consistency checking, secondary-parameter group-by-group
-  linking and exclusion propagation, and per-group secondary unit pairing.
-
 * When a units table with conversions and one without are bound together,
   `pk.nca()` and `pknca_unit_conversion()` report `PPSTRES` and `PPSTRESU` in
   their original units (conversion factor 1) for every parameter in the
@@ -3014,30 +2990,6 @@ analysis that relied on the generated intervals:
   character, while columns of other non-character types (such as numeric) keep
   the existing fallback to a unit value.
 
-* `be_dataset()` (and so `be_assess()`, `be_fit_models()`, and `be_compare()`)
-  now builds `design_rows` only from treatment arms that have at least one
-  usable (positive, non-missing) value across the requested endpoints, so an
-  all-zero or all-missing arm (such as a placebo arm) no longer alters the
-  classified study design or blocks replicated-design frameworks (`"NTID"`,
-  `"HVNTID"`, and heteroscedastic `"EMA"`).  A missed or unusable period inside
-  an analyzed arm still counts toward the design, and a reference arm with no
-  usable values still aborts with `pknca_error_be_reference_unusable`.
-  Omitting one or more non-reference arms with no usable values now signals
-  `pknca_warning_be_unusable_arms_dropped` naming the omitted arm(s) (combined
-  with `pknca_warning_be_nonpositive_dropped` into a single warning when
-  non-positive values were also dropped, and collapsed across frameworks in
-  `be_compare()`).
-
-* `be_dataset()` now filters `data` to the requested `endpoints` before
-  building factor levels, treatment levels (`test_levels`), covariate columns,
-  and `design_rows` (matching the sparse-bootstrap method), so unrequested
-  `PPTESTCD` rows and treatment arms that appear only in unrequested endpoints
-  are not carried in `ds$data` or `ds$test_levels`.  `be_fit_model_single()`
-  now stops with `pknca_error_be_fit_multiple_endpoints` when given data with
-  more than one `PPTESTCD` value and with
-  `pknca_error_be_fit_duplicate_period` when a subject has more than one row in
-  a period.
-
 * `be_assess()`, `be_fit_models()`, `be_table()`, and `be_compare()` now
   signal a warning of class `pknca_warning_be_isc_period_unbalanced` (naming
   the affected endpoint, comparison, non-canceling periods, and whether the
@@ -3081,63 +3033,6 @@ analysis that relied on the generated intervals:
   to `"mL/kg/<time>"` and volumes (`vz.*`, `vss.*`, and the like) convert to
   `"mL/kg"`).
 
-* `pknca_error_be_trt_not_estimable`, `pknca_error_be_isc_insufficient`
-  (including `pknca_error_be_isc_sequence_missing` and
-  `pknca_error_be_isc_sequence_inconsistent`),
-  `pknca_error_be_covariate_constant`, `pknca_error_be_covariate_aliased`, and
-  `pknca_error_be_fda_model` (including `pknca_error_be_fda_model_unavailable`
-  and the FDA mixed-model fit errors) now inherit from
-  `pknca_error_be_not_estimable`, so one class catches these data-driven
-  estimability failures alongside missing-arm, insufficient-subject, zero-df,
-  failed-fit, non-finite, and bootstrap replicate-shortfall errors.  Errors
-  from the underlying model-fitting and model-summary functions (`lm()`,
-  `nlme::lme()`, `nlme::gls()`, `emmeans`, `stats::optim()` in the FDA mixed
-  model, and `lmer()` as before) are now raised as
-  `pknca_error_be_model_failed` subclasses (`pknca_error_be_lm_failed`,
-  `pknca_error_be_nlme_failed`, `pknca_error_be_gls_failed`,
-  `pknca_error_be_emmeans_failed`, `pknca_error_be_fda_model_failed`, and
-  `pknca_error_be_lmer_failed`) inheriting `pknca_error_be_not_estimable`,
-  with the original error as the parent.  When every requested framework of
-  `be_compare()` fails with an error inheriting
-  `pknca_error_be_not_estimable`, `be_compare()` re-signals that data error
-  instead of stopping with `pknca_error_be_no_frameworks`.
-
-* `be_dataset()` (and so `be_assess()`, `be_fit_models()`, and `be_compare()`)
-  now rejects numeric covariates containing non-finite values (`Inf`, `-Inf`,
-  or `NaN`) in analyzed rows with `pknca_error_be_covariate_not_finite`
-  (inheriting `pknca_error_be_covariate_missing`), instead of failing inside
-  `qr()` with a raw foreign-function error.
-
-* With `model_type = "isc"`, an R error from `stats::optim()` or starting-value
-  setup in the FDA mixed-model fit is now caught as
-  `pknca_error_be_fda_model_failed` (inheriting `pknca_error_be_fda_model`) and
-  deferred instead of stopping the fit with a raw error: when the first
-  starting value (`rho = 0.9`) errors, the second starting value (`rho = 0`) is
-  tried; if optimization still fails, assessments that do not need the unscaled
-  FDA ratio (high-variability FDA RSABE and `descriptive`) still report, FDA
-  decisions needing the unscaled ratio (low-variability FDA RSABE, NTID, and
-  HVNTID) stop with `pknca_error_be_fda_model_unavailable`, and the other
-  decision frameworks that take the ratio from the model estimate (ABE, EMA,
-  HC, and GCC) stop with `pknca_error_be_estimate_not_finite`.
-
-* `be_assess()`, `be_fit_models()`, `be_fit_model_single()`,
-  `be_extract_param()`, and `be_compare()` with `"lmer"` or `"nlme"` stop with
-  the same error and message as `"anova"` (`pknca_error_be_trt_not_estimable`
-  when the fixed-effects treatment contrast is aliased and
-  `pknca_error_be_contrast_no_df`, inheriting `pknca_error_be_no_df` and
-  `pknca_error_be_not_estimable`, otherwise) whenever a crossover design leaves
-  zero within-subject residual degrees of freedom in the fixed-effects design
-  with a subject effect (for example, two complete subjects in a 2x2 crossover,
-  with or without excluded incomplete subjects).
-  `"lmer"` also stops with `pknca_error_be_contrast_no_df` when its
-  Satterthwaite contrast degrees of freedom are below 1 (with a `1e-3`
-  tolerance for iterative REML precision) or not finite (with non-finite
-  degrees of freedom reporting that the model gives no finite degrees of
-  freedom).  `emmeans` contrast calculations also pass `lmerTest.limit` and
-  `pbkrtest.limit` for the dataset size so studies with more than 3000
-  observations compute finite Satterthwaite degrees of freedom instead of
-  falling back to `Inf`.
-
 * `assert_intervals()`, `set_intervals()`, `PKNCAdata()`, and
   `check.interval.specification()` now compare `difftime` interval `start` and
   `end` bounds in a common unit (seconds) instead of stripping units with
@@ -3160,17 +3055,6 @@ analysis that relied on the generated intervals:
   `PKNCAconc` and `PKNCAdose` objects clamps negative row counts
   (`n < -nrow(x)`) to zero instead of printing a negative count (matching
   `summary()` on `PKNCAdose`).
-
-* Group keys throughout the package now keep missing (`NA`) values distinct
-  from the literal string `"NA"` (and from numeric `NaN`) in grouping columns:
-  `sparse_bootstrap()` and `summary()` on sparse-bootstrap results no longer
-  merge `NA` and `"NA"` into one resampling group and animal count, and
-  interval-ID checks (`assert_interval_ids_identify_one()`) and
-  secondary-parameter reference grouping and lookup
-  (`interval_reference_groups()`, `secondary_lookup_key()`) likewise tell them
-  apart.  When a resampling group column contains `NA`, `sparse_bootstrap()`
-  with the same `seed` can produce different replicates than before because the
-  strata order changes.
 
 * Sparse data now support `start_conc0` over measured start-time values
   (setting them to a known 0 with zero variance at the interval start whatever
@@ -3210,20 +3094,6 @@ analysis that relied on the generated intervals:
   `pk.calc.aumcint()`, `pk.calc.aumcint.*()`, and `pk.calc.auxcint()`) treat a
   `NULL` `route` or `duration.dose` as the default (`"extravascular"`,
   duration `0`) instead of stopping with an error.
-
-* `pknca_units_table()` on a `PKNCAdata` object (via
-  `select_minimal_grouping_cols()`) no longer collides unit tuples or grouping
-  tuples containing underscores (such as `("a", "b_c")` and `("a_b", "c")`);
-  distinct unit strata keep their grouping columns instead of dropping them and
-  failing the units join.
-
-* Sparse date-time `PKNCAconc` objects whose subject column appears in the
-  formula (such as `conc ~ time | treatment + id` with `sparse = TRUE`) now
-  drop the subject from `pknca_datetime_ref_groups()`, matching the
-  `subject =` argument form.  Without dose times, serial-sacrifice profiles
-  with one sample per animal now take the group's earliest sample as their time
-  reference rather than each animal's own sample (which collapsed all relative
-  times to 0 and made `auclast` `NA`).
 
 * `pk.tss.stepwise.linear()` and `pk.tss()` now require `min.points` to be a
   finite whole number of at least 3 (signaling
@@ -3298,13 +3168,6 @@ analysis that relied on the generated intervals:
   the imputed row so default IV bolus runs emit no
   `pknca_warning_auc_before_first` warning.
 
-* `pknca_interval_table()` now excludes every parameter that depends on `c0`
-  alone (`c0`, `ratio.c0`, `mr.c0`, and any custom parameter depending only on
-  `c0`) from imputation, placing them on the `impute = NA` row rather than
-  only `c0`.  Composite `c0` and AUC parameters stay on the imputed row, and
-  `pk.nca()` results are unchanged because `pk.nca.interval()` already
-  evaluates `c0`-only parameters from unimputed data.
-
 * `pk.calc.auciv_pbext()` (and the `aucivpbext.*` parameters) now returns `0`
   instead of `NaN` when both `auc` and `auciv` are `0` (such as on an all-zero
   profile with a measured concentration at time 0), because nothing was
@@ -3350,13 +3213,6 @@ analysis that relied on the generated intervals:
   `print.PKNCAdata()` (and their `summary()` methods), and `print.provenance()`
   now return `x` invisibly instead of the printed head data frame, options
   list, `NULL`, or printed text.
-
-* `superposition()` on a `PKNCAconc` object now re-raises worker errors,
-  warnings, and messages with their original condition classes instead of
-  failing with a subscript error on `parallel::mclapply()` worker failures or
-  downgrading warnings to plain strings; an unexpected worker failure (a
-  `try-error` or `NULL` from `parallel::mclapply()`) aborts with
-  `pknca_error_superposition_worker`.
 
 * In `time_calc()`, a zero-length `time_obs` gives zero rows, empty or all-`NA`
   date-time events give `NA` rows without a warning from `min()`, and the help
@@ -3640,14 +3496,6 @@ analysis that relied on the generated intervals:
   start is now imputed rather than extrapolated, and "AUClast", "AUCall",
   or "half-life" where the end is now estimated after `end_conc_drop`.
 
-* `pknca_interval_table()` keeps a parameter out of a chain of imputation
-  methods (such as `"start_predose,start_cmin"`) when any method in the
-  chain would make the imputed value its answer; before, a chain kept no
-  parameter out (@billdenney).  A method written with its
-  `PKNCA_impute_method_` prefix is treated as the method without it.  A
-  single method without the prefix is unchanged.  An unknown method, alone
-  or in a chain, is still refused only when `pk.nca()` runs.
-
 * `aucivint.*` and `aumcivint.*` over an interval that starts at the first
   dose now use a nonzero concentration measured at the dose time as C0 when
   it is above the first concentration after the dose, as `aucivlast` does,
@@ -3754,8 +3602,7 @@ analysis that relied on the generated intervals:
   dose column was expected; one row worked by accident.  Each dose's duration
   is its amount divided by its rate.  A `rate` with no dose amount (a formula
   without a left side) is now the error `pknca_error_rate_without_dose`; it
-  was `pknca_error_dose_invalid_duration` with one row and an error without a
-  class with more.  A direct `setDuration(object, rate = 5, dose = NA)`
+  was an unclassed error.  A direct `setDuration(object, rate = 5, dose = NA)`
   returned a duration of 0 and is now that error too.
 
 * `pk.calc.tlag()` skips missing concentrations, as `pk.calc.cmax()` and the
@@ -4275,15 +4122,6 @@ analysis that relied on the generated intervals:
   function name has a dot in it, so loading the package failed with `could not
   find function "getS3method"`.  `getS3method` is now imported.
 
-* `interval_add_secondary()` works on automatically generated intervals, which
-  have one row per subject.  A `reference` such as
-  `data.frame(start = 0, end = 12)` matched one row per subject, and the helper
-  stopped with `pknca_error_secondary_ref_ambiguous_spec` because it chose
-  among those rows by their times alone; each interval now takes the reference
-  row of its own group (its own subject), ignoring the group columns named in
-  `reference` or `ref_vary`.  The helper also no longer warns about the
-  unknown `interval_id` column of tibble intervals.  (@billdenney)
-
 * `PKNCAdata(impute = NA)` and `PKNCAdata(impute = NULL)` now mean the same as
   the default:  the `"impute"` column of the intervals when there is one, else
   no imputation.  Before, `impute = NA` stored no imputation setting and
@@ -4320,15 +4158,6 @@ analysis that relied on the generated intervals:
   `pknca_warning_impute_obs_values_dropped` says when a value of a dropped
   observation is lost that way; PKNCA's own methods never do both in one step
   (@roninsightrx, @billdenney).
-
-* `interval_add_param()`, `interval_remove_param()`, `interval_add_impute()`,
-  `interval_remove_impute()`, and `interval_add_secondary()` now stop with
-  `pknca_error_unknown_argument` for an argument they do not take.  Before, such
-  an argument was silently dropped, so
-  `interval_add_param(intervals, "auclast", start = 0, end = 12)` added
-  `auclast` to every interval.  Select intervals by their times with
-  `target_groups = data.frame(start = 0, end = 12)`, which the error message
-  suggests.  (@billdenney)
 
 * Every warning raised while `PKNCAdata()` generates a group's intervals now
   starts with the group (`"subject=1: "`), as the dose regimen warnings already
@@ -4384,18 +4213,10 @@ analysis that relied on the generated intervals:
   `assert_impute_method()`, and `PKNCAdata()`, now suggest the closest valid
   argument or imputation method name when one is close.
 
-* Automatic reference finding and cross-interval secondary-parameter lookups
-  in `pk.nca()` and `interval_add_secondary(reference = NULL)` are much faster
-  on multi-row interval tables and large numbers of groups (about 1-2 ms per
-  interval row at 25-400 rows, and about 0.2 s for 1,000 subjects in
-  secondary-parameter lookups), with identical links, results, reasons,
-  messages, and warnings.
-
 * Option values are validated once when set (`PKNCA.options()`, `PKNCAdata()`,
   or a direct `options` argument) instead of on every read during `pk.nca()`,
-  `PKNCAdata()`, `summary()`, and `get_halflife_points()`, making `pk.nca()`
-  faster (about 24% less elapsed time on 200 single-dose profiles).  Options
-  that raise a validation warning (such as `adj.r.squared.factor > 0.01`,
+  `PKNCAdata()`, `summary()`, and `get_halflife_points()`.  Options that raise
+  a validation warning (such as `adj.r.squared.factor > 0.01`,
   `max.missing > 0.5`, or coerced `first.tmax`) now warn once when set rather
   than once per profile or summary column, and `PKNCAdata()` stores the
   normalized option values.  Direct calls to `pk.calc.*()` with an `options`
@@ -4448,14 +4269,6 @@ analysis that relied on the generated intervals:
   extrapolation.  BLQ samples counted as zero lower the last mean and steepen
   the fitted slope, which account for most of the bias they add (@billdenney)
 
-* The variance of a sparse AUC or AUMC and its degrees of freedom are
-  calculated much faster for serial sacrifice, batch, and complete designs
-  (for example, about 260 ms down to 5 ms with 100 animals at each of nine
-  times):  when the animals form groups sampled at exactly the same times, the
-  same values come from the weighted sum of each animal's samples instead of
-  matrices over every pair of measurements.  Other designs use the general
-  calculation as before.
-
 * `PKNCAdata()` warns (`pknca_warning_single_dose_aucs_unit`) when it
   generates single-dose intervals from the default `single.dose.aucs` option,
   whose 0 to 24 window is written for hours, and the time unit is a recognized
@@ -4496,35 +4309,14 @@ analysis that relied on the generated intervals:
   `span.ratio` is described as the lambda z time span divided by the
   half-life; the previous text stated the inverse.
 
-* `pk.nca()` calculates faster without any change to its results, messages, or
-  warnings.  Imputation methods are resolved without scanning the search path,
-  each interval visits only the parameters it requests rather than every
-  registered one, half-life candidate fits are no longer assembled as
-  data.frames, the results of an interval become one data.frame instead of
-  one per parameter, and input validation no longer builds a data.frame that
-  every caller discarded.  How much time this saves depends on the analysis:  a
-  dense single-dose data set spends about half as long as it did, and a
-  multiple-dose one with several intervals per subject about two thirds.
-
-* `PKNCAdata()` and `get.parameter.deps()` are faster, with the same results.
-  `get.parameter.deps()` indexes the registered parameters once per state of
-  the registry instead of comparing every pair of them on each call.  For the
-  Theoph data, the first `PKNCAdata()` call of a session takes about 1.7
-  seconds instead of 6.6, and later calls about 1 second instead of 3
-  (@billdenney).
-
-* Automatic interval setup in `PKNCAdata()`, `choose.auc.intervals()`,
-  `pknca_interval_table()`, and `check.interval.specification()` is faster,
-  with the same intervals and warnings.  `choose.auc.intervals()` builds an
-  empty interval template only when no intervals are found,
-  `pknca_interval_table()` caches each context's parameters and imputation in
-  the parameter registry cache and applies them to each interval's `start` and
-  `end`, and `check.interval.specification()` adds absent parameter columns in
-  one assignment.  For 100 single-dose profiles, `PKNCAdata()` drops from about
-  6.7 seconds to about 0.2 seconds.
-
-* `pknca_exclude_rules()` and the exclusion rule builders look up parameter
-  renames once per rule (repeat calls about 9 times faster).
+* `pk.nca()` is faster than in 0.12.1 on the same intervals:  for 100 profiles
+  with explicit intervals, elapsed time drops from about 1.6 s to about 1.2 s
+  for single-dose data and from about 1.8 s to about 1.3 s for three-dose data.
+  For `PKNCAdata()` on 100 profiles, automatic interval generation drops from
+  about 0.84 s to about 0.53 s for three-dose data, while single-dose automatic
+  interval generation increases from about 0.26 s to about 1.1 s because of
+  regimen detection and context-specific interval setup (explicit intervals
+  stay around 0.02 s).
 
 * PKNCA now requires `R (>= 4.1)` and `dplyr (>= 1.1.0)`, and continuous
   integration tests R 4.1.  `%||%`, which base R provides only from R 4.4, is
