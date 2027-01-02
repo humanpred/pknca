@@ -2,8 +2,9 @@
 # targets pipeline in data-raw/sparse-simulation/.  The vignette reads their
 # fields and summary columns by name, so a pipeline change that renames one
 # fails here rather than in the vignette build.  The files are read from the
-# source tree's vignettes/ directory, so the test runs with devtools::test()
-# and skips under R CMD check, as the other source-tree tests do.
+# source tree's vignettes/ directory, so the test runs when the package source
+# is available (from a source-tree test run or via PKNCA_SOURCE_DIR) and skips
+# otherwise.
 
 # For each file:  the fields of the list, the columns of each summary, and the
 # intervals or methods the vignette looks up
@@ -128,8 +129,8 @@ sparse_vignette_results <- list(
 )
 
 test_that("the sparse vignette's result files have the fields, columns, and versions it reads", {
-  vignette_dir <- test_path("..", "..", "vignettes")
-  skip_if_not(dir.exists(vignette_dir), "The package source is needed")
+  vignette_dir <- file.path(skip_if_no_package_source(), "vignettes")
+  expect_true(dir.exists(vignette_dir))
   for (current_file in names(sparse_vignette_results)) {
     spec <- sparse_vignette_results[[current_file]]
     path <- file.path(vignette_dir, current_file)
