@@ -24,10 +24,14 @@ percentages.
 acceptance limits for a scaled-ABE framework given the within-reference
 standard deviation.  The limits widen geometrically with \code{swR} as
 \verb{exp(+/- k * swR)} and are capped; below the switching variability they
-remain the conventional 80.00-125.00\%.  They apply to the endpoints the
-framework widens (Cmax for the EMA and GCC, AUC for Health Canada; see
-\code{\link[=be_regulator]{be_regulator()}} for the sources); \code{\link[=be_assess]{be_assess()}} keeps the other endpoints
-at 80.00-125.00\%.
+remain the conventional 80.00-125.00\%, and widened limits never narrow below
+80.00-125.00\%.  EMA and GCC switch on \verb{CVwR > 30\%} and cap at \verb{CVwR = 50\%}
+(69.84-143.19\%); Health Canada switches on \code{swR > 0.294} and caps at
+\code{swR > 0.534} with limits clamped to 66.7-150.0\%.  They apply to the
+endpoints the framework widens (Cmax for the EMA and GCC, Cmax and AUC for
+Health Canada; see \code{\link[=be_regulator]{be_regulator()}} for the sources); \code{\link[=be_assess]{be_assess()}} keeps
+the other endpoints at 80.00-125.00\% (or at least 80.0\% by point estimate
+for Health Canada \verb{cmin*} and \verb{ctrough*}).
 }
 \examples{
 be_expand_limits(0.485, "EMA") # capped expansion (69.84-143.19\%)

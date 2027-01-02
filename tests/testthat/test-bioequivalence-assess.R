@@ -22,9 +22,14 @@ test_that("be_regulator returns the documented constants for every framework", {
 
   hc <- be_regulator("HC")
   expect_equal(hc$r_const, 0.76)
-  expect_equal(hc$cvcap, 0.57382)
-  expect_identical(hc$widen_like, "auc")
-  expect_identical(hc$pe_only_like, "cmax")
+  expect_true(is.na(hc$cvswitch))
+  expect_true(is.na(hc$cvcap))
+  expect_equal(hc$switch_swr, 0.294)
+  expect_equal(hc$cap_swr, 0.534)
+  expect_identical(hc$limit_cap, c(lower = 66.7, upper = 150))
+  expect_identical(hc$switch_basis, "swr")
+  expect_identical(hc$widen_like, c("cmax", "auc"))
+  expect_identical(hc$pe_only_like, "cmin")
 
   # GCC version 3.2 adopts the EMA rules.
   gcc <- be_regulator("GCC")
@@ -85,8 +90,43 @@ test_that("be_expand_limits caps at the framework maximum", {
   # Above the EMA cap (CVwR > 50%) the limits are fixed at 69.84-143.19%.
   expect_equal(unname(be_expand_limits(0.9, "EMA")), c(69.83678, 143.19102), tolerance = 1e-5)
   expect_equal(unname(be_expand_limits(0.9, "GCC")), c(69.83678, 143.19102), tolerance = 1e-5)
-  # Health Canada caps at 66.7-150.0% (CVwR 57.4%).
-  expect_equal(unname(be_expand_limits(0.9, "HC")), c(66.67, 150.0), tolerance = 1e-4)
+  # Health Canada caps at 66.7-150.0% (swR > 0.534).
+  expect_identical(unname(be_expand_limits(0.9, "HC")), c(66.7, 150))
+})
+
+test_that("be_expand_limits applies Health Canada's swR switch and 66.7-150.0% cap", {
+  # Degenerate zero variability stays at 80-125%.
+  expect_identical(be_expand_limits(0, "HC"), c(lower = 80, upper = 125))
+  # swR <= 0.294 stays at 80-125%, even when CVwR exceeds 30%.
+  expect_identical(be_expand_limits(0.2936, "HC"), c(lower = 80, upper = 125))
+  expect_identical(be_expand_limits(0.294, "HC"), c(lower = 80, upper = 125))
+  # EMA and GCC switch on CVwR > 30%, so swR = 0.294 (CVwR 30.05%) widens there.
+  expect_equal(
+    unname(be_expand_limits(0.294, "EMA")),
+    c(79.976288, 125.037062),
+    tolerance = 1e-5
+  )
+  # Just above swR = 0.294 widens by exp(+/- 0.76 * swR) * 100.
+  expect_equal(
+    be_expand_limits(0.2941, "HC"),
+    c(lower = exp(-0.76 * 0.2941) * 100, upper = exp(0.76 * 0.2941) * 100),
+    tolerance = 1e-12
+  )
+  # Mid-range swR = 0.5 widens without hitting the cap.
+  expect_equal(
+    be_expand_limits(0.5, "HC"),
+    c(lower = exp(-0.38) * 100, upper = exp(0.38) * 100),
+    tolerance = 1e-12
+  )
+  # At swR = 0.534 the formula gives 66.64-150.06%, which clamps to 66.7-150.0%.
+  expect_identical(be_expand_limits(0.534, "HC"), c(lower = 66.7, upper = 150))
+  # Above swR = 0.534 stays capped at 66.7-150.0%.
+  expect_identical(be_expand_limits(0.9, "HC"), c(lower = 66.7, upper = 150))
+  # Limits never narrow below 80-125% even if a custom swR-based regulator
+  # switches below log(1.25) / r_const.
+  custom_hc <- be_regulator("HC")
+  custom_hc$switch_swr <- 0.20
+  expect_identical(be_expand_limits(0.25, custom_hc), c(lower = 80, upper = 125))
 })
 
 # be_design -----------------------------------------------------------------
@@ -515,7 +555,7 @@ test_that("every regulator documents its endpoint rules and source", {
     reg <- be_regulator(nm)
     expect_type(reg$widen_like, "character")
     expect_type(reg$pe_only_like, "character")
-    expect_true(all(c(reg$widen_like, reg$pe_only_like) %in% c("cmax", "auc")), label = nm)
+    expect_true(all(c(reg$widen_like, reg$pe_only_like) %in% c("cmax", "cmin", "auc")), label = nm)
     # Only the expanding-limits frameworks treat endpoints differently.
     expect_identical(
       length(reg$widen_like) > 0, identical(reg$scaling, "abel"), label = nm
@@ -524,30 +564,186 @@ test_that("every regulator documents its endpoint rules and source", {
   }
 })
 
-test_that("Health Canada judges Cmax by its point estimate alone", {
+# The parameters of a full replicate's Cmax from the FDA model type, which
+# carry both the model and the intra-subject contrast estimates.
+be_test_cmax_params <- function() {
+  d <- be_replicate_long(generate_be_replicate(24, 20240501, "full"), "cmax")
+  ds <- be_dataset(d, "treatment", "R", "cmax")
+  ds_ep <- ds$data[ds$data$PPTESTCD == "cmax", ]
+  p <- be_extract_param(be_fit_model_single(ds_ep, "isc"), ds_ep, alpha = 0.10)
+  p$endpoint <- "cmax"
+  p
+}
+
+test_that("Health Canada widens Cmax with a replicated reference and fails narrow-variability Cmax outside 80-125", {
   skip_if_no_be_mixed()
-  # The 90% CI is 75.6-103.2%, so Cmax passes on its point estimate (88.4%)
-  # although its interval is outside 80.00-125.00%.
+  # High variability (swR = 0.4856 > 0.294): Cmax widens just like AUC, so the
+  # 90% CI (75.6-103.2%) passes against the widened 69.14-144.64% limits.
   g <- generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40)
-  hc <- be_assess(be_replicate_long(g, "cmax"), "treatment", "R", "cmax", regulator = "HC", model_type = "anova")
+  hc <- be_assess(
+    be_replicate_long(g, "cmax"), "treatment", "R", "cmax",
+    regulator = "HC", model_type = "anova"
+  )
   expect_equal(hc$gmr_percent, 88.359573, tolerance = 1e-5)
   expect_equal(c(hc$ci_lower, hc$ci_upper), c(75.617477, 103.248804), tolerance = 1e-4)
-  expect_equal(c(hc$limit_lower, hc$limit_upper), c(80, 125))
-  expect_identical(hc$rule, "PE")
+  expect_equal(c(hc$limit_lower, hc$limit_upper), c(69.13780, 144.63867), tolerance = 1e-4)
+  expect_identical(hc$rule, "ABEL")
   expect_true(hc$pass)
-  # The summary keeps the rule that explains the pass.
-  expect_identical(summary(hc)$rule, "PE")
-  # The test effect enters only the test rows, so the ratio scales exactly.
+  expect_identical(summary(hc)$rule, "ABEL")
+
+  # Point-estimate constraint still applies to widened Cmax (80.0-125.0%
+  # inclusive, with no rounding).
   g_low <- generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40, gmr = 0.85)
-  hc_low <- be_assess(be_replicate_long(g_low, "cmax"), "treatment", "R", "cmax", regulator = "HC", model_type = "anova")
+  hc_low <- be_assess(
+    be_replicate_long(g_low, "cmax"), "treatment", "R", "cmax",
+    regulator = "HC", model_type = "anova"
+  )
   expect_equal(hc_low$gmr_percent, 88.359573 * 0.85 / 1.05, tolerance = 1e-5)
-  expect_identical(hc_low$rule, "PE")
+  expect_identical(hc_low$rule, "ABEL")
   expect_false(hc_low$pass)
   g_high <- generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40, gmr = 1.50)
-  hc_high <- be_assess(be_replicate_long(g_high, "cmax"), "treatment", "R", "cmax", regulator = "HC", model_type = "anova")
+  hc_high <- be_assess(
+    be_replicate_long(g_high, "cmax"), "treatment", "R", "cmax",
+    regulator = "HC", model_type = "anova"
+  )
   expect_equal(hc_high$gmr_percent, 88.359573 * 1.50 / 1.05, tolerance = 1e-5)
-  expect_identical(hc_high$rule, "PE")
+  expect_identical(hc_high$rule, "ABEL")
   expect_false(hc_high$pass)
+
+  # Below swR = 0.294 (or with widen_default = FALSE), Cmax with GMR inside
+  # 80-125% and CI outside 80-125% fails under HC.
+  p <- be_test_cmax_params()
+  p$model_gmr_percent <- 90
+  p$model_ci_lower <- 76
+  p$model_ci_upper <- 106
+  p$swr <- 0.25
+  p$cvwr_percent <- sqrt(exp(0.25^2) - 1) * 100
+  res_low_var <- be_table(p, "HC")
+  expect_identical(res_low_var$rule, "ABE")
+  expect_identical(c(res_low_var$limit_lower, res_low_var$limit_upper), c(80, 125))
+  expect_false(res_low_var$pass)
+
+  # Exact unrounded CI boundary check for Cmax under HC.
+  p_edge <- p
+  p_edge$model_gmr_percent <- 100
+  p_edge$model_ci_lower <- 79.99
+  p_edge$model_ci_upper <- 125
+  expect_false(be_table(p_edge, "HC")$pass)
+  p_edge$model_ci_lower <- 80
+  expect_true(be_table(p_edge, "HC")$pass)
+})
+
+test_that("Health Canada judges Cmin and Ctrough by a one-sided >= 80.0% point-estimate rule", {
+  skip_if_no_be_mixed()
+  p <- be_test_cmax_params()
+  p$model_ci_lower <- 60
+  p$model_ci_upper <- 200
+  for (ep in c("cmin", "cmin.dn", "ctrough", "ctrough.dn", "CMIN", "CTROUGH")) {
+    p_ep <- p
+    p_ep$endpoint <- ep
+    for (case in list(list(130, TRUE), list(80, TRUE), list(79.9, FALSE))) {
+      p_ep$model_gmr_percent <- case[[1]]
+      res <- be_table(p_ep, "HC")
+      expect_identical(res$rule, "PE", label = paste(ep, case[[1]]))
+      expect_identical(res$limit_lower, 80, label = paste(ep, case[[1]]))
+      expect_identical(res$limit_upper, Inf, label = paste(ep, case[[1]]))
+      expect_identical(res$pass, case[[2]], label = paste(ep, case[[1]]))
+    }
+  }
+
+  # print, summary, and be_compare display the one-sided Inf upper limit cleanly.
+  g_hi <- generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40, gmr = 1.60)
+  d_cmin <- rbind(be_replicate_long(g_hi, "cmin"), be_replicate_long(g_hi, "cmax"))
+  hc_cmin <- be_assess(
+    d_cmin, "treatment", "R", c("cmin", "cmax"),
+    regulator = "HC", model_type = "anova"
+  )
+  expect_identical(hc_cmin$rule, c("PE", "ABEL"))
+  expect_identical(hc_cmin$limit_upper[1], Inf)
+  expect_identical(hc_cmin$pass, c(TRUE, FALSE))
+  withr::local_options(width = 300)
+  out_hc <- capture.output(print(hc_cmin))
+  cmin_line <- grep("^\\s*cmin\\b", out_hc, value = TRUE)
+  cmax_line <- grep("^\\s*cmax\\b", out_hc, value = TRUE)
+  expect_length(cmin_line, 1L)
+  expect_length(cmax_line, 1L)
+  expect_match(cmin_line, "\\bPE\\s+80\\.00\\s+Inf\\b")
+  expect_no_match(cmax_line, "\\bInf\\b")
+  expect_output(print(summary(hc_cmin)), "PE")
+  cmp <- be_compare(
+    d_cmin, "treatment", "R", c("cmin", "cmax"),
+    regulators = c("ABE", "EMA", "HC"), model_type = "anova"
+  )
+  out_cmp <- capture.output(print(cmp))
+  hc_cmin_line <- grep("^\\s*HC\\s+cmin\\b", out_cmp, value = TRUE)
+  expect_length(hc_cmin_line, 1L)
+  expect_match(hc_cmin_line, "\\bPE\\s+80\\.00\\s+Inf\\b")
+  expect_identical(sum(grepl("\\bInf\\b", out_cmp)), 1L)
+  expect_identical(summary(cmp)$HC, c(FALSE, TRUE))
+})
+
+test_that("HC steady-state on replicated data with swR > 0.294 uses 80-125 with widen_default = FALSE", {
+  skip_if_no_be_mixed()
+  g <- generate_be_replicate(24, 20240501, "full", cv_wr = 0.45, cv_wt = 0.40)
+  d <- rbind(
+    be_replicate_long(g, "cmax"),
+    be_replicate_long(g, "auclast"),
+    be_replicate_long(g, "cmin")
+  )
+  ep <- c("cmax", "auclast", "cmin")
+  hc_def <- be_assess(d, "treatment", "R", ep, regulator = "HC")
+  expect_true(all(hc_def$swr > 0.294))
+  expect_identical(
+    stats::setNames(hc_def$rule, hc_def$endpoint),
+    c(cmax = "ABEL", auclast = "ABEL", cmin = "PE")
+  )
+  expect_true(all(hc_def$limit_lower[1:2] < 80))
+  expect_true(all(hc_def$limit_upper[1:2] > 125))
+  hc_ss <- be_assess(
+    d, "treatment", "R", ep,
+    regulator = "HC", widen_default = FALSE
+  )
+  expect_true(all(hc_ss$swr > 0.294))
+  expect_identical(
+    stats::setNames(hc_ss$rule, hc_ss$endpoint),
+    c(cmax = "ABE", auclast = "ABE", cmin = "PE")
+  )
+  expect_identical(hc_ss$limit_lower, c(80, 80, 80))
+  expect_identical(hc_ss$limit_upper, c(125, 125, Inf))
+})
+
+test_that("non-replicated designs give the same HC (widen_default = FALSE) and ABE decision for Cmax and AUC", {
+  skip_if_no_be_mixed()
+  g2 <- generate_be_replicate(16, 20240501, "2x2", cv_wr = 0.25, cv_wt = 0.25)
+  d2 <- rbind(be_replicate_long(g2, "cmax"), be_replicate_long(g2, "auclast"))
+  hc_2x2 <- be_assess(
+    d2, "treatment", "R", c("cmax", "auclast"),
+    regulator = "HC", model_type = "anova", widen_default = FALSE
+  )
+  abe_2x2 <- be_assess(
+    d2, "treatment", "R", c("cmax", "auclast"),
+    regulator = "ABE", model_type = "anova"
+  )
+  expect_identical(hc_2x2$rule, abe_2x2$rule)
+  expect_identical(hc_2x2$limit_lower, abe_2x2$limit_lower)
+  expect_identical(hc_2x2$limit_upper, abe_2x2$limit_upper)
+  expect_identical(hc_2x2$pass, abe_2x2$pass)
+  expect_equal(hc_2x2$gmr_percent, abe_2x2$gmr_percent, tolerance = 1e-12)
+  expect_equal(hc_2x2$ci_lower, abe_2x2$ci_lower, tolerance = 1e-12)
+  expect_equal(hc_2x2$ci_upper, abe_2x2$ci_upper, tolerance = 1e-12)
+  # Steady-state Cmin on a 2x2 crossover uses the one-sided PE rule under HC.
+  d2_ss <- rbind(d2, be_replicate_long(g2, "cmin"))
+  hc_ss <- be_assess(
+    d2_ss, "treatment", "R", c("cmax", "auclast", "cmin"),
+    regulator = "HC", model_type = "anova", widen_default = FALSE
+  )
+  expect_identical(hc_ss$rule, c("ABE", "ABE", "PE"))
+  expect_identical(hc_ss$limit_upper, c(125, 125, Inf))
+  # Default widening on a 2x2 crossover still requires a replicated reference.
+  expect_error(
+    be_assess(d2, "treatment", "R", c("cmax", "auclast"), regulator = "HC"),
+    class = "pknca_error_be_infeasible_design"
+  )
 })
 
 test_that("a widened endpoint below the switching variability uses ABE", {
@@ -585,13 +781,19 @@ test_that("widen_endpoints adds endpoints and widen_default drops the framework'
   # An empty widen_endpoints adds nothing.
   ema_empty <- be_assess(d, "treatment", "R", endpoints, regulator = "EMA", model_type = "anova", widen_endpoints = character())
   expect_identical(ema_empty$rule, c("ABEL", "ABE"))
-  # Health Canada judges Cmax by its point estimate unless Cmax is named, also
-  # without its own choice.
-  hc_add <- be_assess(d, "treatment", "R", endpoints, regulator = "HC", model_type = "anova", widen_endpoints = "cmax")
-  expect_identical(stats::setNames(hc_add$rule, hc_add$endpoint), c(cmax = "ABEL", auclast = "ABEL"))
-  hc_none <- be_assess(d, "treatment", "R", endpoints, regulator = "HC", model_type = "anova", widen_default = FALSE)
-  expect_identical(stats::setNames(hc_none$rule, hc_none$endpoint), c(cmax = "PE", auclast = "ABE"))
-  expect_identical(hc_none$pass, c(TRUE, FALSE))
+  # Health Canada widens both Cmax and AUC by default, drops both with
+  # widen_default = FALSE, and keeps Cmin on the one-sided PE rule unless
+  # explicitly named in widen_endpoints.
+  d_hc <- rbind(d, be_replicate_long(g, "cmin"))
+  ep_hc <- c("cmax", "auclast", "cmin")
+  hc_def <- be_assess(d_hc, "treatment", "R", ep_hc, regulator = "HC", model_type = "anova")
+  expect_identical(stats::setNames(hc_def$rule, hc_def$endpoint), c(cmax = "ABEL", auclast = "ABEL", cmin = "PE"))
+  expect_identical(hc_def$pass, c(TRUE, TRUE, TRUE))
+  hc_add <- be_assess(d_hc, "treatment", "R", ep_hc, regulator = "HC", model_type = "anova", widen_endpoints = "cmin")
+  expect_identical(stats::setNames(hc_add$rule, hc_add$endpoint), c(cmax = "ABEL", auclast = "ABEL", cmin = "ABEL"))
+  hc_none <- be_assess(d_hc, "treatment", "R", ep_hc, regulator = "HC", model_type = "anova", widen_default = FALSE)
+  expect_identical(stats::setNames(hc_none$rule, hc_none$endpoint), c(cmax = "ABE", auclast = "ABE", cmin = "PE"))
+  expect_identical(hc_none$pass, c(FALSE, FALSE, TRUE))
 })
 
 test_that("be_compare adds widen_endpoints to each framework's own choice", {
@@ -607,7 +809,7 @@ test_that("be_compare adds widen_endpoints to each framework's own choice", {
     stats::setNames(cmp$rule, paste(cmp$regulator, cmp$endpoint)),
     c(
       "EMA cmax" = "ABEL", "EMA auclast" = "ABE", "EMA aucint.last" = "ABEL",
-      "HC cmax" = "PE", "HC auclast" = "ABEL", "HC aucint.last" = "ABEL",
+      "HC cmax" = "ABEL", "HC auclast" = "ABEL", "HC aucint.last" = "ABEL",
       "GCC cmax" = "ABEL", "GCC auclast" = "ABE", "GCC aucint.last" = "ABEL",
       "FDA cmax" = "RSABE", "FDA auclast" = "RSABE", "FDA aucint.last" = "RSABE"
     )
@@ -619,7 +821,7 @@ test_that("be_compare adds widen_endpoints to each framework's own choice", {
     stats::setNames(cmp_none$rule, paste(cmp_none$regulator, cmp_none$endpoint)),
     c(
       "EMA cmax" = "ABE", "EMA auclast" = "ABE", "EMA aucint.last" = "ABE",
-      "HC cmax" = "PE", "HC auclast" = "ABE", "HC aucint.last" = "ABE",
+      "HC cmax" = "ABE", "HC auclast" = "ABE", "HC aucint.last" = "ABE",
       "GCC cmax" = "ABE", "GCC auclast" = "ABE", "GCC aucint.last" = "ABE",
       "FDA cmax" = "RSABE", "FDA auclast" = "RSABE", "FDA aucint.last" = "RSABE"
     )
@@ -696,11 +898,16 @@ test_that("derived Cmax-like and AUC-like lists match the expected parameter set
     "ae", "fe"
   )
   cmax_like <- .be_cmax_like_params()
+  cmin_like <- .be_cmin_like_params()
   auc_like <- .be_auc_like_params()
   expect_setequal(cmax_like, expected_cmax)
   expect_length(cmax_like, 7L)
+  expect_setequal(cmin_like, c("cmin", "cmin.dn", "ctrough", "ctrough.dn"))
+  expect_length(cmin_like, 4L)
   expect_setequal(auc_like, expected_auc)
   expect_length(auc_like, 42L)
+  expect_false(.be_endpoint_matches_group("cmin", character()))
+  expect_false(.be_endpoint_matches_group("peak", "cmin"))
   expect_error(.be_like_params("other"), regexp = "Must be element of set")
 
   # A newly registered parameter with a mapped concept is picked up from the
@@ -763,7 +970,7 @@ test_that("CDISC-coded, steady-state, and urinary endpoints follow the Cmax and 
   expected <- list(
     EMA = c(CMAX = "ABEL", AUCLST = "ABE", ctrough = "ABEL", ermax = "ABEL", ae = "ABE"),
     GCC = c(CMAX = "ABEL", AUCLST = "ABE", ctrough = "ABEL", ermax = "ABEL", ae = "ABE"),
-    HC = c(CMAX = "PE", AUCLST = "ABEL", ctrough = "PE", ermax = "PE", ae = "ABEL")
+    HC = c(CMAX = "ABEL", AUCLST = "ABEL", ctrough = "PE", ermax = "ABEL", ae = "ABEL")
   )
   for (rg in names(expected)) {
     res <- expect_no_warning(be_assess(d, "treatment", "R", endpoints, regulator = rg, model_type = "anova"))
@@ -843,9 +1050,68 @@ test_that("the caption names each endpoint's rule and the source guidance", {
     res <- be_assess(d, "treatment", "R", c("cmax", "auclast"), regulator = rg)
     expect_match(attr(res, "caption"), paste0("Source: ", be_regulator(rg)$reference, "."), fixed = TRUE)
   }
-  hc <- be_assess(d, "treatment", "R", c("cmax", "auclast"), regulator = "HC", model_type = "anova")
-  expect_match(attr(hc, "caption"), "limits of auclast widen", fixed = TRUE)
-  expect_match(attr(hc, "caption"), "cmax: the point estimate alone must lie within 80.00-125.00%.", fixed = TRUE)
+  hc <- be_assess(
+    rbind(d, be_replicate_long(g, "cmin")), "treatment", "R",
+    c("cmax", "auclast", "cmin"), regulator = "HC", model_type = "anova"
+  )
+  expect_match(attr(hc, "caption"), "limits of cmax, auclast widen", fixed = TRUE)
+  expect_match(attr(hc, "caption"), "when swR exceeds 0.294", fixed = TRUE)
+  expect_match(attr(hc, "caption"), "cmin: the point estimate alone must be at least 80.0% (no upper limit).", fixed = TRUE)
+  expect_match(
+    attr(hc, "caption"),
+    "Within-formulation variances (swR, swT) are estimated by ANOVA on each formulation's replicates.",
+    fixed = TRUE
+  )
+  # When no endpoint widens on a replicated design, swR is still in the results
+  # so EMA, GCC, and HC keep the within-formulation variance sentence.
+  d_auc <- be_replicate_long(g, "auclast")
+  for (rg in c("EMA", "GCC")) {
+    res_auc <- be_assess(
+      d_auc, "treatment", "R", "auclast",
+      regulator = rg, model_type = "anova"
+    )
+    expect_match(
+      attr(res_auc, "caption"),
+      "Within-formulation variances (swR, swT) are estimated by ANOVA on each formulation's replicates.",
+      fixed = TRUE, label = paste(rg, "auclast")
+    )
+    res_nowiden <- be_assess(
+      d, "treatment", "R", c("cmax", "auclast"),
+      regulator = rg, model_type = "anova", widen_default = FALSE
+    )
+    expect_match(
+      attr(res_nowiden, "caption"),
+      "Within-formulation variances (swR, swT) are estimated by ANOVA on each formulation's replicates.",
+      fixed = TRUE, label = paste(rg, "widen_default = FALSE")
+    )
+  }
+  hc_nowiden_rep <- be_assess(
+    rbind(d, be_replicate_long(g, "cmin")), "treatment", "R",
+    c("cmax", "auclast", "cmin"),
+    regulator = "HC", model_type = "anova", widen_default = FALSE
+  )
+  expect_true(all(is.finite(hc_nowiden_rep$swr)))
+  expect_match(
+    attr(hc_nowiden_rep, "caption"),
+    "Within-formulation variances (swR, swT) are estimated by ANOVA on each formulation's replicates.",
+    fixed = TRUE
+  )
+  # On a non-replicated design with widen_default = FALSE, swR is NA and the
+  # within-formulation variance sentence is omitted.
+  g2 <- generate_be_replicate(16, 20240501, "2x2", cv_wr = 0.25, cv_wt = 0.25)
+  d2 <- rbind(be_replicate_long(g2, "cmax"), be_replicate_long(g2, "auclast"))
+  for (rg in c("EMA", "GCC", "HC")) {
+    res_2x2 <- be_assess(
+      d2, "treatment", "R", c("cmax", "auclast"),
+      regulator = rg, model_type = "anova", widen_default = FALSE
+    )
+    expect_true(all(is.na(res_2x2$swr)), label = rg)
+    expect_no_match(
+      attr(res_2x2, "caption"),
+      "Within-formulation variances",
+      fixed = TRUE, label = rg
+    )
+  }
   desc <- be_assess(d, "treatment", "R", c("cmax", "auclast"), regulator = "descriptive", model_type = "anova")
   expect_no_match(attr(desc, "caption"), "Source:", fixed = TRUE)
   expect_false("rule" %in% names(desc))
@@ -853,10 +1119,33 @@ test_that("the caption names each endpoint's rule and the source guidance", {
 
 test_that("print.be_regulator shows the endpoint rules and the source", {
   out <- capture.output(print(be_regulator("HC")))
-  expect_true(any(grepl("Widened endpoints:  AUC", out, fixed = TRUE)))
-  expect_true(any(grepl("Point estimate only: Cmax", out, fixed = TRUE)))
+  expect_true(any(grepl("swR switch:         0.294", out, fixed = TRUE)))
+  expect_true(any(grepl("swR cap:            0.534", out, fixed = TRUE)))
+  expect_true(any(grepl("Limit cap:          66.7-150.0%", out, fixed = TRUE)))
+  widen_line <- grep("^  Widened endpoints:", out, value = TRUE)
+  expect_length(widen_line, 1L)
+  expect_match(widen_line, "Cmax", fixed = TRUE)
+  expect_match(widen_line, "AUC", fixed = TRUE)
+  expect_true(any(grepl("Point estimate only: Cmin and Ctrough", out, fixed = TRUE)))
+  expect_identical(
+    grep("^  PE constraint:", out, value = TRUE),
+    "  PE constraint:      80.00-125.00% (does not apply to Cmin and Ctrough)"
+  )
   expect_true(any(grepl(paste0("Reference:          ", be_regulator("HC")$reference), out, fixed = TRUE)))
-  expect_false(any(grepl("Reference:", capture.output(print(be_regulator("descriptive"))), fixed = TRUE)))
+  for (rg in c("ABE", "EMA", "GCC", "FDA", "NTID", "HVNTID")) {
+    out_other <- capture.output(print(be_regulator(rg)))
+    expect_identical(
+      grep("^  PE constraint:", out_other, value = TRUE),
+      "  PE constraint:      80.00-125.00%",
+      label = rg
+    )
+  }
+  out_desc <- capture.output(print(be_regulator("descriptive")))
+  expect_identical(
+    grep("^  PE constraint:", out_desc, value = TRUE),
+    "  PE constraint:      none"
+  )
+  expect_false(any(grepl("Reference:", out_desc, fixed = TRUE)))
 })
 
 # be_assess: FDA reference-scaled family (no oracle dependency) ---------------
@@ -997,15 +1286,14 @@ test_that("be_compare assesses one dataset under several frameworks", {
   expect_s3_class(cmp, "be_compare")
   expect_setequal(unique(cmp$regulator), c("EMA", "HC", "GCC", "FDA", "NTID", "HVNTID"))
   # The same values for both endpoints, so only the rules differ.  The 90% CI
-  # (75.6-103.2%) dips below 80%: widened Cmax passes for EMA and GCC and
-  # widened AUC for HC, HC's Cmax passes on its point estimate (88.4%), and FDA
-  # passes by reference scaling.  The unwidened AUC of EMA and GCC fails, as do
-  # NTID and HVNTID.
+  # (75.6-103.2%) dips below 80%: widened Cmax passes for EMA, HC, and GCC and
+  # widened AUC passes for HC, and FDA passes by reference scaling.  The
+  # unwidened AUC of EMA and GCC fails, as do NTID and HVNTID.
   passes <- stats::setNames(cmp$pass, paste(cmp$regulator, cmp$endpoint))
   rules <- stats::setNames(cmp$rule, paste(cmp$regulator, cmp$endpoint))
   expect_identical(
     rules[c("EMA cmax", "EMA auclast", "HC cmax", "HC auclast", "GCC cmax", "GCC auclast")],
-    c("EMA cmax" = "ABEL", "EMA auclast" = "ABE", "HC cmax" = "PE", "HC auclast" = "ABEL",
+    c("EMA cmax" = "ABEL", "EMA auclast" = "ABE", "HC cmax" = "ABEL", "HC auclast" = "ABEL",
       "GCC cmax" = "ABEL", "GCC auclast" = "ABE")
   )
   expect_true(all(passes[c("EMA cmax", "HC cmax", "HC auclast", "GCC cmax", "FDA cmax", "FDA auclast")]))
@@ -1467,17 +1755,6 @@ test_that("a replicated formulation without within-subject degrees of freedom is
   expect_output(print(wv_2x2), "Test:      not replicated", fixed = TRUE)
 })
 
-# The parameters of a full replicate's Cmax from the FDA model type, which
-# carry both the model and the intra-subject contrast estimates.
-be_test_cmax_params <- function() {
-  d <- be_replicate_long(generate_be_replicate(24, 20240501, "full"), "cmax")
-  ds <- be_dataset(d, "treatment", "R", "cmax")
-  ds_ep <- ds$data[ds$data$PPTESTCD == "cmax", ]
-  p <- be_extract_param(be_fit_model_single(ds_ep, "isc"), ds_ep, alpha = 0.10)
-  p$endpoint <- "cmax"
-  p
-}
-
 test_that("every scaling decision stops when a within-subject variance it needs is missing", {
   skip_if_no_be_mixed()
   p <- be_test_cmax_params()
@@ -1541,11 +1818,15 @@ test_that("every decision stops when an estimate it uses is not finite", {
       label = paste(case[[1]], case[[3]])
     )
   }
-  # Health Canada judges Cmax by its point estimate alone, which needs no
-  # interval; the descriptive framework makes no decision.
+  # Health Canada judges Cmin by its point estimate alone, which needs no
+  # interval, while Cmax requires a finite interval; descriptive makes no
+  # decision.
   no_ci <- p
   no_ci$model_ci_lower <- NaN
-  expect_true(be_table(no_ci, "HC")$pass)
+  expect_error(be_table(no_ci, "HC"), class = "pknca_error_be_estimate_not_finite")
+  no_ci_cmin <- no_ci
+  no_ci_cmin$endpoint <- "cmin"
+  expect_true(be_table(no_ci_cmin, "HC")$pass)
   expect_true(is.nan(be_table(no_ci, "descriptive")$ci_lower))
 })
 

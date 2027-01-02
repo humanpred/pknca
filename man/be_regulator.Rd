@@ -17,10 +17,12 @@ An object of class \code{be_regulator}: a list with elements \code{name},
 \code{scaling} (one of \code{"none"}, \code{"abel"}, \code{"rsabe"}, \code{"ntid"}, \code{"hvntid"}),
 \code{cvswitch}, \code{r_const}, \code{cvcap}, \code{switch_swr}, \code{est_method} (\code{"anova"} or
 \code{"isc"}), \code{widen_like} (for the expanding-limits frameworks, whether the
-endpoints judged like \code{"cmax"} or like \code{"auc"} widen), \code{pe_only_like}
-(those judged by the point estimate alone), \code{reference} (the source
-guidance, or \code{NA}),
-\code{pe_constr}, \code{decision} (\code{FALSE} only for \code{"descriptive"}),
+endpoints judged like \code{"cmax"} and/or like \code{"auc"} widen), \code{pe_only_like}
+(those judged by the point estimate alone, \code{"cmin"} for Health Canada
+\verb{cmin*} and \verb{ctrough*}), \code{reference} (the source guidance, or \code{NA}),
+\code{pe_constr}, \code{decision} (\code{FALSE} only for \code{"descriptive"}), \code{cap_swr}
+(\code{swR} above which limits are capped, for \code{"HC"}), \code{limit_cap} (named
+numeric \code{c(lower, upper)} percentage cap on widened limits, for \code{"HC"}),
 \code{sw_ratio_cap}, and \code{switch_basis}.
 }
 \description{
@@ -55,21 +57,33 @@ allows the same widening for Cmax,ss, Ctau,ss, and partial AUCs
 section 6.8.2.2).  Cmax,ss and Ctau,ss are judged like Cmax; PKNCA cannot
 tell a partial AUC from AUC(0-tau) by its name, so name it in the
 \code{widen_endpoints} argument of \code{\link[=be_assess]{be_assess()}}.
-\item \strong{HC} -- Health Canada
-(\href{https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/applications-submissions/guidance-documents/bioavailability-bioequivalence/comparative-bioavailability-standards-formulations-used-systemic-effects.html}{Comparative Bioavailability Standards: Formulations Used for Systemic Effects},
-effective 2018).  ABEL for \strong{AUC} and the parameters judged like it: the
-90\% confidence interval within limits widened as \verb{exp(+/- 0.76 * swR)}
-when \code{swR > 0.294} (\verb{CVwR > 30\%}), capped at 66.7-150.0\% (\verb{CVwR = 57.4\%}),
-with the ratio of geometric means within 80.0-125.0\% (section 2.1.1.8,
-which incorporates the 2016 Policy on Bioequivalence Standards for Highly
-Variable Drug Products).  \strong{Cmax}, and the parameters judged like it,
-\strong{is judged by its point estimate alone}: the ratio of geometric means
-within 80.0-125.0\%, with no requirement on its confidence interval
-(sections 2.1 and 2.1.1.1).  Health Canada requires the relative mean Cmin
-at steady state to be at least 80.0\%, with no upper limit; judged like
-Cmax, it must also be at most 125.0\%.  Health Canada no longer uses
-urinary data.  These are the standards for drugs that are not critical
-dose drugs.
+\item \strong{HC} -- Health Canada, following the
+\href{https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/announcements/notice-ich-m13a-bioequivalence-immediate-release-solid-oral-dosage-forms.html}{Notice to stakeholders - Implementation of ICH M13A}
+(27 December 2025, for submissions filed after that date), which modifies
+\href{https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/applications-submissions/guidance-documents/bioavailability-bioequivalence/comparative-bioavailability-standards-formulations-used-systemic-effects.html}{Comparative Bioavailability Standards: Formulations Used for Systemic Effects}
+(effective 2018).  Single-dose immediate- and modified-release products
+follow ICH M13A section 2.2.4 (90\% confidence interval of Cmax and of AUC
+within 80.00-125.00\%).  For highly variable drugs (section 2.1.1.8), ABEL
+applies to \strong{Cmax and the applicable AUC} (and the parameters judged like
+them, except Cmin and Ctrough): the 90\% confidence interval must lie
+within, inclusive, 80.0-125.0\% when \code{swR <= 0.294} (\verb{CVwR <= 30.0\%}),
+\verb{exp(+/- 0.76 * swR) * 100\%} when \verb{0.294 < swR <= 0.534} (clamped so
+limits never go beyond 66.7-150.0\% and never narrow below 80.0-125.0\%),
+and 66.7-150.0\% when \code{swR > 0.534} (\verb{CVwR > 57.4\%}), with the ratio of
+geometric means within 80.0-125.0\% inclusive.  At steady state (section
+2.1.1.1), the 90\% confidence interval of AUCtau and of Cmax must lie
+within 80.00-125.00\%, while the relative mean \strong{Cmin} must be at least
+80.0\%, with no confidence interval requirement and no upper limit
+(\code{limit_upper = Inf}); the notice names Cmin only, and \code{ctrough} (and
+their dose-normalized forms) is judged like Cmin by PKNCA's choice.
+Because PKNCA cannot tell that data are from steady state and widens Cmax
+and AUC by default for replicated data, give \code{widen_default = FALSE} in
+\code{\link[=be_assess]{be_assess()}} for steady-state data.
+Submissions filed before 27 December 2025 followed the earlier 2018 rule
+(Cmax judged by its ratio of geometric means alone within 80.0-125.0\%,
+and only AUC widened).  Critical dose drugs (section 2.1.1.6) are not
+superseded by the notice and are not offered by PKNCA.  Health Canada no
+longer uses urinary data.
 \item \strong{GCC} -- Gulf Cooperation Council; the EMA rules: ABEL for \strong{Cmax} and
 the parameters judged like it, with \code{k = 0.760}, the 30\% switch, the
 69.84-143.19\% cap, and the geometric mean ratio within 80.00-125.00\%; AUC
@@ -102,15 +116,19 @@ drug-drug interaction studies.
 }
 
 All decision frameworks additionally impose the point-estimate constraint
-that the geometric mean ratio fall within 80.00-125.00\%.
+that the geometric mean ratio fall within 80.00-125.00\% (except Health
+Canada's one-sided \verb{>= 80.0\%} point-estimate rule for Cmin and Ctrough).
 
 The guidances name more parameters than Cmax and AUC and judge each like
 one of them.  An endpoint is matched by its PKNCA parameter name or its
 CDISC \code{PPTESTCD} code (see \code{\link[=pknca_cdisc_codes]{pknca_cdisc_codes()}}).  Judged like Cmax:
 \itemize{
-\item \code{cmax}: Cmax, and Cmax,ss at steady state (EMA section 4.1.8);
-\item \code{cmin} and \code{ctrough}: Cmin,ss and Ctau,ss (EMA modified-release guideline
-section 6.8.2.2; Health Canada section 2.1.1.1);
+\item \code{cmax}: Cmax, and Cmax,ss at steady state (EMA section 4.1.8; Health Canada
+27 December 2025 notice);
+\item \code{cmin} and \code{ctrough}: Cmin,ss and Ctau,ss (widened like Cmax under EMA
+modified-release guideline section 6.8.2.2 and GCC; under Health Canada
+section 2.1.1.1, Cmin -- and Ctrough by PKNCA's choice -- is judged by its
+point estimate alone, at least 80.0\% with no upper limit);
 \item \code{ermax}: Rmax, the maximal rate of urinary excretion, "analysed using the
 same acceptance interval as for Cmax" (EMA section 4.1.8; GCC section
 3.1.8);
@@ -153,6 +171,11 @@ European Medicines Agency.  Guideline on the pharmacokinetic and clinical
 evaluation of modified release dosage forms.  EMA/CHMP/EWP/280/96 Rev1,
 2014.
 \url{https://www.ema.europa.eu/en/documents/scientific-guideline/guideline-pharmacokinetic-and-clinical-evaluation-modified-release-dosage-forms_en.pdf}
+
+Health Canada.  Notice to stakeholders - Implementation of ICH M13A.
+27 December 2025 (modifies the 2018 Comparative bioavailability standards
+below for submissions filed after that date).
+\url{https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/announcements/notice-ich-m13a-bioequivalence-immediate-release-solid-oral-dosage-forms.html}
 
 Health Canada.  Comparative bioavailability standards: Formulations used for
 systemic effects.  Revised 8 June 2018, effective 1 September 2018 (section

@@ -79,7 +79,8 @@ variance for each treatment (see Details).}
 \item{widen_endpoints}{For the expanding-limits frameworks (\code{"EMA"}, \code{"HC"},
 and \code{"GCC"}), endpoints whose acceptance limits widen in addition to the
 framework's own choice (the endpoints judged like Cmax for the EMA and GCC,
-like AUC for Health Canada; see \code{\link[=be_regulator]{be_regulator()}}).  Use it for an endpoint
+and like Cmax and AUC -- except \verb{cmin*} and \verb{ctrough*} -- for Health
+Canada; see \code{\link[=be_regulator]{be_regulator()}}).  Use it for an endpoint
 that the guidance widens but PKNCA cannot recognize from its name, such as
 a partial AUC of a modified-release product (EMA), or an endpoint that is
 neither a PKNCA parameter nor a CDISC code.  Naming an endpoint for another framework is an error;
@@ -88,9 +89,14 @@ adds it to its own choice.}
 
 \item{widen_default}{For the expanding-limits frameworks, whether the
 framework's own choice of endpoints widens (the default, \code{TRUE}).  With
-\code{FALSE} only the endpoints in \code{widen_endpoints} widen, for example none when
-the protocol did not specify widening in advance; Health Canada still judges
-Cmax by its point estimate.  \code{FALSE} for another framework is an error;
+\code{FALSE} only the endpoints in \code{widen_endpoints} widen, for example none
+when the protocol did not specify widening in advance or for Health Canada
+steady-state data (where AUCtau and Cmax keep 80.00-125.00\%, since PKNCA
+cannot tell steady-state from single-dose data and widens them by default
+on replicated data); Health Canada still judges \verb{cmin*} and \verb{ctrough*} by
+their point estimate (\verb{>= 80.0\%}, no upper limit).  When
+\code{widen_default = FALSE} and \code{widen_endpoints} is empty, a non-replicated
+design is accepted.  \code{FALSE} for another framework is an error;
 \code{\link[=be_compare]{be_compare()}} applies it to the expanding-limits frameworks only.}
 
 \item{min_replicates}{For sparse-bootstrap results

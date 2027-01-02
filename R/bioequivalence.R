@@ -47,21 +47,33 @@
 #'   section 6.8.2.2).  Cmax,ss and Ctau,ss are judged like Cmax; PKNCA cannot
 #'   tell a partial AUC from AUC(0-tau) by its name, so name it in the
 #'   `widen_endpoints` argument of [be_assess()].
-#' * **HC** -- Health Canada
-#'   ([Comparative Bioavailability Standards: Formulations Used for Systemic Effects](https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/applications-submissions/guidance-documents/bioavailability-bioequivalence/comparative-bioavailability-standards-formulations-used-systemic-effects.html),
-#'   effective 2018).  ABEL for **AUC** and the parameters judged like it: the
-#'   90% confidence interval within limits widened as `exp(+/- 0.76 * swR)`
-#'   when `swR > 0.294` (`CVwR > 30%`), capped at 66.7-150.0% (`CVwR = 57.4%`),
-#'   with the ratio of geometric means within 80.0-125.0% (section 2.1.1.8,
-#'   which incorporates the 2016 Policy on Bioequivalence Standards for Highly
-#'   Variable Drug Products).  **Cmax**, and the parameters judged like it,
-#'   **is judged by its point estimate alone**: the ratio of geometric means
-#'   within 80.0-125.0%, with no requirement on its confidence interval
-#'   (sections 2.1 and 2.1.1.1).  Health Canada requires the relative mean Cmin
-#'   at steady state to be at least 80.0%, with no upper limit; judged like
-#'   Cmax, it must also be at most 125.0%.  Health Canada no longer uses
-#'   urinary data.  These are the standards for drugs that are not critical
-#'   dose drugs.
+#' * **HC** -- Health Canada, following the
+#'   [Notice to stakeholders - Implementation of ICH M13A](https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/announcements/notice-ich-m13a-bioequivalence-immediate-release-solid-oral-dosage-forms.html)
+#'   (27 December 2025, for submissions filed after that date), which modifies
+#'   [Comparative Bioavailability Standards: Formulations Used for Systemic Effects](https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/applications-submissions/guidance-documents/bioavailability-bioequivalence/comparative-bioavailability-standards-formulations-used-systemic-effects.html)
+#'   (effective 2018).  Single-dose immediate- and modified-release products
+#'   follow ICH M13A section 2.2.4 (90% confidence interval of Cmax and of AUC
+#'   within 80.00-125.00%).  For highly variable drugs (section 2.1.1.8), ABEL
+#'   applies to **Cmax and the applicable AUC** (and the parameters judged like
+#'   them, except Cmin and Ctrough): the 90% confidence interval must lie
+#'   within, inclusive, 80.0-125.0% when `swR <= 0.294` (`CVwR <= 30.0%`),
+#'   `exp(+/- 0.76 * swR) * 100%` when `0.294 < swR <= 0.534` (clamped so
+#'   limits never go beyond 66.7-150.0% and never narrow below 80.0-125.0%),
+#'   and 66.7-150.0% when `swR > 0.534` (`CVwR > 57.4%`), with the ratio of
+#'   geometric means within 80.0-125.0% inclusive.  At steady state (section
+#'   2.1.1.1), the 90% confidence interval of AUCtau and of Cmax must lie
+#'   within 80.00-125.00%, while the relative mean **Cmin** must be at least
+#'   80.0%, with no confidence interval requirement and no upper limit
+#'   (`limit_upper = Inf`); the notice names Cmin only, and `ctrough` (and
+#'   their dose-normalized forms) is judged like Cmin by PKNCA's choice.
+#'   Because PKNCA cannot tell that data are from steady state and widens Cmax
+#'   and AUC by default for replicated data, give `widen_default = FALSE` in
+#'   [be_assess()] for steady-state data.
+#'   Submissions filed before 27 December 2025 followed the earlier 2018 rule
+#'   (Cmax judged by its ratio of geometric means alone within 80.0-125.0%,
+#'   and only AUC widened).  Critical dose drugs (section 2.1.1.6) are not
+#'   superseded by the notice and are not offered by PKNCA.  Health Canada no
+#'   longer uses urinary data.
 #' * **GCC** -- Gulf Cooperation Council; the EMA rules: ABEL for **Cmax** and
 #'   the parameters judged like it, with `k = 0.760`, the 30% switch, the
 #'   69.84-143.19% cap, and the geometric mean ratio within 80.00-125.00%; AUC
@@ -94,15 +106,19 @@
 #'   drug-drug interaction studies.
 #'
 #' All decision frameworks additionally impose the point-estimate constraint
-#' that the geometric mean ratio fall within 80.00-125.00%.
+#' that the geometric mean ratio fall within 80.00-125.00% (except Health
+#' Canada's one-sided `>= 80.0%` point-estimate rule for Cmin and Ctrough).
 #'
 #' The guidances name more parameters than Cmax and AUC and judge each like
 #' one of them.  An endpoint is matched by its PKNCA parameter name or its
 #' CDISC `PPTESTCD` code (see [pknca_cdisc_codes()]).  Judged like Cmax:
 #'
-#' * `cmax`: Cmax, and Cmax,ss at steady state (EMA section 4.1.8);
-#' * `cmin` and `ctrough`: Cmin,ss and Ctau,ss (EMA modified-release guideline
-#'   section 6.8.2.2; Health Canada section 2.1.1.1);
+#' * `cmax`: Cmax, and Cmax,ss at steady state (EMA section 4.1.8; Health Canada
+#'   27 December 2025 notice);
+#' * `cmin` and `ctrough`: Cmin,ss and Ctau,ss (widened like Cmax under EMA
+#'   modified-release guideline section 6.8.2.2 and GCC; under Health Canada
+#'   section 2.1.1.1, Cmin -- and Ctrough by PKNCA's choice -- is judged by its
+#'   point estimate alone, at least 80.0% with no upper limit);
 #' * `ermax`: Rmax, the maximal rate of urinary excretion, "analysed using the
 #'   same acceptance interval as for Cmax" (EMA section 4.1.8; GCC section
 #'   3.1.8);
@@ -139,6 +155,11 @@
 #' 2014.
 #' <https://www.ema.europa.eu/en/documents/scientific-guideline/guideline-pharmacokinetic-and-clinical-evaluation-modified-release-dosage-forms_en.pdf>
 #'
+#' Health Canada.  Notice to stakeholders - Implementation of ICH M13A.
+#' 27 December 2025 (modifies the 2018 Comparative bioavailability standards
+#' below for submissions filed after that date).
+#' <https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/announcements/notice-ich-m13a-bioequivalence-immediate-release-solid-oral-dosage-forms.html>
+#'
 #' Health Canada.  Comparative bioavailability standards: Formulations used for
 #' systemic effects.  Revised 8 June 2018, effective 1 September 2018 (section
 #' 2.1.1.8 incorporates the 2016 Notice: Policy on bioequivalence standards for
@@ -172,10 +193,12 @@
 #'   `scaling` (one of `"none"`, `"abel"`, `"rsabe"`, `"ntid"`, `"hvntid"`),
 #'   `cvswitch`, `r_const`, `cvcap`, `switch_swr`, `est_method` (`"anova"` or
 #'   `"isc"`), `widen_like` (for the expanding-limits frameworks, whether the
-#'   endpoints judged like `"cmax"` or like `"auc"` widen), `pe_only_like`
-#'   (those judged by the point estimate alone), `reference` (the source
-#'   guidance, or `NA`),
-#'   `pe_constr`, `decision` (`FALSE` only for `"descriptive"`),
+#'   endpoints judged like `"cmax"` and/or like `"auc"` widen), `pe_only_like`
+#'   (those judged by the point estimate alone, `"cmin"` for Health Canada
+#'   `cmin*` and `ctrough*`), `reference` (the source guidance, or `NA`),
+#'   `pe_constr`, `decision` (`FALSE` only for `"descriptive"`), `cap_swr`
+#'   (`swR` above which limits are capped, for `"HC"`), `limit_cap` (named
+#'   numeric `c(lower, upper)` percentage cap on widened limits, for `"HC"`),
 #'   `sw_ratio_cap`, and `switch_basis`.
 #' @family Bioequivalence
 #' @seealso [be_expand_limits()] for the ABEL acceptance limits and [be_assess()]
@@ -190,8 +213,9 @@ be_regulator <- function(name = c("ABE", "EMA", "HC", "GCC", "FDA", "NTID", "HVN
   # Regulatory constants, each with its source (full citations and links are in
   # the documentation above).  These are intentionally internalized (not pulled
   # from PowerTOST) so PKNCA stands alone.  `widen_like` and `pe_only_like`
-  # name the endpoints judged like Cmax ("cmax") or like AUC ("auc"); see
-  # .be_cmax_like_params() and .be_auc_like_params().
+  # name the endpoints judged like Cmax ("cmax"), Cmin/Ctrough ("cmin"), or
+  # AUC ("auc"); see .be_cmax_like_params(), .be_cmin_like_params(), and
+  # .be_auc_like_params().
   reg <-
     switch(
       name,
@@ -211,15 +235,21 @@ be_regulator <- function(name = c("ABE", "EMA", "HC", "GCC", "FDA", "NTID", "HVN
         widen_like = "cmax", pe_only_like = character(),
         reference = "EMA Guideline on the Investigation of Bioequivalence (CPMP/EWP/QWP/1401/98 Rev. 1), sections 4.1.8 and 4.1.10"
       ),
-      # Health Canada Policy on Bioequivalence Standards for Highly Variable
-      # Drug Products (effective 2018): AUC only, k = 0.76, cap at CVwR 57.382%
-      # (66.7-150.0%).  Comparative Bioavailability Standards section 2.1: Cmax
-      # by the ratio of geometric means within 80.0-125.0%, without a CI.
+      # Health Canada Notice to stakeholders - Implementation of ICH M13A
+      # (27 December 2025), modifying Comparative Bioavailability Standards
+      # (2018): Cmax and AUC widen when swR > 0.294 with k = 0.76, capped at
+      # 66.7-150.0% (swR > 0.534); Cmin (and Ctrough by PKNCA's choice) uses a
+      # one-sided point-estimate rule (>= 80.0%, no upper limit).
       HC = list(
-        scaling = "abel", cvswitch = 0.30, r_const = 0.76,
-        cvcap = 0.57382, switch_swr = NA_real_, est_method = "anova",
-        widen_like = "auc", pe_only_like = "cmax",
-        reference = "Health Canada Comparative Bioavailability Standards: Formulations Used for Systemic Effects (2018), section 2.1, and Policy on Bioequivalence Standards for Highly Variable Drug Products (2018)"
+        scaling = "abel", cvswitch = NA_real_, r_const = 0.76,
+        cvcap = NA_real_, switch_swr = 0.294, est_method = "anova",
+        widen_like = c("cmax", "auc"), pe_only_like = "cmin",
+        reference = paste(
+          "Health Canada Notice to stakeholders - Implementation of ICH M13A",
+          "(27 December 2025), modifying Comparative Bioavailability",
+          "Standards: Formulations Used for Systemic Effects (2018),",
+          "sections 2.1.1.1 and 2.1.1.8"
+        )
       ),
       # GCC Guidelines for Bioequivalence version 3.2 (2024), sections 3.1.8 and
       # 3.1.10: the EMA rules (Cmax only, k = 0.760, cap at 69.84-143.19%).
@@ -272,17 +302,29 @@ be_regulator <- function(name = c("ABE", "EMA", "HC", "GCC", "FDA", "NTID", "HVN
       list(
         pe_constr = decision,
         decision = decision,
+        cap_swr = if (name == "HC") 0.534 else NA_real_,
+        limit_cap =
+          if (name == "HC") {
+            c(lower = 66.7, upper = 150)
+          } else {
+            c(lower = NA_real_, upper = NA_real_)
+          },
         # Upper-confidence-bound cap on the swT/swR ratio (narrow therapeutic
         # index frameworks only).
         sw_ratio_cap = if (name %in% c("NTID", "HVNTID")) 2.5 else NA_real_,
-        switch_basis = switch(
-          reg$scaling,
-          none = NA_character_,
-          abel = "cvwr",
-          rsabe = "swr",
-          ntid = "always",
-          hvntid = "always"
-        )
+        switch_basis =
+          if (!is.na(reg$switch_swr)) {
+            "swr"
+          } else {
+            switch(
+              reg$scaling,
+              none = NA_character_,
+              abel = "cvwr",
+              rsabe = "swr",
+              ntid = "always",
+              hvntid = "always"
+            )
+          }
       )
     ),
     class = "be_regulator"
@@ -305,13 +347,36 @@ print.be_regulator <- function(x, ...) {
   if (!is.na(x$cvcap) && is.finite(x$cvcap)) {
     cat(sprintf("  CV cap:             %.5g%%\n", x$cvcap * 100))
   }
+  if (!is.na(x$cap_swr)) {
+    cat(sprintf("  swR cap:            %.4g\n", x$cap_swr))
+  }
+  if (length(x$limit_cap) == 2L && !any(is.na(x$limit_cap))) {
+    cat(sprintf(
+      "  Limit cap:          %.1f-%.1f%%\n",
+      x$limit_cap[["lower"]], x$limit_cap[["upper"]]
+    ))
+  }
   if (length(x$widen_like) > 0) {
-    cat(sprintf("  Widened endpoints:  %s\n", paste(.be_like_label(x$widen_like), collapse = ", ")))
+    cat(sprintf(
+      "  Widened endpoints:  %s\n",
+      paste(.be_like_label(x$widen_like), collapse = ", ")
+    ))
   }
   if (length(x$pe_only_like) > 0) {
-    cat(sprintf("  Point estimate only: %s\n", paste(.be_like_label(x$pe_only_like), collapse = ", ")))
+    cat(sprintf(
+      "  Point estimate only: %s (>= 80.0%%, no upper limit)\n",
+      paste(.be_like_label(x$pe_only_like), collapse = ", ")
+    ))
   }
-  cat(sprintf("  PE constraint:      %s\n", if (x$pe_constr) "80.00-125.00%" else "none"))
+  pe_text <-
+    if (!x$pe_constr) {
+      "none"
+    } else if (length(x$pe_only_like) > 0L) {
+      "80.00-125.00% (does not apply to Cmin and Ctrough)"
+    } else {
+      "80.00-125.00%"
+    }
+  cat(sprintf("  PE constraint:      %s\n", pe_text))
   cat(sprintf("  Point estimate:     %s\n", x$est_method))
   if (!x$decision) {
     cat("  Decision:           none (descriptive; no acceptance limits or pass/fail)\n")
@@ -325,7 +390,12 @@ print.be_regulator <- function(x, ...) {
 # Readable names for the groups of endpoints that the regulators treat
 # specially (see be_regulator()).
 .be_like_label <- function(like) {
-  unname(c(cmax = "Cmax and the parameters judged like it", auc = "AUC and the parameters judged like it")[like])
+  labels <- c(
+    cmax = "Cmax and the parameters judged like it",
+    cmin = "Cmin and Ctrough (and their dose-normalized forms)",
+    auc = "AUC and the parameters judged like it"
+  )
+  unname(labels[like])
 }
 
 #' Reference-scaled acceptance limits for bioequivalence
@@ -334,10 +404,14 @@ print.be_regulator <- function(x, ...) {
 #' acceptance limits for a scaled-ABE framework given the within-reference
 #' standard deviation.  The limits widen geometrically with `swR` as
 #' `exp(+/- k * swR)` and are capped; below the switching variability they
-#' remain the conventional 80.00-125.00%.  They apply to the endpoints the
-#' framework widens (Cmax for the EMA and GCC, AUC for Health Canada; see
-#' [be_regulator()] for the sources); [be_assess()] keeps the other endpoints
-#' at 80.00-125.00%.
+#' remain the conventional 80.00-125.00%, and widened limits never narrow below
+#' 80.00-125.00%.  EMA and GCC switch on `CVwR > 30%` and cap at `CVwR = 50%`
+#' (69.84-143.19%); Health Canada switches on `swR > 0.294` and caps at
+#' `swR > 0.534` with limits clamped to 66.7-150.0%.  They apply to the
+#' endpoints the framework widens (Cmax for the EMA and GCC, Cmax and AUC for
+#' Health Canada; see [be_regulator()] for the sources); [be_assess()] keeps
+#' the other endpoints at 80.00-125.00% (or at least 80.0% by point estimate
+#' for Health Canada `cmin*` and `ctrough*`).
 #'
 #' @param swR The within-reference standard deviation of the log-transformed
 #'   endpoint (for example from [be_within_var()]).
@@ -367,6 +441,25 @@ be_expand_limits <- function(swR, regulator) {
   # Only the expanding-limits frameworks widen; everything else uses 80-125%.
   if (!identical(reg$scaling, "abel")) {
     return(default)
+  }
+  if (identical(reg$switch_basis, "swr")) {
+    if (swR <= reg$switch_swr) {
+      return(default)
+    }
+    has_cap <- length(reg$limit_cap) == 2L && !any(is.na(reg$limit_cap))
+    if (!is.na(reg$cap_swr) && swR > reg$cap_swr && has_cap) {
+      return(reg$limit_cap)
+    }
+    lo <- exp(-reg$r_const * swR) * 100
+    hi <- exp(reg$r_const * swR) * 100
+    if (has_cap) {
+      lo <- max(lo, reg$limit_cap[["lower"]])
+      hi <- min(hi, reg$limit_cap[["upper"]])
+    }
+    return(c(
+      lower = min(lo, default[["lower"]]),
+      upper = max(hi, default[["upper"]])
+    ))
   }
   cvwr <- sqrt(exp(swR^2) - 1)
   if (cvwr <= reg$cvswitch) {
@@ -1311,13 +1404,14 @@ print.be_within_var <- function(x, ...) {
   )
 }
 
-# The point estimate alone within 80.00-125.00%, with no requirement on its
-# confidence interval: Health Canada's standard for Cmax.
+# One-sided point-estimate rule: the geometric mean ratio must be at least
+# 80.0%, with no upper limit and no requirement on its confidence interval
+# (Health Canada steady-state Cmin, and Ctrough by PKNCA's choice).
 .be_pe <- function(est, wv, reg, alpha, unscaled = est) {
   .be_check_finite(est, "gmr_percent")
   list(
-    limit_lower = 80, limit_upper = 125, criterion = NA_real_,
-    pass = isTRUE(.be_pe_ok(reg, est$gmr_percent)),
+    limit_lower = 80, limit_upper = Inf, criterion = NA_real_,
+    pass = isTRUE(est$gmr_percent >= 80),
     report = est, rule = "PE"
   )
 }
@@ -1504,7 +1598,8 @@ print.be_within_var <- function(x, ...) {
 # `widen_endpoints`, are listed in the "unclassified" attribute when the
 # framework's own rules could apply to them.  Other frameworks get NA for every
 # endpoint.
-.be_endpoint_rules <- function(endpoints, reg, widen_endpoints = NULL, widen_default = TRUE) {
+.be_endpoint_rules <- function(endpoints, reg, widen_endpoints = NULL,
+                               widen_default = TRUE) {
   endpoints <- unique(as.character(endpoints))
   rules <- stats::setNames(rep(NA_character_, length(endpoints)), endpoints)
   if (!identical(reg$scaling, "abel")) {
@@ -1512,8 +1607,12 @@ print.be_within_var <- function(x, ...) {
   }
   like <- vapply(endpoints, .be_endpoint_like, character(1), USE.NAMES = FALSE)
   named <- endpoints %in% widen_endpoints
-  widen <- (widen_default & like %in% reg$widen_like) | named
-  rules[] <- ifelse(widen, "abel", ifelse(like %in% reg$pe_only_like, "pe", "abe"))
+  pe_only <- vapply(
+    endpoints, .be_endpoint_matches_group, logical(1),
+    group = reg$pe_only_like, USE.NAMES = FALSE
+  )
+  widen <- (widen_default & !pe_only & like %in% reg$widen_like) | named
+  rules[] <- ifelse(widen, "abel", ifelse(pe_only, "pe", "abe"))
   own_rules_apply <- widen_default || length(reg$pe_only_like) > 0
   attr(rules, "unclassified") <-
     if (own_rules_apply) endpoints[is.na(like) & !named] else character()
@@ -1535,12 +1634,22 @@ print.be_within_var <- function(x, ...) {
   excreted_fraction = "auc"
 )
 
-# Registered PKNCA parameters judged like `like` ("cmax" or "auc"), derived
-# from the parameter classification and excluding companion outputs that have
-# no calculation function of their own (sparse SE and df companions).
+# Concepts of PKNCA parameters judged like Cmin/Ctrough under Health Canada
+# steady-state section 2.1.1.1 (the notice names Cmin; Ctrough is judged like
+# it by PKNCA's choice).
+.be_cmin_concepts <- c("min_conc", "trough_conc")
+
+# Registered PKNCA parameters judged like `like` ("cmax", "cmin", or "auc"),
+# derived from the parameter classification and excluding companion outputs
+# that have no calculation function of their own (sparse SE and df companions).
 .be_like_params <- function(like) {
-  checkmate::assert_choice(like, choices = c("cmax", "auc"))
-  concepts <- names(.be_concept_like_map)[.be_concept_like_map == like]
+  checkmate::assert_choice(like, choices = c("cmax", "cmin", "auc"))
+  concepts <-
+    if (identical(like, "cmin")) {
+      .be_cmin_concepts
+    } else {
+      names(.be_concept_like_map)[.be_concept_like_map == like]
+    }
   all_concepts <- parameter_classification()$concept
   candidates <- names(all_concepts)[all_concepts %in% concepts]
   all_intervals <- get.interval.cols()
@@ -1556,8 +1665,23 @@ print.be_within_var <- function(x, ...) {
   .be_like_params("cmax")
 }
 
+.be_cmin_like_params <- function() {
+  .be_like_params("cmin")
+}
+
 .be_auc_like_params <- function() {
   .be_like_params("auc")
+}
+
+# Whether `endpoint` (by PKNCA name or CDISC PPTESTCD code) names any
+# parameter in the `group` set (`"cmax"`, `"cmin"`, or `"auc"`).
+.be_endpoint_matches_group <- function(endpoint, group) {
+  params <- .be_endpoint_parameters(endpoint)
+  if (length(params) == 0L || length(group) == 0L) {
+    return(FALSE)
+  }
+  target <- unlist(lapply(group, .be_like_params), use.names = FALSE)
+  any(params %in% target)
 }
 
 # Whether an endpoint is judged like Cmax ("cmax"), like AUC ("auc"), or like
@@ -2779,7 +2903,9 @@ print.be_dataset <- function(x, ...) {
 # "lmer".  "nlme" needs a full replicate only when reference scaling is
 # requested, because only then are its per-formulation variances used as
 # within-subject variances.
-.be_resolve_model_type <- function(model_type, reg, design, heteroscedastic = FALSE) {
+.be_resolve_model_type <- function(model_type, reg, design,
+                                   heteroscedastic = FALSE,
+                                   scaling = reg$scaling != "none") {
   parallel <- identical(design$recommended_model_type, "anova")
   if (!is.null(model_type)) {
     model_type <- match.arg(model_type, c("lmer", "nlme", "anova", "isc", "gls"))
@@ -2828,7 +2954,7 @@ print.be_dataset <- function(x, ...) {
     )
   }
   full_replicate <- design$replicate_reference && design$replicate_test
-  if (identical(model_type, "nlme") && reg$scaling != "none" && !full_replicate) {
+  if (identical(model_type, "nlme") && scaling && !full_replicate) {
     rlang::abort(
       "model_type = 'nlme' with reference scaling requires a fully replicated design (both formulations replicated).",
       class = "pknca_error_be_resolve_model_nlme_not_replicated"
@@ -4126,12 +4252,20 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
   )
 }
 
-# Confirm the design supports the chosen framework.
-.be_check_feasible <- function(reg, design) {
-  key <- switch(
-    reg$scaling,
-    none = "abe", abel = "abel", rsabe = "rsabe", ntid = "ntid", hvntid = "hvntid"
-  )
+# Confirm the design supports the chosen framework.  When `need_scaling` is
+# FALSE (for an ABEL framework with `widen_default = FALSE` and no
+# `widen_endpoints`), only both a test and reference formulation are needed.
+.be_check_feasible <- function(reg, design, need_scaling = TRUE) {
+  key <-
+    if (!need_scaling) {
+      "abe"
+    } else {
+      switch(
+        reg$scaling,
+        none = "abe", abel = "abel", rsabe = "rsabe",
+        ntid = "ntid", hvntid = "hvntid"
+      )
+    }
   if (!isTRUE(design$feasible[[key]])) {
     need <-
       if (key %in% c("ntid", "hvntid")) {
@@ -4293,9 +4427,16 @@ be_fit_models <- function(object, reference_col, reference_value,
       class = "pknca_error_be_invalid_design"
     )
   }
-  .be_check_feasible(reg, design)
   .be_check_widening(widen_endpoints, widen_default, ds$endpoints, reg)
-  model_type <- .be_resolve_model_type(model_type, reg, design, heteroscedastic)
+  need_scaling <-
+    reg$scaling != "none" &&
+    !(identical(reg$scaling, "abel") &&
+        !widen_default &&
+        length(widen_endpoints) == 0L)
+  .be_check_feasible(reg, design, need_scaling = need_scaling)
+  model_type <- .be_resolve_model_type(
+    model_type, reg, design, heteroscedastic, scaling = need_scaling
+  )
   if (length(ds$columns$covariates) > 0 && identical(reg$est_method, "isc")) {
     rlang::warn(
       sprintf(
@@ -4323,7 +4464,12 @@ be_fit_models <- function(object, reference_col, reference_value,
     fit <- .be_fit_comparison(
       ds_ep,
       model_type = model_type,
-      scaling = reg$scaling != "none",
+      scaling =
+        if (identical(model_type, "nlme")) {
+          need_scaling
+        } else {
+          reg$scaling != "none"
+        },
       comparison = comparison,
       lmer_cache = lmer_cache,
       check_repeated = TRUE
@@ -4377,6 +4523,7 @@ be_fit_models <- function(object, reference_col, reference_value,
     ),
     repeated = ep_repeated,
     has_fda = ep_fda,
+    has_swr = any(is.finite(tbl$swr)),
     comparison = comparison,
     multi_arm = length(ds$test_levels) > 1L
   )
@@ -4589,12 +4736,14 @@ be_fit_models <- function(object, reference_col, reference_value,
 # scalars or endpoint-named logical vectors indicating which endpoints have
 # repeated subjects and which use the FDA mixed-effects model.  `n_surviving`
 # is an optional integer vector (named by endpoint or comparison) of surviving
-# bootstrap replicates.
+# bootstrap replicates.  `has_swr` is TRUE when the results include a finite
+# `swR` estimate; when FALSE for an expanding-limits framework, the
+# within-formulation variance sentence is omitted.
 .be_caption <- function(reg, model_type, alpha, covariates = character(),
                         n_boot = NA_integer_, endpoint_rules = NULL,
                         repeated = FALSE, has_fda = FALSE,
                         n_surviving = NULL, comparison = NULL,
-                        multi_arm = FALSE) {
+                        multi_arm = FALSE, has_swr = TRUE) {
   ci <- sprintf("%g%% CI", 100 * (1 - alpha))
   lmer_desc <- paste(
     "a mixed-effects model",
@@ -4705,7 +4854,7 @@ be_fit_models <- function(object, reference_col, reference_value,
     switch(
       reg$scaling,
       none = "Bioequivalence requires the confidence interval within 80.00-125.00%.",
-      abel = .be_abel_caption(endpoint_rules),
+      abel = .be_abel_caption(endpoint_rules, reg),
       rsabe = "Reference scaling uses the linearized (Howe/Hyslop) criterion with a one-sided 95% upper bound.",
       ntid = "Narrow therapeutic index scaling requires the scaled bound, the conventional 90% CI within 80.00-125.00%, and the swT/swR ratio bound.",
       hvntid = "Highly variable NTID assessment requires the conventional 90% CI within 80.00-125.00% and the swT/swR ratio bound; reference scaling does not apply."
@@ -4716,7 +4865,10 @@ be_fit_models <- function(object, reference_col, reference_value,
     decision <- sprintf("%s Source: %s.", decision, reg$reference)
   }
   within <-
-    if (identical(reg$scaling, "none")) {
+    if (
+      identical(reg$scaling, "none") ||
+        (identical(reg$scaling, "abel") && !isTRUE(has_swr))
+    ) {
       ""
     } else if (identical(reg$est_method, "isc")) {
       " Within-formulation variances (swR, swT) are estimated from within-sequence differences between each subject's replicate administrations (FDA)."
@@ -4772,22 +4924,34 @@ be_fit_models <- function(object, reference_col, reference_value,
 
 # The decision sentences of an expanding-limits framework, naming the endpoints
 # under each rule of `endpoint_rules` (see .be_endpoint_rules()).
-.be_abel_caption <- function(endpoint_rules) {
-  by_rule <- split(names(endpoint_rules), factor(endpoint_rules, levels = c("abel", "pe", "abe")))
+.be_abel_caption <- function(endpoint_rules, reg = NULL) {
+  by_rule <- split(
+    names(endpoint_rules),
+    factor(endpoint_rules, levels = c("abel", "pe", "abe"))
+  )
+  switch_text <-
+    if (!is.null(reg) && identical(reg$switch_basis, "swr")) {
+      sprintf("when swR exceeds %.4g", reg$switch_swr)
+    } else {
+      "when CVwR exceeds 30%"
+    }
   paste(
     c(
       if (length(by_rule$abel) > 0) {
         sprintf(
           paste(
-            "The confidence-interval limits of %s widen with the within-reference variability (ABEL)",
-            "when CVwR exceeds 30%%, capped per the regulator."
+            "The confidence-interval limits of %s widen with the",
+            "within-reference variability (ABEL) %s, capped per the regulator."
           ),
-          paste(by_rule$abel, collapse = ", ")
+          paste(by_rule$abel, collapse = ", "), switch_text
         )
       },
       if (length(by_rule$pe) > 0) {
         sprintf(
-          "%s: the point estimate alone must lie within 80.00-125.00%%.",
+          paste(
+            "%s: the point estimate alone must be at least 80.0%%",
+            "(no upper limit)."
+          ),
           paste(by_rule$pe, collapse = ", ")
         )
       },
@@ -4872,17 +5036,29 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' guidances specify (see [be_regulator()] for the sources and for which
 #' parameters, by PKNCA name or CDISC code, are judged like Cmax and like AUC):
 #' the EMA and the GCC widen Cmax and the parameters judged like it (such as
-#' Ctau,ss and Rmax), and Health Canada widens AUC and the parameters judged
-#' like it and judges the Cmax group by its point estimate alone.  Every other
-#' endpoint needs its confidence interval within 80.00-125.00%.  The `rule`
-#' column names the criterion each row used.  `widen_endpoints` adds endpoints
-#' to those that widen, for example `"aucint.last"` for a partial AUC of a
-#' modified-release product under the EMA modified-release guideline.
-#' `widen_default = FALSE` drops the framework's own choice, for example when
-#' the protocol did not specify widening in advance, which the EMA and the GCC
-#' require; the endpoints in `widen_endpoints` still widen.  Health Canada
-#' judges the Cmax group by its point estimate unless an endpoint is named in
-#' `widen_endpoints`.
+#' Ctau,ss and Rmax), while Health Canada (following its 27 December 2025
+#' notice implementing ICH M13A; the earlier 2018 rule judging Cmax by its
+#' ratio alone and widening only AUC applied to submissions before that date)
+#' widens both Cmax and AUC and the parameters judged like them, except
+#' `cmin*` and `ctrough*` (the notice names Cmin only; Ctrough is judged like
+#' it by PKNCA's choice), which are judged by their point estimate alone (at
+#' least 80.0%, with no confidence interval requirement and `limit_upper =
+#' Inf`).  At steady state, Health Canada requires the 90% confidence interval
+#' of AUCtau and Cmax within 80.00-125.00%, but PKNCA cannot tell that data are
+#' from steady state and widens Cmax and AUC by default for replicated data;
+#' give `widen_default = FALSE` for steady-state data.  Every other endpoint
+#' needs its confidence interval within 80.00-125.00%.  The `rule` column names
+#' the criterion each row used.  `widen_endpoints` adds endpoints to those that
+#' widen, for example `"aucint.last"` for a partial AUC of a modified-release
+#' product under the EMA modified-release guideline.  `widen_default = FALSE`
+#' drops the framework's own choice, for example when the protocol did not
+#' specify widening in advance (as the EMA and the GCC require) or for Health
+#' Canada steady-state data; the endpoints in `widen_endpoints` still widen.
+#' Health Canada still judges `cmin*` and `ctrough*` by their point estimate
+#' unless an endpoint is named in `widen_endpoints`.  When
+#' `widen_default = FALSE` and `widen_endpoints` is empty, no endpoint widens,
+#' so a non-replicated design (such as a 2x2x2 crossover) is accepted and gives
+#' the same decision as `"ABE"` for Cmax and AUC.
 #'
 #' In multi-arm studies (more than two treatment arms), `comparison =
 #' "pairwise"` (the default) analyzes each test-versus-reference comparison on
@@ -5023,7 +5199,8 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' @param widen_endpoints For the expanding-limits frameworks (`"EMA"`, `"HC"`,
 #'   and `"GCC"`), endpoints whose acceptance limits widen in addition to the
 #'   framework's own choice (the endpoints judged like Cmax for the EMA and GCC,
-#'   like AUC for Health Canada; see [be_regulator()]).  Use it for an endpoint
+#'   and like Cmax and AUC -- except `cmin*` and `ctrough*` -- for Health
+#'   Canada; see [be_regulator()]).  Use it for an endpoint
 #'   that the guidance widens but PKNCA cannot recognize from its name, such as
 #'   a partial AUC of a modified-release product (EMA), or an endpoint that is
 #'   neither a PKNCA parameter nor a CDISC code.  Naming an endpoint for another framework is an error;
@@ -5031,9 +5208,14 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   adds it to its own choice.
 #' @param widen_default For the expanding-limits frameworks, whether the
 #'   framework's own choice of endpoints widens (the default, `TRUE`).  With
-#'   `FALSE` only the endpoints in `widen_endpoints` widen, for example none when
-#'   the protocol did not specify widening in advance; Health Canada still judges
-#'   Cmax by its point estimate.  `FALSE` for another framework is an error;
+#'   `FALSE` only the endpoints in `widen_endpoints` widen, for example none
+#'   when the protocol did not specify widening in advance or for Health Canada
+#'   steady-state data (where AUCtau and Cmax keep 80.00-125.00%, since PKNCA
+#'   cannot tell steady-state from single-dose data and widens them by default
+#'   on replicated data); Health Canada still judges `cmin*` and `ctrough*` by
+#'   their point estimate (`>= 80.0%`, no upper limit).  When
+#'   `widen_default = FALSE` and `widen_endpoints` is empty, a non-replicated
+#'   design is accepted.  `FALSE` for another framework is an error;
 #'   [be_compare()] applies it to the expanding-limits frameworks only.
 #' @param min_replicates For sparse-bootstrap results
 #'   (`PKNCAresults_sparse_bootstrap`), the minimum number of finite bootstrap
@@ -5081,11 +5263,13 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   `pass`.  `rule`
 #'   names the criterion the row's decision used: `"ABE"` (the confidence
 #'   interval within 80.00-125.00%), `"ABEL"` (the confidence interval within
-#'   widened limits), `"PE"` (the point estimate alone within 80.00-125.00%),
-#'   `"RSABE"` (the reference-scaled bound), `"NTID"`, or `"HVNTID"`.
-#'   `limit_*` are `NA` for the RSABE criterion and `criterion` is `NA` for the
-#'   limit-based frameworks.  For `regulator = "descriptive"` the `rule`,
-#'   `limit_lower`, `limit_upper`, `criterion`, and `pass` columns are omitted.
+#'   widened limits), `"PE"` (the point estimate alone, at least 80.0% with no
+#'   upper limit for Health Canada `cmin*` and `ctrough*`), `"RSABE"` (the
+#'   reference-scaled bound), `"NTID"`, or `"HVNTID"`.  `limit_*` are `NA` for
+#'   the RSABE criterion, `limit_upper` is `Inf` for a one-sided lower limit
+#'   (`"PE"`), and `criterion` is `NA` for the limit-based frameworks.  For
+#'   `regulator = "descriptive"` the `rule`, `limit_lower`, `limit_upper`,
+#'   `criterion`, and `pass` columns are omitted.
 #'   A `caption` attribute documents the model, the decision rule for each
 #'   endpoint, and its source guidance, or states that no regulatory decision
 #'   was applied.

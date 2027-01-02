@@ -1789,8 +1789,15 @@ analysis that relied on the generated intervals:
 
 * The expanding-limits frameworks of `be_assess()` widen only the endpoints
   their guidances allow (@billdenney).  The EMA and the GCC widen Cmax and keep
-  AUC at 80.00-125.00%; Health Canada widens AUC and judges Cmax by its point
-  estimate alone (80.0-125.0%, with no requirement on its confidence interval).
+  AUC at 80.00-125.00%.  Health Canada follows its Notice to stakeholders -
+  Implementation of ICH M13A (27 December 2025, for submissions filed after
+  that date), modifying the 2018 Comparative Bioavailability Standards
+  guidance (the earlier rule judging Cmax by its ratio alone and widening only
+  AUC applied to submissions before that date): both Cmax-like and AUC-like
+  endpoints widen when `swR > 0.294`, capped at 66.7-150.0% (`swR > 0.534`),
+  with the ratio of geometric means within 80.0-125.0%, while `cmin*` and (by
+  PKNCA's choice) `ctrough*` keep a one-sided point-estimate rule (at least
+  80.0%, with no CI requirement and `limit_upper = Inf`).
   The other parameters the guidances name are judged like Cmax (Cmax,ss,
   Cmin,ss, Ctau,ss, and the urinary Rmax, `ermax`) or like AUC (AUC(0-tau),
   AUC(0-72h), Cav, and the urinary Ae, `ae`), matched by PKNCA name or CDISC
@@ -1803,7 +1810,8 @@ analysis that relied on the generated intervals:
   `"aucint.last"` for a partial AUC of a modified-release product under the EMA
   modified-release guideline, and `widen_default = FALSE` drops the
   framework's own choice, as when the protocol did not specify widening in
-  advance.  `be_compare()` adds `widen_endpoints` to each framework's own
+  advance (and accepts non-replicated designs when `widen_endpoints` is empty).
+  `be_compare()` adds `widen_endpoints` to each framework's own
   choice.  An endpoint that is neither a PKNCA parameter nor a CDISC code keeps
   80.00-125.00% under these frameworks, with a warning, unless it is named in
   `widen_endpoints`.  Widened limits never narrow below 80.00-125.00%.

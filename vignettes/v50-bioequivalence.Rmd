@@ -88,8 +88,8 @@ three-period design (`TRR`/`RTR`/`RRT`, `TRT`/`RTR`) can differ.
 | Regulator | Design required | Auto `model_type` | Notes |
 |---|---|---|---|
 | `ABE` | any (test & reference) | `lmer` (crossover/replicate) / `anova` (parallel) | unscaled 80.00-125.00% |
-| `EMA` / `GCC` | replicated reference | `lmer` | expanding limits (ABEL) for C~max~; AUC at 80.00-125.00% |
-| `HC` | replicated reference | `lmer` | expanding limits (ABEL) for AUC; C~max~ by its point estimate |
+| `EMA` / `GCC` | replicated reference (or any with `widen_default = FALSE`) | `lmer` | expanding limits (ABEL) for C~max~; AUC at 80.00-125.00% |
+| `HC` | replicated reference (or any with `widen_default = FALSE`) | `lmer` | expanding limits (ABEL) for C~max~ and AUC; C~min~ / C~trough~ >= 80.0% by point estimate |
 | `FDA` (RSABE) | replicated reference | `isc` | intra-subject contrasts + linearized bound |
 | `NTID` / `HVNTID` | full replicate (test & reference) | `isc` | adds a swT/swR ratio constraint |
 | *(override)* | full replicate | `nlme` | treatment-specific variances from one mixed model |
@@ -224,9 +224,11 @@ For each endpoint and test formulation the table reports:
   standard deviation (used by the reference-scaling frameworks; `NA` for
   unscaled ABE),
 * `rule`: the criterion the decision used (`"ABE"`, `"ABEL"`, `"PE"` for a
-  point estimate alone, `"RSABE"`, `"NTID"`, or `"HVNTID"`),
-* `limit_lower`, `limit_upper`: the acceptance limits, and `criterion` for the
-  FDA reference-scaled bound, and
+  point estimate alone, at least 80.0% with no upper limit for Health Canada
+  C~min~ / C~trough~, `"RSABE"`, `"NTID"`, or `"HVNTID"`),
+* `limit_lower`, `limit_upper`: the acceptance limits (`limit_upper` is `Inf`
+  for a one-sided lower limit), and `criterion` for the FDA reference-scaled
+  bound, and
 * `pass`: the regulatory decision.
 
 Two formulations are declared bioequivalent under ABE when the 90% confidence
@@ -261,11 +263,24 @@ once.  PKNCA implements the major frameworks through `be_assess()`:
   sections 4.1.8 and 4.1.10;
   [GCC guidelines version 3.2](https://sfda.gov.sa/sites/default/files/2024-05/GCC_Guidelines_Bioequivalence32.pdf),
   sections 3.1.8 and 3.1.10).
-* **Health Canada (HC)** -- ABEL for **AUC**, up to 66.7-150.0%, and C~max~
-  judged by its point estimate alone within 80.0-125.0%
-  ([Comparative Bioavailability Standards](https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/applications-submissions/guidance-documents/bioavailability-bioequivalence/comparative-bioavailability-standards-formulations-used-systemic-effects.html),
-  sections 2.1 and 2.1.1.8; section 2.1.1.8 incorporates the 2016 highly
-  variable drug policy).
+* **Health Canada (HC)** -- following the
+  [Notice to stakeholders - Implementation of ICH M13A](https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/announcements/notice-ich-m13a-bioequivalence-immediate-release-solid-oral-dosage-forms.html)
+  (27 December 2025, for submissions filed after that date), modifying the 2018
+  [Comparative Bioavailability Standards](https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/applications-submissions/guidance-documents/bioavailability-bioequivalence/comparative-bioavailability-standards-formulations-used-systemic-effects.html):
+  single-dose immediate- and modified-release products follow ICH M13A section
+  2.2.4 (90% CI of C~max~ and AUC within 80.00-125.00%).  For highly variable
+  drugs (section 2.1.1.8), ABEL applies to both **C~max~ and the applicable
+  AUC**, switching when `swR > 0.294` (`CVwR > 30.0%`) and capped at
+  66.7-150.0% (`swR > 0.534`, `CVwR > 57.4%`), with the ratio of means within
+  80.0-125.0%.  At steady state (section 2.1.1.1), AUC~tau~ and C~max~ require
+  the 90% CI within 80.00-125.00%, while relative mean C~min~ (and C~trough~ by
+  PKNCA's choice) is judged by its point estimate alone (at least 80.0%, with
+  no CI requirement and `limit_upper = Inf`); because PKNCA cannot tell that
+  data are from steady state and widens C~max~ and AUC for replicated data,
+  give `widen_default = FALSE` for steady-state data.  The earlier 2018 rule
+  (C~max~ by its ratio alone within 80.0-125.0%, and only AUC widened) applied
+  to submissions filed before 27 December 2025.  Critical dose drugs (section
+  2.1.1.6) are not superseded by the notice and are not offered by PKNCA.
 * **FDA RSABE** -- reference-scaled average bioequivalence for C~max~ and AUC,
   using the linearized Howe/Hyslop criterion
   ([progesterone guidance](https://www.accessdata.fda.gov/drugsatfda_docs/psg/Progesterone_caps_19781_RC02-11.pdf)).
@@ -279,12 +294,14 @@ All regulatory constants are built into PKNCA (see `be_regulator()`, which
 lists the sources); no external package is required.  The `rule` column of the
 results names the criterion each row used.  The other parameters the guidances
 name are judged like C~max~ (C~max,ss~, C~min,ss~, C~tau,ss~, and the urinary
-R~max~) or like AUC (AUC(0-tau), AUC(0-72h), C~av~, and the urinary A~e~),
-matched by their PKNCA names or CDISC `PPTESTCD` codes.  For a
+R~max~, with C~min~ and C~trough~ judged by their point estimate alone under
+Health Canada) or like AUC (AUC(0-tau), AUC(0-72h), C~av~, and the urinary
+A~e~), matched by their PKNCA names or CDISC `PPTESTCD` codes.  For a
 modified-release product, the EMA also allows widening partial AUCs, which
 PKNCA cannot tell from AUC(0-tau) by name; name them in `widen_endpoints`,
 which adds them to the framework's own choice.  `widen_default = FALSE` drops
-that choice, as when the protocol did not specify widening in advance.
+that choice, as when the protocol did not specify widening in advance (and
+accepts non-replicated designs when `widen_endpoints` is empty).
 
 ### A replicate-design study
 
@@ -361,8 +378,9 @@ summary(cmp)
 ```
 
 The pass/fail decision can differ between frameworks for the same data.  Here
-C~max~ passes under the EMA and GCC only because its limits widen, and under
-Health Canada on its point estimate alone.  The
+C~max~ passes under the EMA, Health Canada, and GCC because its limits widen,
+while `auclast` widens under Health Canada (and uses reference scaling under
+FDA) but keeps 80.00-125.00% under the EMA and GCC.  The
 narrow therapeutic index frameworks are the strictest: **NTID** requires the
 reference-scaled bound, the conventional 90% confidence interval within
 80.00-125.00%, *and* the upper 90% bound of the within-subject standard-deviation
