@@ -97,10 +97,12 @@ when the protocol did not specify widening in advance or for Health Canada
 steady-state data (where AUCtau and Cmax keep 80.00-125.00\%, since PKNCA
 cannot tell steady-state from single-dose data and widens them by default
 on replicated data); Health Canada still judges \verb{cmin*} and \verb{ctrough*} by
-their point estimate (\verb{>= 80.0\%}, no upper limit).  When
-\code{widen_default = FALSE} and \code{widen_endpoints} is empty, a non-replicated
-design is accepted.  \code{FALSE} for another framework is an error;
-\code{\link[=be_compare]{be_compare()}} applies it to the expanding-limits frameworks only.}
+their point estimate (\verb{>= 80.0\%}, no upper limit).  A replicated reference
+is required only when at least one requested endpoint can widen, so a
+non-replicated design is accepted both when no requested endpoint widens
+by rule and when \code{widen_default = FALSE} with empty \code{widen_endpoints}.
+\code{FALSE} for another framework is an error; \code{\link[=be_compare]{be_compare()}} applies it to
+the expanding-limits frameworks only.}
 
 \item{min_replicates}{For sparse-bootstrap results
 (\code{PKNCAresults_sparse_bootstrap}), the minimum number of finite bootstrap
@@ -131,7 +133,12 @@ An object of class \code{be_compare} (a data.frame) with the
 \code{be_compare()} runs \code{\link[=be_assess]{be_assess()}} under several regulatory frameworks and
 stacks the results, so the same study can be judged side by side under the
 different reference-scaling rules.  Frameworks that the design does not
-support (for example NTID on a partial replicate) are skipped with a warning.
+support (for example NTID on a partial replicate, or an expanding-limits
+framework on a non-replicated design when at least one requested endpoint
+can widen) are skipped with a warning; expanding-limits frameworks are
+included on non-replicated designs whenever no requested endpoint can widen
+under that framework (for example \code{"EMA"} and \code{"GCC"} for AUC alone, or
+\code{"HC"} for \verb{cmin*}/\verb{ctrough*} alone).
 When every framework fails because the data give no usable estimate (for
 example no degrees of freedom; an error of class
 \code{pknca_error_be_not_estimable}), that error is raised.  Rows for the

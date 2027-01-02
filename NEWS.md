@@ -1892,11 +1892,21 @@ analysis that relied on the generated intervals:
   `"aucint.last"` for a partial AUC of a modified-release product under the EMA
   modified-release guideline, and `widen_default = FALSE` drops the
   framework's own choice, as when the protocol did not specify widening in
-  advance (and accepts non-replicated designs when `widen_endpoints` is empty).
-  `be_compare()` adds `widen_endpoints` to each framework's own
-  choice.  An endpoint that is neither a PKNCA parameter nor a CDISC code keeps
-  80.00-125.00% under these frameworks, with a warning, unless it is named in
-  `widen_endpoints`.  Widened limits never narrow below 80.00-125.00%.
+  advance.  The expanding-limits frameworks require a replicated reference only
+  when at least one requested endpoint can widen: when no requested endpoint
+  widens (such as AUC alone under `"EMA"` or `"GCC"`, `cmin*` or `ctrough*`
+  alone under `"HC"`, or any endpoints with `widen_default = FALSE` and no
+  `widen_endpoints`), non-replicated designs are accepted and judged under the
+  framework's non-widening rules (and `be_compare()` includes those frameworks
+  rather than skipping them); when at least one requested endpoint can widen on
+  a non-replicated design, `be_assess()` stops with
+  `pknca_error_be_infeasible_design`, naming the endpoints that require a
+  replicated reference and how to assess without widening (such as
+  `widen_default = FALSE`).  `be_compare()` adds `widen_endpoints` to each
+  framework's own choice.  An endpoint that is neither a PKNCA parameter nor a
+  CDISC code keeps 80.00-125.00% under these frameworks, with a warning, unless
+  it is named in `widen_endpoints`.  Widened limits never narrow below
+  80.00-125.00%.
 
 * Secondary parameters can now be calculated by linking intervals with
   `interval_id` and `<parameter>_ref` columns in the interval specification.

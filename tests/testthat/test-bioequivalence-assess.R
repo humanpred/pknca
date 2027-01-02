@@ -742,8 +742,374 @@ test_that("non-replicated designs give the same HC (widen_default = FALSE) and A
   # Default widening on a 2x2 crossover still requires a replicated reference.
   expect_error(
     be_assess(d2, "treatment", "R", c("cmax", "auclast"), regulator = "HC"),
+    regexp = paste(
+      "The HC framework requires a replicated reference to widen cmax, auclast,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
     class = "pknca_error_be_infeasible_design"
   )
+})
+
+test_that("EMA, GCC, and HC require a replicated reference only when an endpoint can widen", {
+  skip_if_no_be_mixed()
+  g2 <- generate_be_replicate(16, 20240501, "2x2", cv_wr = 0.25, cv_wt = 0.25)
+  d2_cmax <- be_replicate_long(g2, "cmax")
+  d2_auc <- be_replicate_long(g2, "auclast")
+  d2_cmin <- be_replicate_long(g2, "cmin", units = "ng/mL")
+  d2_ctrough <- be_replicate_long(g2, "ctrough", units = "ng/mL")
+  d2_tmax <- be_replicate_long(g2, "tmax", units = "h")
+  d2_cdisc_auc <- be_replicate_long(g2, "AUCLST")
+  d2_cdisc_cmin <- be_replicate_long(g2, "CMIN", units = "ng/mL")
+  d2_peak <- be_replicate_long(g2, "peak", units = "ng/mL")
+  d2_all <- rbind(d2_cmax, d2_auc, d2_cmin)
+
+  # EMA: non-widening endpoints (auclast, AUCLST, tmax, unclassified) succeed
+  # and match widen_default = FALSE; widening (cmax, cmin) and mixed error.
+  ema_auc <- be_assess(d2_auc, "treatment", "R", "auclast", regulator = "EMA")
+  ema_auc_nw <- be_assess(
+    d2_auc, "treatment", "R", "auclast",
+    regulator = "EMA", widen_default = FALSE
+  )
+  expect_identical(as.data.frame(ema_auc), as.data.frame(ema_auc_nw))
+  expect_identical(attr(ema_auc, "caption"), attr(ema_auc_nw, "caption"))
+  expect_identical(ema_auc$model_type, "anova")
+  expect_identical(ema_auc$rule, "ABE")
+  expect_equal(c(ema_auc$limit_lower, ema_auc$limit_upper), c(80, 125))
+  expect_true(is.na(ema_auc$swr))
+  expect_no_match(attr(ema_auc, "caption"), "Within-formulation variances", fixed = TRUE)
+
+  ema_auc_empty <- be_assess(
+    d2_auc, "treatment", "R", "auclast",
+    regulator = "EMA", widen_endpoints = character()
+  )
+  expect_identical(as.data.frame(ema_auc_empty), as.data.frame(ema_auc))
+
+  ema_cdisc <- be_assess(d2_cdisc_auc, "treatment", "R", "AUCLST", regulator = "EMA")
+  expect_identical(ema_cdisc$rule, "ABE")
+
+  ema_tmax <- suppressWarnings(
+    be_assess(d2_tmax, "treatment", "R", "tmax", regulator = "EMA")
+  )
+  expect_identical(ema_tmax$rule, "ABE")
+
+  expect_warning(
+    ema_peak <- be_assess(d2_peak, "treatment", "R", "peak", regulator = "EMA"),
+    class = "pknca_warning_be_endpoint_unclassified"
+  )
+  expect_identical(ema_peak$rule, "ABE")
+
+  # EMA 2-decimal rounding still applies on a 2x2 auclast assessment.
+  d2_edge <- d2_auc
+  scale_edge <- 79.996 / ema_auc$ci_lower
+  d2_edge$PPORRES[d2_edge$treatment == "T"] <-
+    d2_edge$PPORRES[d2_edge$treatment == "T"] * scale_edge
+  ema_edge <- be_assess(d2_edge, "treatment", "R", "auclast", regulator = "EMA")
+  gcc_edge <- be_assess(
+    d2_edge, "treatment", "R", "auclast",
+    regulator = "GCC", model_type = "anova"
+  )
+  expect_equal(ema_edge$ci_lower, 79.996, tolerance = 1e-10)
+  expect_true(ema_edge$pass)
+  expect_false(gcc_edge$pass)
+
+  expect_error(
+    be_assess(d2_cmax, "treatment", "R", "cmax", regulator = "EMA"),
+    regexp = paste(
+      "The EMA framework requires a replicated reference to widen cmax,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  expect_error(
+    be_assess(d2_cmin, "treatment", "R", "cmin", regulator = "EMA"),
+    regexp = paste(
+      "The EMA framework requires a replicated reference to widen cmin,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  expect_error(
+    be_assess(d2_all, "treatment", "R", c("cmax", "auclast"), regulator = "EMA"),
+    regexp = paste(
+      "The EMA framework requires a replicated reference to widen cmax,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  # Explicit widen_endpoints hints distinguish explicit-only and combined widening.
+  expect_error(
+    be_assess(
+      d2_auc, "treatment", "R", "auclast",
+      regulator = "EMA", widen_endpoints = "auclast"
+    ),
+    regexp = paste(
+      "The EMA framework requires a replicated reference to widen auclast,",
+      "which the 2x2x2 design does not provide.",
+      "Omit `widen_endpoints` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  expect_error(
+    be_assess(
+      d2_cmax, "treatment", "R", "cmax",
+      regulator = "EMA", widen_default = FALSE, widen_endpoints = "cmax"
+    ),
+    regexp = paste(
+      "The EMA framework requires a replicated reference to widen cmax,",
+      "which the 2x2x2 design does not provide.",
+      "Omit `widen_endpoints` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  expect_error(
+    be_assess(
+      d2_all, "treatment", "R", c("cmax", "auclast"),
+      regulator = "EMA", widen_endpoints = "auclast"
+    ),
+    regexp = paste(
+      "The EMA framework requires a replicated reference to widen cmax, auclast,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` and omit `widen_endpoints`",
+      "to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+
+  # GCC: non-widening endpoints succeed (default lmer on 2x2) and match
+  # widen_default = FALSE; widening and mixed endpoints error.
+  gcc_auc <- be_assess(d2_auc, "treatment", "R", "auclast", regulator = "GCC")
+  gcc_auc_nw <- be_assess(
+    d2_auc, "treatment", "R", "auclast",
+    regulator = "GCC", widen_default = FALSE
+  )
+  expect_identical(as.data.frame(gcc_auc), as.data.frame(gcc_auc_nw))
+  expect_identical(attr(gcc_auc, "caption"), attr(gcc_auc_nw, "caption"))
+  expect_identical(gcc_auc$model_type, "lmer")
+  expect_identical(gcc_auc$rule, "ABE")
+  expect_equal(c(gcc_auc$limit_lower, gcc_auc$limit_upper), c(80, 125))
+  expect_true(is.na(gcc_auc$swr))
+
+  expect_error(
+    be_assess(d2_cmax, "treatment", "R", "cmax", regulator = "GCC"),
+    regexp = paste(
+      "The GCC framework requires a replicated reference to widen cmax,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  expect_error(
+    be_assess(d2_all, "treatment", "R", c("cmax", "auclast"), regulator = "GCC"),
+    regexp = paste(
+      "The GCC framework requires a replicated reference to widen cmax,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+
+  # HC: non-widening PE endpoints (cmin, ctrough, CMIN) and ABE endpoints
+  # (tmax, unclassified) succeed and match widen_default = FALSE; widening
+  # (cmax, auclast) and mixed endpoints error naming only the widening ones.
+  hc_cmin <- be_assess(d2_cmin, "treatment", "R", "cmin", regulator = "HC")
+  hc_cmin_nw <- be_assess(
+    d2_cmin, "treatment", "R", "cmin",
+    regulator = "HC", widen_default = FALSE
+  )
+  expect_identical(as.data.frame(hc_cmin), as.data.frame(hc_cmin_nw))
+  expect_identical(attr(hc_cmin, "caption"), attr(hc_cmin_nw, "caption"))
+  expect_identical(hc_cmin$model_type, "lmer")
+  expect_identical(hc_cmin$rule, "PE")
+  expect_equal(c(hc_cmin$limit_lower, hc_cmin$limit_upper), c(80, Inf))
+  expect_true(is.na(hc_cmin$swr))
+  expect_no_match(attr(hc_cmin, "caption"), "Within-formulation variances", fixed = TRUE)
+
+  # HC Cmin passes on point estimate alone even when 90% CI crosses 80%.
+  d2_cmin_pe <- d2_cmin
+  scale_pe <- 78 / hc_cmin$ci_lower
+  d2_cmin_pe$PPORRES[d2_cmin_pe$treatment == "T"] <-
+    d2_cmin_pe$PPORRES[d2_cmin_pe$treatment == "T"] * scale_pe
+  hc_pe_pass <- be_assess(d2_cmin_pe, "treatment", "R", "cmin", regulator = "HC")
+  abe_pe_fail <- be_assess(d2_cmin_pe, "treatment", "R", "cmin", regulator = "ABE")
+  expect_lt(hc_pe_pass$ci_lower, 80)
+  expect_gte(hc_pe_pass$gmr_percent, 80)
+  expect_true(hc_pe_pass$pass)
+  expect_false(abe_pe_fail$pass)
+
+  hc_ctrough <- be_assess(d2_ctrough, "treatment", "R", "ctrough", regulator = "HC")
+  expect_identical(hc_ctrough$rule, "PE")
+  expect_equal(hc_ctrough$limit_upper, Inf)
+
+  hc_cdisc <- be_assess(d2_cdisc_cmin, "treatment", "R", "CMIN", regulator = "HC")
+  expect_identical(hc_cdisc$rule, "PE")
+
+  hc_tmax <- suppressWarnings(
+    be_assess(d2_tmax, "treatment", "R", "tmax", regulator = "HC")
+  )
+  expect_identical(hc_tmax$rule, "ABE")
+
+  expect_warning(
+    hc_peak <- be_assess(d2_peak, "treatment", "R", "peak", regulator = "HC"),
+    class = "pknca_warning_be_endpoint_unclassified"
+  )
+  expect_identical(hc_peak$rule, "ABE")
+
+  expect_error(
+    be_assess(d2_cmax, "treatment", "R", "cmax", regulator = "HC"),
+    regexp = paste(
+      "The HC framework requires a replicated reference to widen cmax,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  expect_error(
+    be_assess(d2_auc, "treatment", "R", "auclast", regulator = "HC"),
+    regexp = paste(
+      "The HC framework requires a replicated reference to widen auclast,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  expect_error(
+    be_assess(
+      d2_all, "treatment", "R", c("cmax", "auclast", "cmin"),
+      regulator = "HC"
+    ),
+    regexp = paste(
+      "The HC framework requires a replicated reference to widen cmax, auclast,",
+      "which the 2x2x2 design does not provide.",
+      "Pass `widen_default = FALSE` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+  expect_error(
+    be_assess(
+      d2_cmin, "treatment", "R", "cmin",
+      regulator = "HC", widen_endpoints = "cmin"
+    ),
+    regexp = paste(
+      "The HC framework requires a replicated reference to widen cmin,",
+      "which the 2x2x2 design does not provide.",
+      "Omit `widen_endpoints` to assess without widening."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+
+  # Parallel design: non-widening endpoints succeed under EMA, GCC, and HC.
+  d_par <- generate_be_parallel(
+    effect = c(R = 0, T = log(1.05)), sd = c(R = 0.20, T = 0.20)
+  )
+  d_par_cmin <- d_par
+  d_par_cmin$PPTESTCD <- "cmin"
+  d_par_cmin$PPORRESU <- "ng/mL"
+  ema_par <- be_assess(d_par, "treatment", "R", "auclast", regulator = "EMA")
+  gcc_par <- be_assess(d_par, "treatment", "R", "auclast", regulator = "GCC")
+  hc_par <- be_assess(d_par_cmin, "treatment", "R", "cmin", regulator = "HC")
+  expect_identical(ema_par$model_type, "anova")
+  expect_identical(gcc_par$model_type, "anova")
+  expect_identical(hc_par$model_type, "anova")
+  expect_identical(c(ema_par$rule, gcc_par$rule, hc_par$rule), c("ABE", "ABE", "PE"))
+
+  # Degenerate single-treatment design still errors for non-widening endpoint.
+  d_one <- data.frame(
+    subject = 1:2, sequence = "R", period = 1L, treatment = "R"
+  )
+  des_one <- be_design(d_one, "subject", "sequence", "period", "treatment", "R")
+  expect_error(
+    be_assess(
+      d2_auc, "treatment", "R", "auclast",
+      regulator = "EMA", design = des_one
+    ),
+    regexp = paste(
+      "The EMA framework requires both a test and reference formulation,",
+      "which the other design does not provide."
+    ),
+    fixed = TRUE,
+    class = "pknca_error_be_infeasible_design"
+  )
+})
+
+test_that("be_compare includes EMA, GCC, and HC on a 2x2 when no endpoint widens", {
+  skip_if_no_be_mixed()
+  g2 <- generate_be_replicate(16, 20240501, "2x2", cv_wr = 0.25, cv_wt = 0.25)
+  d2_auc <- be_replicate_long(g2, "auclast")
+  d2_cmax <- be_replicate_long(g2, "cmax")
+  d2_cmin <- be_replicate_long(g2, "cmin", units = "ng/mL")
+  d2_tmax <- be_replicate_long(g2, "tmax", units = "h")
+  d2_both <- rbind(d2_cmax, d2_auc)
+
+  # auclast: EMA and GCC do not widen, so only HC and FDA are skipped.
+  warns_auc <- testthat::capture_warnings(
+    cmp_auc <- be_compare(d2_auc, "treatment", "R", "auclast")
+  )
+  expect_identical(unique(cmp_auc$regulator), c("ABE", "EMA", "GCC"))
+  expect_length(warns_auc, 2L)
+  expect_true(any(grepl("Skipping HC:.*auclast.*widen_default = FALSE", warns_auc)))
+  expect_true(any(grepl("Skipping FDA:", warns_auc, fixed = TRUE)))
+  expect_equal(
+    as.data.frame(cmp_auc[cmp_auc$regulator == "EMA", , drop = FALSE]),
+    as.data.frame(be_assess(d2_auc, "treatment", "R", "auclast", regulator = "EMA")),
+    ignore_attr = c("row.names", "caption")
+  )
+  expect_equal(
+    as.data.frame(cmp_auc[cmp_auc$regulator == "GCC", , drop = FALSE]),
+    as.data.frame(be_assess(d2_auc, "treatment", "R", "auclast", regulator = "GCC")),
+    ignore_attr = c("row.names", "caption")
+  )
+
+  # cmin: HC uses PE (does not widen), while EMA, GCC, and FDA are skipped.
+  warns_cmin <- testthat::capture_warnings(
+    cmp_cmin <- be_compare(d2_cmin, "treatment", "R", "cmin")
+  )
+  expect_identical(unique(cmp_cmin$regulator), c("ABE", "HC"))
+  expect_length(warns_cmin, 3L)
+  expect_true(any(grepl("Skipping EMA:.*cmin.*widen_default = FALSE", warns_cmin)))
+  expect_true(any(grepl("Skipping GCC:.*cmin.*widen_default = FALSE", warns_cmin)))
+  expect_true(any(grepl("Skipping FDA:", warns_cmin, fixed = TRUE)))
+  hc_row <- cmp_cmin[cmp_cmin$regulator == "HC", , drop = FALSE]
+  expect_identical(hc_row$rule, "PE")
+  expect_equal(c(hc_row$limit_lower, hc_row$limit_upper), c(80, Inf))
+
+  # cmax + auclast: EMA, HC, and GCC all have a widening endpoint -> only ABE.
+  warns_both <- testthat::capture_warnings(
+    cmp_both <- be_compare(d2_both, "treatment", "R", c("cmax", "auclast"))
+  )
+  expect_identical(unique(cmp_both$regulator), "ABE")
+  expect_length(warns_both, 4L)
+
+  # With widen_default = FALSE: ABE, EMA, HC, GCC all succeed; only FDA skipped.
+  warns_nw <- testthat::capture_warnings(
+    cmp_nw <- be_compare(
+      d2_both, "treatment", "R", c("cmax", "auclast"),
+      widen_default = FALSE
+    )
+  )
+  expect_identical(unique(cmp_nw$regulator), c("ABE", "EMA", "HC", "GCC"))
+  expect_length(warns_nw, 1L)
+  expect_match(warns_nw, "Skipping FDA:", fixed = TRUE)
+
+  # tmax: none of EMA, HC, GCC widen tmax; only FDA is skipped.
+  cmp_tmax <- suppressWarnings(be_compare(d2_tmax, "treatment", "R", "tmax"))
+  expect_identical(unique(cmp_tmax$regulator), c("ABE", "EMA", "HC", "GCC"))
 })
 
 test_that("a widened endpoint below the switching variability uses ABE", {
@@ -1629,11 +1995,15 @@ test_that("be_assess defaults to ABE so a simple 2x2 works out of the box", {
   expect_identical(res$regulator, "ABE")
 })
 
-test_that("be_compare includes ABE so a 2x2 degrades gracefully", {
+test_that("be_compare includes non-widening frameworks so a 2x2 degrades gracefully", {
   skip_if_no_be_mixed()
-  d <- be_replicate_long(generate_be_replicate(16, 9, "2x2", cv_wr = 0.3, cv_wt = 0.3))
-  cmp <- suppressWarnings(be_compare(d, "treatment", "R", "auclast"))
-  expect_identical(unique(cmp$regulator), "ABE")
+  g <- generate_be_replicate(16, 9, "2x2", cv_wr = 0.3, cv_wt = 0.3)
+  d_auc <- be_replicate_long(g, "auclast")
+  cmp_auc <- suppressWarnings(be_compare(d_auc, "treatment", "R", "auclast"))
+  expect_identical(unique(cmp_auc$regulator), c("ABE", "EMA", "GCC"))
+  d_cmax <- be_replicate_long(g, "cmax")
+  cmp_cmax <- suppressWarnings(be_compare(d_cmax, "treatment", "R", "cmax"))
+  expect_identical(unique(cmp_cmax$regulator), "ABE")
 })
 
 test_that("be_dataset warns for non-log-normal endpoints (e.g. Tmax)", {
@@ -1836,10 +2206,15 @@ test_that("be_compare raises the error when the data stop every framework", {
     suppressWarnings(be_compare(d2, "treatment", "R", "auclast", regulators = c("ABE", "descriptive"), model_type = "anova")),
     class = "pknca_error_be_contrast_no_df"
   )
-  # When a framework fails for another reason (here the design), the generic
-  # error stays.
+  # EMA does not widen auclast, so both ABE and EMA fail for zero df.
   expect_error(
     suppressWarnings(be_compare(d2, "treatment", "R", "auclast", regulators = c("ABE", "EMA"), model_type = "anova")),
+    class = "pknca_error_be_contrast_no_df"
+  )
+  # When a framework fails for another reason (here HC widens auclast and needs
+  # a replicated reference), the generic error stays.
+  expect_error(
+    suppressWarnings(be_compare(d2, "treatment", "R", "auclast", regulators = c("ABE", "HC"), model_type = "anova")),
     class = "pknca_error_be_no_frameworks"
   )
 })

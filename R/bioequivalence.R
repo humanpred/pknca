@@ -4900,9 +4900,15 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
 }
 
 # Confirm the design supports the chosen framework.  When `need_scaling` is
-# FALSE (for an ABEL framework with `widen_default = FALSE` and no
-# `widen_endpoints`), only both a test and reference formulation are needed.
-.be_check_feasible <- function(reg, design, need_scaling = TRUE) {
+# FALSE (for an ABEL framework where no requested endpoint widens, whether by
+# endpoint rule or because `widen_default = FALSE` with no `widen_endpoints`),
+# only both a test and reference formulation are needed.  When an ABEL
+# framework needs a replicated reference and the design lacks one, the error
+# names the endpoints that widen and how to assess without widening.
+.be_check_feasible <- function(reg, design, need_scaling = TRUE,
+                               widening_endpoints = character(),
+                               widen_endpoints = NULL,
+                               widen_default = TRUE) {
   key <-
     if (!need_scaling) {
       "abe"
@@ -4914,10 +4920,28 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
       )
     }
   if (!isTRUE(design$feasible[[key]])) {
+    if (identical(key, "abel")) {
+      hint <- .be_infeasible_abel_hint(
+        reg, widening_endpoints, widen_endpoints, widen_default
+      )
+      rlang::abort(
+        sprintf(
+          paste(
+            "The %s framework requires a replicated reference to widen %s,",
+            "which the %s design does not provide. %s"
+          ),
+          reg$name,
+          paste(widening_endpoints, collapse = ", "),
+          design$design,
+          hint
+        ),
+        class = "pknca_error_be_infeasible_design"
+      )
+    }
     need <-
       if (key %in% c("ntid", "hvntid")) {
         "a fully replicated design (both formulations replicated)"
-      } else if (key %in% c("abel", "rsabe")) {
+      } else if (identical(key, "rsabe")) {
         "a replicated reference"
       } else {
         "both a test and reference formulation"
@@ -4929,6 +4953,34 @@ be_table <- function(params, regulator, alpha = 0.10, design = NA_character_,
       ),
       class = "pknca_error_be_infeasible_design"
     )
+  }
+}
+
+# Actionable guidance for an infeasible ABEL design, depending on whether
+# widening comes from `widen_default = TRUE`, `widen_endpoints`, or both.
+.be_infeasible_abel_hint <- function(reg, widening_endpoints,
+                                     widen_endpoints = NULL,
+                                     widen_default = TRUE) {
+  default_rules <-
+    if (isTRUE(widen_default)) {
+      .be_endpoint_rules(
+        widening_endpoints, reg,
+        widen_endpoints = NULL, widen_default = TRUE
+      )
+    } else {
+      character()
+    }
+  from_default <- any(default_rules == "abel")
+  from_explicit <- any(widening_endpoints %in% widen_endpoints)
+  if (from_default && from_explicit) {
+    paste(
+      "Pass `widen_default = FALSE` and omit `widen_endpoints`",
+      "to assess without widening."
+    )
+  } else if (from_explicit) {
+    "Omit `widen_endpoints` to assess without widening."
+  } else {
+    "Pass `widen_default = FALSE` to assess without widening."
   }
 }
 
@@ -5061,12 +5113,23 @@ be_fit_models <- function(object, reference_col, reference_value,
     )
   }
   .be_check_widening(widen_endpoints, widen_default, ds$endpoints, reg)
+  rules <- .be_endpoint_rules(
+    ds$endpoints, reg, widen_endpoints, widen_default
+  )
+  widening_endpoints <- names(rules)[!is.na(rules) & rules == "abel"]
   need_scaling <-
-    reg$scaling != "none" &&
-    !(identical(reg$scaling, "abel") &&
-        !widen_default &&
-        length(widen_endpoints) == 0L)
-  .be_check_feasible(reg, design, need_scaling = need_scaling)
+    if (identical(reg$scaling, "abel")) {
+      length(widening_endpoints) > 0L
+    } else {
+      reg$scaling != "none"
+    }
+  .be_check_feasible(
+    reg, design,
+    need_scaling = need_scaling,
+    widening_endpoints = widening_endpoints,
+    widen_endpoints = widen_endpoints,
+    widen_default = widen_default
+  )
   model_type <- .be_resolve_model_type(
     model_type, reg, design, heteroscedastic, scaling = need_scaling
   )
@@ -5192,9 +5255,7 @@ be_fit_models <- function(object, reference_col, reference_value,
   )
   caption <- .be_caption(
     reg, model_type, alpha, ds$columns$covariates,
-    endpoint_rules = .be_endpoint_rules(
-      ds$endpoints, reg, widen_endpoints, widen_default
-    ),
+    endpoint_rules = rules,
     repeated = ep_repeated,
     has_fda = ep_fda,
     has_swr = any(is.finite(tbl$swr)),
@@ -5770,10 +5831,19 @@ be_fit_models <- function(object, reference_col, reference_value,
 #' specify widening in advance (as the EMA and the GCC require) or for Health
 #' Canada steady-state data; the endpoints in `widen_endpoints` still widen.
 #' Health Canada still judges `cmin*` and `ctrough*` by their point estimate
-#' unless an endpoint is named in `widen_endpoints`.  When
-#' `widen_default = FALSE` and `widen_endpoints` is empty, no endpoint widens,
-#' so a non-replicated design (such as a 2x2x2 crossover) is accepted and gives
-#' the same decision as `"ABE"` for Cmax and AUC.
+#' unless an endpoint is named in `widen_endpoints`.  A replicated reference is
+#' required only when at least one requested endpoint can widen: when no
+#' requested endpoint widens (such as AUC alone under `"EMA"` or `"GCC"`,
+#' `cmin*` or `ctrough*` alone under `"HC"`, or any endpoints when
+#' `widen_default = FALSE` and `widen_endpoints` is empty), a non-replicated
+#' design (such as a 2x2x2 crossover or a parallel study) is accepted and
+#' judged under the framework's non-widening rules (including `"EMA"`'s
+#' fixed-effects ANOVA default and two-decimal rounding, and `"HC"`'s one-sided
+#' point-estimate rule for `cmin*` and `ctrough*`).  When at least one
+#' requested endpoint can widen on a non-replicated design, `be_assess()` stops
+#' with `pknca_error_be_infeasible_design`, naming the endpoints that require a
+#' replicated reference and how to assess without widening (such as
+#' `widen_default = FALSE`).
 #'
 #' In crossover and replicate designs, subjects without usable (positive,
 #' non-missing) values for both the test and the reference formulation are
@@ -5967,10 +6037,12 @@ be_fit_models <- function(object, reference_col, reference_value,
 #'   steady-state data (where AUCtau and Cmax keep 80.00-125.00%, since PKNCA
 #'   cannot tell steady-state from single-dose data and widens them by default
 #'   on replicated data); Health Canada still judges `cmin*` and `ctrough*` by
-#'   their point estimate (`>= 80.0%`, no upper limit).  When
-#'   `widen_default = FALSE` and `widen_endpoints` is empty, a non-replicated
-#'   design is accepted.  `FALSE` for another framework is an error;
-#'   [be_compare()] applies it to the expanding-limits frameworks only.
+#'   their point estimate (`>= 80.0%`, no upper limit).  A replicated reference
+#'   is required only when at least one requested endpoint can widen, so a
+#'   non-replicated design is accepted both when no requested endpoint widens
+#'   by rule and when `widen_default = FALSE` with empty `widen_endpoints`.
+#'   `FALSE` for another framework is an error; [be_compare()] applies it to
+#'   the expanding-limits frameworks only.
 #' @param min_replicates For sparse-bootstrap results
 #'   (`PKNCAresults_sparse_bootstrap`), the minimum number of finite bootstrap
 #'   replicate ratios required per endpoint and test formulation; `NULL` (the
@@ -6268,7 +6340,12 @@ print.summary_be_assess <- function(x, ...) {
 #' `be_compare()` runs [be_assess()] under several regulatory frameworks and
 #' stacks the results, so the same study can be judged side by side under the
 #' different reference-scaling rules.  Frameworks that the design does not
-#' support (for example NTID on a partial replicate) are skipped with a warning.
+#' support (for example NTID on a partial replicate, or an expanding-limits
+#' framework on a non-replicated design when at least one requested endpoint
+#' can widen) are skipped with a warning; expanding-limits frameworks are
+#' included on non-replicated designs whenever no requested endpoint can widen
+#' under that framework (for example `"EMA"` and `"GCC"` for AUC alone, or
+#' `"HC"` for `cmin*`/`ctrough*` alone).
 #' When every framework fails because the data give no usable estimate (for
 #' example no degrees of freedom; an error of class
 #' `pknca_error_be_not_estimable`), that error is raised.  Rows for the

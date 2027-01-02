@@ -374,10 +374,18 @@ test_that("be_assess classifies the design from each endpoint's rows", {
   both <- be_assess(d, reference_col = "form", reference_value = "R",
                     endpoints = c("auclast", "cmax"), regulator = "ABE")
   expect_identical(both$design, c("2x2x2", "2x2x2"))
-  # The reference is not replicated, so reference scaling is infeasible.
+  # Non-widening endpoints work on a 2x2 crossover under EMA; widening ones
+  # still require a replicated reference.
+  ema_auc <- be_assess(
+    d, reference_col = "form", reference_value = "R",
+    endpoints = "auclast", regulator = "EMA"
+  )
+  expect_identical(ema_auc$design, "2x2x2")
+  expect_identical(ema_auc$rule, "ABE")
   expect_error(
     be_assess(d, reference_col = "form", reference_value = "R",
-              endpoints = "auclast", regulator = "EMA"),
+              endpoints = "cmax", regulator = "EMA"),
+    regexp = "cmax.*widen_default = FALSE",
     class = "pknca_error_be_infeasible_design"
   )
 })
@@ -961,8 +969,22 @@ test_that("heteroscedastic nlme keeps the full-replicate requirement only when s
   expect_identical(abe$model_type, "nlme")
   expect_false(is.na(abe$swr))
   expect_true(is.na(abe$cvwt_percent))
+  # EMA does not widen auclast, so heteroscedastic nlme does not need a full
+  # replicate for auclast alone; cmax does widen and keeps the requirement.
+  ema_auc <- be_assess(
+    dp, "treatment", "R", "auclast", regulator = "EMA", heteroscedastic = TRUE
+  )
+  expect_identical(ema_auc$model_type, "nlme")
+  expect_identical(ema_auc$rule, "ABE")
+  dp_cmax <- be_replicate_long(
+    generate_be_replicate(30, 505, "partial", cv_wr = 0.40),
+    endpoint = "cmax"
+  )
   expect_error(
-    be_assess(dp, "treatment", "R", "auclast", regulator = "EMA", heteroscedastic = TRUE),
+    be_assess(
+      dp_cmax, "treatment", "R", "cmax",
+      regulator = "EMA", heteroscedastic = TRUE
+    ),
     class = "pknca_error_be_resolve_model_nlme_not_replicated"
   )
   # several test levels with scaling requested is an error in the all-arms fitter

@@ -127,10 +127,12 @@ when the protocol did not specify widening in advance or for Health Canada
 steady-state data (where AUCtau and Cmax keep 80.00-125.00\%, since PKNCA
 cannot tell steady-state from single-dose data and widens them by default
 on replicated data); Health Canada still judges \verb{cmin*} and \verb{ctrough*} by
-their point estimate (\verb{>= 80.0\%}, no upper limit).  When
-\code{widen_default = FALSE} and \code{widen_endpoints} is empty, a non-replicated
-design is accepted.  \code{FALSE} for another framework is an error;
-\code{\link[=be_compare]{be_compare()}} applies it to the expanding-limits frameworks only.}
+their point estimate (\verb{>= 80.0\%}, no upper limit).  A replicated reference
+is required only when at least one requested endpoint can widen, so a
+non-replicated design is accepted both when no requested endpoint widens
+by rule and when \code{widen_default = FALSE} with empty \code{widen_endpoints}.
+\code{FALSE} for another framework is an error; \code{\link[=be_compare]{be_compare()}} applies it to
+the expanding-limits frameworks only.}
 
 \item{min_replicates}{For sparse-bootstrap results
 (\code{PKNCAresults_sparse_bootstrap}), the minimum number of finite bootstrap
@@ -289,10 +291,19 @@ drops the framework's own choice, for example when the protocol did not
 specify widening in advance (as the EMA and the GCC require) or for Health
 Canada steady-state data; the endpoints in \code{widen_endpoints} still widen.
 Health Canada still judges \verb{cmin*} and \verb{ctrough*} by their point estimate
-unless an endpoint is named in \code{widen_endpoints}.  When
-\code{widen_default = FALSE} and \code{widen_endpoints} is empty, no endpoint widens,
-so a non-replicated design (such as a 2x2x2 crossover) is accepted and gives
-the same decision as \code{"ABE"} for Cmax and AUC.
+unless an endpoint is named in \code{widen_endpoints}.  A replicated reference is
+required only when at least one requested endpoint can widen: when no
+requested endpoint widens (such as AUC alone under \code{"EMA"} or \code{"GCC"},
+\verb{cmin*} or \verb{ctrough*} alone under \code{"HC"}, or any endpoints when
+\code{widen_default = FALSE} and \code{widen_endpoints} is empty), a non-replicated
+design (such as a 2x2x2 crossover or a parallel study) is accepted and
+judged under the framework's non-widening rules (including \code{"EMA"}'s
+fixed-effects ANOVA default and two-decimal rounding, and \code{"HC"}'s one-sided
+point-estimate rule for \verb{cmin*} and \verb{ctrough*}).  When at least one
+requested endpoint can widen on a non-replicated design, \code{be_assess()} stops
+with \code{pknca_error_be_infeasible_design}, naming the endpoints that require a
+replicated reference and how to assess without widening (such as
+\code{widen_default = FALSE}).
 
 In crossover and replicate designs, subjects without usable (positive,
 non-missing) values for both the test and the reference formulation are

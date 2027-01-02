@@ -107,9 +107,9 @@ three-period design (`TRR`/`RTR`/`RRT`, `TRT`/`RTR`) can differ.
 | Regulator | Design required | Auto `model_type` | Notes |
 |---|---|---|---|
 | `ABE` | any (test & reference) | `lmer` (crossover/replicate) / `anova` (parallel) | unscaled 80.00-125.00% |
-| `EMA` | replicated reference (or any with `widen_default = FALSE`) | `anova` | expanding limits (ABEL) for C~max~; AUC at 80.00-125.00%; CI, PE, and limits rounded to 2 decimals for pass/fail |
-| `GCC` | replicated reference (or any with `widen_default = FALSE`) | `lmer` (crossover/replicate) / `anova` (parallel) | expanding limits (ABEL) for C~max~; AUC at 80.00-125.00% |
-| `HC` | replicated reference (or any with `widen_default = FALSE`) | `lmer` (crossover/replicate) / `anova` (parallel) | expanding limits (ABEL) for C~max~ and AUC; C~min~ / C~trough~ >= 80.0% by point estimate |
+| `EMA` | replicated reference when a requested endpoint widens (otherwise any) | `anova` | expanding limits (ABEL) for C~max~; AUC at 80.00-125.00%; CI, PE, and limits rounded to 2 decimals for pass/fail |
+| `GCC` | replicated reference when a requested endpoint widens (otherwise any) | `lmer` (crossover/replicate) / `anova` (parallel) | expanding limits (ABEL) for C~max~; AUC at 80.00-125.00% |
+| `HC` | replicated reference when a requested endpoint widens (otherwise any) | `lmer` (crossover/replicate) / `anova` (parallel) | expanding limits (ABEL) for C~max~ and AUC; C~min~ / C~trough~ >= 80.0% by point estimate |
 | `FDA` (RSABE) | replicated reference | `isc` | intra-subject contrasts + linearized bound |
 | `NTID` / `HVNTID` | full replicate (test & reference) | `isc` | adds a swT/swR ratio constraint |
 | *(override)* | full replicate | `nlme` | treatment-specific variances from one mixed model |
@@ -214,7 +214,8 @@ knitr::kable(head(as.data.frame(o_results)), digits = 2)
 `be_assess()` takes the `PKNCAresults` object, the column that identifies the
 formulation (`reference_col`), the value of that column that is the reference
 (`reference_value`), and the regulatory framework.  This 2x2 study is not
-replicated, so only average bioequivalence (`regulator = "ABE"`) is feasible.
+replicated, so C~max~ cannot widen and we assess the endpoints with average
+bioequivalence (`regulator = "ABE"`).
 
 ```{r be, eval = has_be_pkgs}
 be <- be_assess(
@@ -325,8 +326,18 @@ A~e~), matched by their PKNCA names or CDISC `PPTESTCD` codes.  For a
 modified-release product, the EMA also allows widening partial AUCs, which
 PKNCA cannot tell from AUC(0-tau) by name; name them in `widen_endpoints`,
 which adds them to the framework's own choice.  `widen_default = FALSE` drops
-that choice, as when the protocol did not specify widening in advance (and
-accepts non-replicated designs when `widen_endpoints` is empty).
+that choice, as when the protocol did not specify widening in advance.  The
+expanding-limits frameworks (`"EMA"`, `"HC"`, and `"GCC"`) require a replicated
+reference only when at least one requested endpoint can widen: when no requested
+endpoint widens (for example AUC alone under `"EMA"` or `"GCC"`, C~min~ or
+C~trough~ alone under `"HC"`, or any endpoints with `widen_default = FALSE` and
+no `widen_endpoints`), a non-replicated design such as a 2x2 crossover is
+accepted and judged under the framework's non-widening rules (such as `"EMA"`'s
+fixed-effects ANOVA and two-decimal rounding, or `"HC"`'s one-sided
+point-estimate rule for C~min~ and C~trough~).  When at least one requested
+endpoint can widen on a non-replicated design, `be_assess()` stops and names
+those endpoints along with how to assess without widening (such as
+`widen_default = FALSE`).
 
 ### A replicate-design study
 
@@ -393,7 +404,9 @@ knitr::kable(as.data.frame(fda)[, c("gmr_percent", "ci_lower", "ci_upper",
 ### Comparing frameworks side by side
 
 `be_compare()` runs the same study under several frameworks at once; frameworks
-the design cannot support are skipped with a warning.
+the design cannot support are skipped with a warning (expanding-limits
+frameworks are included on non-replicated designs whenever no requested endpoint
+can widen under that framework).
 
 ```{r be-compare, eval = has_be_pkgs}
 cmp <- be_compare(rep_data, reference_col = "treatment", reference_value = "R",
