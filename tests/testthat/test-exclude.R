@@ -417,7 +417,11 @@ test_that("every exclusion rule gives the same result as applying it to each gro
   o_nca_tobit <- exclude_rules_multi_group_nca(hl_method = "tobit")
   arguments <- exclude_rules_multi_group_arguments()
   tobit_rules <- exclude_rules_tobit_only()
-  for (rule in names(get("exclude_rules", envir = .PKNCAEnv))) {
+  rules <- expect_registry_members(
+    names(get("exclude_rules", envir = .PKNCAEnv)),
+    required = "exclude_nca_min.hl.r.squared"
+  )
+  for (rule in rules) {
     current_nca <- if (rule %in% tobit_rules) o_nca_tobit else o_nca
     rule_args <- if (is.null(arguments[[rule]])) list() else arguments[[rule]]
     rule_fun <- do.call(getExportedValue("PKNCA", rule), rule_args)
@@ -522,7 +526,11 @@ test_that("exclude() gives the same result as the grouped dplyr::mutate() it rep
   o_nca_tobit <- exclude_rules_multi_group_nca(hl_method = "tobit")
   arguments <- exclude_rules_multi_group_arguments()
   tobit_rules <- exclude_rules_tobit_only()
-  for (rule in names(get("exclude_rules", envir = .PKNCAEnv))) {
+  rules <- expect_registry_members(
+    names(get("exclude_rules", envir = .PKNCAEnv)),
+    required = "exclude_nca_min.hl.r.squared"
+  )
+  for (rule in rules) {
     current_nca <- if (rule %in% tobit_rules) o_nca_tobit else o_nca
     rule_args <- if (is.null(arguments[[rule]])) list() else arguments[[rule]]
     expected <- suppressWarnings(suppressMessages(exclude_default_main(current_nca, FUN = do.call(getExportedValue("PKNCA", rule), rule_args))))

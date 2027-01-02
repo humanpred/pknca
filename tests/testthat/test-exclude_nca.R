@@ -1725,9 +1725,12 @@ exclude_nca_count_parameter_renames <- function(
 
 test_that("exclusion rules match per-parameter deprecated-name lookups across the registry", {
   rules <- pknca_exclude_rules()
+  callable_rules <- expect_registry_members(
+    rules$rule[rules$callable_with_defaults],
+    required = "exclude_nca_min.hl.r.squared"
+  )
   checked_rules <- character()
-  for (idx in which(rules$callable_with_defaults)) {
-    rule_name <- rules$rule[idx]
+  for (rule_name in callable_rules) {
     rule_fun <- getExportedValue("PKNCA", rule_name)()
     envs <- exclude_rule_param_envs(rule_fun)
     if (length(envs) > 0) {

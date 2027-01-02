@@ -2,15 +2,8 @@ test_that("PKNCAdose", {
   tmp.conc <- generate.conc(nsub=5, ntreat=2, time.points=0:24)
   tmp.conc.analyte <- generate.conc(nsub=5, ntreat=2, time.points=0:24,
                                     nanalytes=2)
-  tmp.conc.study <- generate.conc(nsub=5, ntreat=2, time.points=0:24,
-                                  nstudies=2)
-  tmp.conc.analyte.study <- generate.conc(nsub=5, ntreat=2, time.points=0:24,
-                                          nanalytes=2, nstudies=2)
   tmp.dose <- generate.dose(tmp.conc)
   rownames(tmp.dose) <- NULL
-  tmp.dose.analyte <- generate.dose(tmp.conc.analyte)
-  tmp.dose.study <- generate.dose(tmp.conc.study)
-  tmp.dose.analyte.study <- generate.dose(tmp.conc.analyte.study)
 
   # Data exists
   expect_error(PKNCAdose(data.frame()),
@@ -242,12 +235,6 @@ test_that("PKNCAdose without a data.frame as input", {
 test_that("PKNCAdose model.frame", {
   tmp.conc <- generate.conc(nsub=5, ntreat=2, time.points=0:24)
   tmp_conc_single <- generate.conc(nsub=1, ntreat=1, time.points=0:24)
-  tmp.conc.analyte <- generate.conc(nsub=5, ntreat=2, time.points=0:24,
-                                    nanalytes=2)
-  tmp.conc.study <- generate.conc(nsub=5, ntreat=2, time.points=0:24,
-                                  nstudies=2)
-  tmp.conc.analyte.study <- generate.conc(nsub=5, ntreat=2, time.points=0:24,
-                                          nanalytes=2, nstudies=2)
   tmp.dose <- generate.dose(tmp.conc)
   tmp_dose_single <- generate.dose(tmp_conc_single)
 

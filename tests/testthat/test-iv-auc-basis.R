@@ -195,7 +195,11 @@ test_that("iv_bolus interval tables select only C0-back-extrapolated AUC paramet
   }
 
   seen_exceptions <- character(0)
-  for (dosing in pknca_dosing()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  for (dosing in dosing_patterns) {
     ends <- if (identical(dosing, "single")) c(24, Inf) else 24
     for (end_val in ends) {
       for (tier in c("common", "all")) {
@@ -298,6 +302,10 @@ test_that("non-bolus interval tables never select c0 or bolus-only descendants",
     c("iv_infusion", "iv_continuous_infusion", "extravascular")
   )
 
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
   for (route in non_bolus_routes) {
     bolus_desc <- PKNCA:::deps_union(
       params = c("c0", bolus_seeds),
@@ -306,7 +314,7 @@ test_that("non-bolus interval tables never select c0 or bolus-only descendants",
     )
     expect_true("c0" %in% bolus_desc, info = route)
 
-    for (dosing in pknca_dosing()) {
+    for (dosing in dosing_patterns) {
       for (tier in c("common", "all")) {
         for (auc_type in c("last", "all")) {
           for (clast_type in c("obs", "pred")) {
@@ -411,8 +419,12 @@ test_that("iv_bolus c0 rows are unimputed and imputed c0 descendants match the d
   expect_setequal(intersect(c0_composites, c0_only), character(0))
 
   seen_composite_configs <- character(0)
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
 
-  for (dosing in pknca_dosing()) {
+  for (dosing in dosing_patterns) {
     for (tier in c("common", "all")) {
       for (sparse in c(FALSE, TRUE)) {
         cfg_key <- sprintf("%s::%s::sparse=%s", dosing, tier, sparse)
@@ -515,7 +527,11 @@ test_that("pk.nca() never imputes c0 across iv_bolus dosing patterns", {
     steady_state = 1L
   )
 
-  for (dosing in pknca_dosing()) {
+  dosing_patterns <- expect_registry_members(
+    pknca_dosing(),
+    required = c("single", "steady_state")
+  )
+  for (dosing in dosing_patterns) {
     ivl <- pknca_interval_table(
       start = 0,
       end = 12,

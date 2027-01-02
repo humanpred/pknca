@@ -536,7 +536,10 @@ test_that("be_assess works end-to-end from a PKNCAresults object", {
 
 test_that("be_regulator marks only the descriptive framework as making no decision", {
   # Enumerate every framework so a new one must declare its decision flag.
-  all_regs <- eval(formals(be_regulator)$name)
+  all_regs <- expect_registry_members(
+    eval(formals(be_regulator)$name),
+    required = c("ABE", "FDA", "EMA", "descriptive")
+  )
   for (nm in all_regs) {
     reg <- be_regulator(nm)
     expect_identical(reg$decision, nm != "descriptive", info = nm)

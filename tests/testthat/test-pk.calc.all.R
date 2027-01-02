@@ -2016,6 +2016,10 @@ test_that("pk.nca can be run for each parameter independently (#473)", {
   )
   
   # ── Test dense params with dense data ────────────────────────────────────
+  dense_params <- expect_registry_members(
+    dense_params,
+    required = c("auclast", "cmax", "half.life")
+  )
   needs_finite <- finite_interval_params()
   for (param in dense_params) {
     # A parameter that needs a finite interval end is requested only on the
@@ -2037,6 +2041,10 @@ test_that("pk.nca can be run for each parameter independently (#473)", {
   # ── Test sparse params with sparse data ──────────────────────────────────
   # Several of these are deprecated but must keep calculating; the deprecation
   # warning itself is tested in test-sparse.R
+  sparse_params <- expect_registry_members(
+    sparse_params,
+    required = c("sparse_auclast", "cl.sparse.last")
+  )
   for (param in sparse_params) {
     intervals_with_param <- intervals_sparse
     intervals_with_param[[param]] <- TRUE

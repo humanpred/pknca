@@ -393,3 +393,32 @@ test_that("simple_param_registry desc, pptest_cdisc, and formula satisfy length,
     expect_equal(length(intersect(gen_tests, published_texts)), 0L, info = fam)
   }
 })
+
+test_that("expect_registry_members() returns valid enumerations and fails on empty or missing members", {
+  members <- c("auclast", "cmax", "tmax")
+  expect_identical(
+    expect_registry_members(members, required = c("auclast", "cmax")),
+    members
+  )
+  expect_failure(
+    expect_registry_members(character(0), required = "auclast")
+  )
+  expect_failure(
+    expect_registry_members(NULL, required = "auclast")
+  )
+  expect_failure(
+    expect_registry_members(c("cmax", "tmax"), required = c("auclast", "cmax"))
+  )
+  expect_error(
+    expect_registry_members(members, required = character(0)),
+    regexp = "length >= 1"
+  )
+  expect_error(
+    expect_registry_members(members, required = NA_character_),
+    regexp = "missing values"
+  )
+  expect_error(
+    expect_registry_members(members, required = "auclast", label = ""),
+    regexp = "at least 1 character"
+  )
+})

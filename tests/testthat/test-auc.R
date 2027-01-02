@@ -816,33 +816,126 @@ test_that("an interval ending just after a sample is not NaN (#942)", {
   )
 })
 
-test_that("pk.calc.auc and wrappers: method attribute is set and propagated", {
-
-  auc_params <- c(
-    "auc", "auc.last", "auc.inf.obs", "auc.inf.pred", "auc.all",
-    "aumc.last", "aumc.inf.obs", "aumc.inf.pred", "aumc.all"
+auc_test_check_iv_int_method <- function(fn, fn_name, method) {
+  is_aumc <- identical(fn_name, "pk.calc.aumciv.int")
+  base_fn <- if (is_aumc) pk.calc.aumcint.last else pk.calc.aucint.last
+  auxc_arg <- if (is_aumc) "aumc" else "auc"
+  base_val <- base_fn(
+    conc = c(1, 3, 2, 1),
+    time = c(-1, 0.5, 1, 2),
+    start = 0,
+    end = 2,
+    time.dose = 0,
+    route = "intravascular",
+    method = method
   )
+  call_args <- list(
+    conc = c(1, 3, 2, 1),
+    time = c(-1, 0.5, 1, 2),
+    start = 0,
+    end = 2,
+    time.dose = 0,
+    route = "intravascular",
+    options = list(auc.method = method)
+  )
+  call_args[[auxc_arg]] <- base_val
+  v_last <- do.call(fn, call_args)
+  expect_equal(
+    attr(v_last, "method"),
+    c(
+      paste0("AUC: ", method),
+      "Interpolation: dose-aware",
+      "Extrapolation: none"
+    ),
+    info = paste(fn_name, "AUClast with method", method)
+  )
+
+  call_args_inf <- call_args
+  call_args_inf$end <- 3
+  call_args_inf$auc.type <- "AUCinf"
+  call_args_inf$lambda.z <- 1
+  call_args_inf$clast <- 1
+  call_args_inf[[auxc_arg]] <- 2
+  v_inf <- do.call(fn, call_args_inf)
+  expect_equal(
+    attr(v_inf, "method"),
+    c(
+      paste0("AUC: ", method),
+      "Interpolation: dose-aware",
+      "Extrapolation: half-life"
+    ),
+    info = paste(fn_name, "AUCinf with method", method)
+  )
+}
+
+auc_test_check_direct_method <- function(fn, fn_name, auc_args, method) {
+  args_fun <- auc_args[intersect(names(auc_args), names(formals(fn)))]
+  if (fn_name %in% c("pk.calc.aucint", "pk.calc.aumcint")) {
+    # Generic interval wrappers forward interval bounds through `...`.
+    args_fun$interval <- auc_args$interval
+  }
+  args_fun$method <- method
+  v <- do.call(fn, args_fun)
+  expected <-
+    if (grepl("^pk\\.calc\\.au(m)?cint", fn_name)) {
+      c(
+        paste0("AUC: ", method),
+        "Interpolation: not dose-aware (no dosing data)",
+        "Extrapolation: none"
+      )
+    } else {
+      paste0("AUC: ", method)
+    }
+  expect_equal(
+    attr(v, "method"),
+    expected,
+    info = paste(fn_name, "with method", method)
+  )
+}
+
+test_that("AUC and AUMC functions from pknca_auc_roots() set and propagate the method attribute", {
+  all_cols <- get.interval.cols()
+  roots <- expect_registry_members(
+    PKNCA:::pknca_auc_roots(),
+    required = c(
+      "auclast", "aucint.last", "aucivlast", "aucivint.last",
+      "aumclast", "aumcint.last", "aumcivlast", "aumcivint.last"
+    )
+  )
+  root_funs <- expect_registry_members(
+    unique(vapply(X = all_cols[roots], FUN = "[[", "FUN", FUN.VALUE = "")),
+    required = c(
+      "pk.calc.auc.last", "pk.calc.aucint.last", "pk.calc.auciv", "pk.calc.auciv.int",
+      "pk.calc.aumc.last", "pk.calc.aumcint.last", "pk.calc.aumciv", "pk.calc.aumciv.int"
+    )
+  )
+  auc_funs <- unique(c(
+    "pk.calc.auc", "pk.calc.aumc", "pk.calc.aucint", "pk.calc.aumcint",
+    root_funs
+  ))
   auc_methods <- c("linear", "lin up/log down", "lin-log")
   auc_args <- list(
-    conc=c(0,1,1),
-    time=0:2,
-    interval=c(0,2),
-    lambda.z=1,
+    conc = c(3, 2, 1),
+    time = 0:2,
+    interval = c(0, 2),
+    start = 0,
+    end = 2,
+    lambda.z = 1,
     clast.pred = 1,
-    clast.obs = 1
+    clast.obs = 1,
+    c0 = 4,
+    auc = 2,
+    aumc = 2
   )
 
-  for (param in auc_params) {
-    auc_fun <- get(paste0("pk.calc.", param))
-    args_fun <- auc_args[intersect(names(auc_args), names(formals(auc_fun)))]
+  for (fn_name in auc_funs) {
+    fn <- getExportedValue("PKNCA", fn_name)
     for (method in auc_methods) {
-      args_fun$method <- method
-      v <- do.call(auc_fun, args_fun)
-      expect_equal(
-        attr(v, "method"),
-        paste0("AUC: ", method),
-        info=paste("pk.calc.param sets method attribute for", param, "with method", method)
-      )
+      if (fn_name %in% c("pk.calc.auciv.int", "pk.calc.aumciv.int")) {
+        auc_test_check_iv_int_method(fn, fn_name, method)
+      } else {
+        auc_test_check_direct_method(fn, fn_name, auc_args, method)
+      }
     }
   }
 })

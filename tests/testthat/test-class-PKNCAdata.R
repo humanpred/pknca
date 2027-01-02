@@ -1,3 +1,17 @@
+# Build the expected single-dose intervals tibble for each unique group
+# combination in `conc_df`, with group columns placed before `impute`.
+expected_single_dose_intervals <- function(conc_df, group_cols) {
+  groups <- unique(conc_df[, group_cols, drop = FALSE])
+  base <- pknca_interval_table(0, Inf, dosing = "single")
+  param_cols <- setdiff(names(base), "impute")
+  idx <- rep(1L, nrow(groups))
+  tibble::as_tibble(cbind(
+    base[idx, param_cols, drop = FALSE],
+    groups,
+    base[idx, "impute", drop = FALSE]
+  ))
+}
+
 test_that("PKNCAdata", {
   tmp.conc <- generate.conc(nsub=5, ntreat=2, time.points=0:24)
   tmp.conc.analyte <- generate.conc(nsub=5, ntreat=2, time.points=0:24,
@@ -33,6 +47,71 @@ test_that("PKNCAdata", {
   expect_equal(PKNCAdata(obj.conc.analyte, obj.dose),
                PKNCAdata(obj.dose, obj.conc.analyte),
                info="Combination of dose and analyte works")
+  d_analyte <- PKNCAdata(obj.conc.analyte, obj.dose.analyte)
+  expect_equal(
+    d_analyte,
+    PKNCAdata(obj.dose.analyte, obj.conc.analyte),
+    info = "Combination of analyte conc and analyte dose is reversible"
+  )
+  expect_equal(dplyr::group_vars(d_analyte), c("treatment", "ID", "analyte"))
+  expect_equal(
+    getGroups(d_analyte),
+    tmp.conc.analyte[, c("treatment", "ID", "analyte")]
+  )
+  expect_equal(nrow(d_analyte$intervals), 20L)
+  expect_equal(
+    d_analyte$intervals,
+    expected_single_dose_intervals(
+      tmp.conc.analyte,
+      c("treatment", "ID", "analyte")
+    ),
+    ignore_attr = FALSE
+  )
+
+  d_study <- PKNCAdata(obj.conc.study, obj.dose.study)
+  expect_equal(
+    d_study,
+    PKNCAdata(obj.dose.study, obj.conc.study),
+    info = "Combination of study conc and study dose is reversible"
+  )
+  expect_equal(dplyr::group_vars(d_study), c("study", "treatment", "ID"))
+  expect_equal(
+    getGroups(d_study),
+    tmp.conc.study[, c("study", "treatment", "ID")]
+  )
+  expect_equal(nrow(d_study$intervals), 20L)
+  expect_equal(
+    d_study$intervals,
+    expected_single_dose_intervals(
+      tmp.conc.study,
+      c("study", "treatment", "ID")
+    ),
+    ignore_attr = FALSE
+  )
+
+  d_analyte_study <- PKNCAdata(obj.conc.analyte.study, obj.dose.analyte.study)
+  expect_equal(
+    d_analyte_study,
+    PKNCAdata(obj.dose.analyte.study, obj.conc.analyte.study),
+    info = "Combination of analyte and study conc and dose is reversible"
+  )
+  expect_equal(
+    dplyr::group_vars(d_analyte_study),
+    c("study", "treatment", "ID", "analyte")
+  )
+  expect_equal(
+    getGroups(d_analyte_study),
+    tmp.conc.analyte.study[, c("study", "treatment", "ID", "analyte")]
+  )
+  expect_equal(nrow(d_analyte_study$intervals), 40L)
+  expect_equal(
+    d_analyte_study$intervals,
+    expected_single_dose_intervals(
+      tmp.conc.analyte.study,
+      c("study", "treatment", "ID", "analyte")
+    ),
+    ignore_attr = FALSE
+  )
   expect_equal(PKNCAdata(data.conc=tmp.conc, formula.conc=conc~time|treatment+ID,
                          data.dose=tmp.dose, formula.dose=dose~time|treatment+ID),
                PKNCAdata(obj.conc, obj.dose),

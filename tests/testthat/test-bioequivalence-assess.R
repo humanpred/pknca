@@ -716,7 +716,11 @@ test_that("be_assess applies HC, GCC, and ABE limits correctly", {
 # be_assess: endpoint-specific expanding limits ------------------------------
 
 test_that("every regulator documents its endpoint rules and source", {
-  for (nm in eval(formals(be_regulator)$name)) {
+  regulators <- expect_registry_members(
+    eval(formals(be_regulator)$name),
+    required = c("ABE", "FDA", "EMA", "descriptive")
+  )
+  for (nm in regulators) {
     reg <- be_regulator(nm)
     expect_type(reg$widen_like, "character")
     expect_type(reg$pe_only_like, "character")
@@ -1483,7 +1487,10 @@ test_that("an endpoint is judged by its PKNCA name or its CDISC code", {
   # No CDISC code names parameters from both groups.
   cmax_like <- .be_cmax_like_params()
   auc_like <- .be_auc_like_params()
-  codes <- unique(suppressMessages(pknca_cdisc_codes())$pptestcd_cdisc)
+  codes <- expect_registry_members(
+    unique(suppressMessages(pknca_cdisc_codes())$pptestcd_cdisc),
+    required = c("CMAX", "AUCLST")
+  )
   for (code in codes) {
     params <- .be_endpoint_parameters(code)
     expect_false(

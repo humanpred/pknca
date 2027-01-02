@@ -288,7 +288,11 @@ test_that("get.parameter.deps(recursive=TRUE) gives leaf inputs and never a para
   expect_true(all(c("conc", "time", "dose", "options", "check", "manually.selected.points") %in% cl_deps))
   expect_false(any(c("half.life", "kel.inf.obs", "aucinf.obs", "auclast") %in% cl_deps))
   # Enumerate the registry so that a parameter added later is held to it
-  for (param in names(get.interval.cols())) {
+  all_params <- expect_registry_members(
+    names(get.interval.cols()),
+    required = c("auclast", "cmax", "cl.inf.obs")
+  )
+  for (param in all_params) {
     deps <- get.parameter.deps(param, recursive = TRUE)
     expect_equal(intersect(deps, names(get.interval.cols())), character(0), info = param)
     expect_equal(deps, sort(unique(deps)), info = param)
@@ -411,7 +415,11 @@ test_that("every parameter's cached concentration requirements match a fresh wal
   # than by a wrong error when the calculation is requested.  The dose inputs
   # are left out because pknca_optional_dose_args makes them deliberately
   # differ from a plain dependency walk.
-  for (param in names(get.interval.cols())) {
+  all_params <- expect_registry_members(
+    names(get.interval.cols()),
+    required = c("auclast", "ae", "ermax")
+  )
+  for (param in all_params) {
     deps <- get.parameter.deps(param, recursive = TRUE)
     for (current_input in c("volume", "conc_dur")) {
       expect_equal(

@@ -186,8 +186,12 @@ test_that("each rule created with its defaults excludes exactly its listed param
   fixture <- exclude_rules_fixture()
   # Rules whose default threshold is NA intentionally exclude nothing by default
   default_noop_rules <- c("exclude_nca_max.hl.tobit.residual", "exclude_nca_max.hl.adj.tobit.residual")
-  for (idx in which(rules$callable_with_defaults)) {
-    rule_name <- rules$rule[idx]
+  callable_rules <- expect_registry_members(
+    rules$rule[rules$callable_with_defaults],
+    required = "exclude_nca_min.hl.r.squared"
+  )
+  for (rule_name in callable_rules) {
+    idx <- match(rule_name, rules$rule)
     rule_fun <- getExportedValue("PKNCA", rule_name)()
     expected <- if (rule_name %in% default_noop_rules) character() else rules$affected_parameters[[idx]]
     expect_equal(excluded_on_fixture(rule_fun, fixture, rule_name), expected, info = rule_name)
