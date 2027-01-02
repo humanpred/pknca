@@ -50,6 +50,16 @@ the dosing including dose amount and route.
   silently ignoring transformations, dropping duplicates, or picking the wrong
   `subject`) now abort with `pknca_error_formula_structure`.
 
+* `as.data.frame(<PKNCAresults>, out_format = "wide")` now returns one row per
+  group and interval even when some parameters are excluded (with
+  `filter_excluded = FALSE`), instead of splitting an interval into separate
+  rows by its `exclude` values.  Excluded parameter values remain in their
+  columns, and the `exclude` column summarizes the row (`NA` when nothing is
+  excluded; otherwise each distinct reason listed after the comma-separated
+  PKNCA parameter names without units to which it applies, in result order,
+  such as `"cmax, tmax: reason; half.life: other reason"`).
+  `filter_excluded = TRUE` is unchanged.
+
 * Interval specifications now require logical parameter columns and numeric or
   date-time `start` and `end` bounds in `check.interval.specification()`,
   `assert_intervals()`, `PKNCAdata()`, `set_intervals()`, and `pk.nca()`:

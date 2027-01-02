@@ -557,6 +557,330 @@ test_that("as.data.frame.PKNCAresults can filter to remove excluded parameters",
   expect_equal(nrow(as.data.frame(o_result, filter_excluded = TRUE)), 14)
 })
 
+# Wide output format tests ----
+
+test_that("as.data.frame.PKNCAresults wide returns one row per interval on automatic half-life exclusion", {
+  d_conc <- data.frame(
+    subject = c(rep(1, 3), rep(2, 6)),
+    time = c(0, 1, 2, 0, 1, 3, 5, 7, 9),
+    conc = c(0, 10, 5, 0, 10, 5, 2.5, 1.25, 0.625)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_data <- PKNCAdata(
+    o_conc,
+    intervals = data.frame(
+      start = 0, end = Inf,
+      cmax = TRUE, tmax = TRUE, half.life = TRUE
+    )
+  )
+  o_res <- suppressWarnings(suppressMessages(pk.nca(o_data)))
+  d_long <- as.data.frame(o_res, out_format = "long")
+  d_wide <- as.data.frame(o_res, out_format = "wide")
+
+  expect_identical(nrow(d_wide), 2L)
+  expect_equal(d_wide$subject, c(1, 2))
+  expect_equal(d_wide$cmax, c(10, 10))
+  expect_equal(d_wide$tmax, c(1, 1))
+  expect_equal(d_wide$tlast, c(2, 9))
+  expect_true(is.na(d_wide$half.life[1]))
+  expect_equal(d_wide$half.life[2], 2, tolerance = 1e-12)
+
+  # Subject 1's excluded parameters appear in result order before the reason;
+  # subject 2 has no exclusions.
+  subj1_long <- d_long[d_long$subject == 1, ]
+  subj1_excl_params <- subj1_long$PPTESTCD[!is.na(subj1_long$exclude)]
+  subj1_reason <- unique(subj1_long$exclude[!is.na(subj1_long$exclude)])
+  expect_length(subj1_reason, 1L)
+  expect_identical(
+    d_wide$exclude,
+    c(
+      paste0(paste(subj1_excl_params, collapse = ", "), ": ", subj1_reason),
+      NA_character_
+    )
+  )
+
+  # filter_excluded = TRUE removes excluded parameters before widening
+  d_wide_filt <- as.data.frame(o_res, out_format = "wide", filter_excluded = TRUE)
+  expect_identical(nrow(d_wide_filt), 2L)
+  expect_identical(d_wide_filt$exclude, c(NA_character_, NA_character_))
+  expect_equal(d_wide_filt$cmax, c(10, 10))
+  expect_true(is.na(d_wide_filt$half.life[1]))
+  expect_equal(d_wide_filt$half.life[2], 2, tolerance = 1e-12)
+})
+
+test_that("as.data.frame.PKNCAresults wide keeps excluded values and summarizes manual exclusions", {
+  d_conc <- data.frame(
+    subject = rep(1, 6),
+    time = c(0, 1, 3, 5, 7, 9),
+    conc = c(0, 10, 5, 2.5, 1.25, 0.625)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject)
+  o_data <- PKNCAdata(
+    o_conc,
+    intervals = data.frame(
+      start = 0, end = Inf,
+      cmax = TRUE, tmax = TRUE, half.life = TRUE
+    )
+  )
+  o_res <- suppressMessages(pk.nca(o_data))
+
+  # No exclusion: identical to tidyr::spread() without PPANMETH
+  d_long_no_excl <- as.data.frame(o_res, out_format = "long")
+  expected_no_excl <- tidyr::spread(
+    d_long_no_excl[, setdiff(names(d_long_no_excl), "PPANMETH")],
+    key = "PPTESTCD",
+    value = "PPORRES"
+  )
+  d_wide_no_excl <- as.data.frame(o_res, out_format = "wide")
+  expect_identical(d_wide_no_excl, expected_no_excl)
+
+  # Single manual exclusion keeps column names, order, types, and value
+  mask_cmax <- d_long_no_excl$PPTESTCD == "cmax"
+  o_excl_one <- exclude(o_res, reason = "outlier", mask = mask_cmax)
+  d_wide_one <- as.data.frame(o_excl_one, out_format = "wide")
+  expect_identical(nrow(d_wide_one), 1L)
+  expect_identical(names(d_wide_one), names(d_wide_no_excl))
+  expect_identical(
+    vapply(d_wide_one, typeof, FUN.VALUE = ""),
+    vapply(d_wide_no_excl, typeof, FUN.VALUE = "")
+  )
+  expect_equal(d_wide_one$cmax, 10)
+  expect_equal(d_wide_one$tmax, 1)
+  expect_equal(d_wide_one$half.life, 2, tolerance = 1e-12)
+  expect_identical(d_wide_one$exclude, "cmax: outlier")
+
+  # filter_excluded = TRUE removes cmax completely and leaves exclude = NA
+  d_wide_one_filt <- as.data.frame(
+    o_excl_one, out_format = "wide", filter_excluded = TRUE
+  )
+  expect_identical(nrow(d_wide_one_filt), 1L)
+  expect_false("cmax" %in% names(d_wide_one_filt))
+  expect_identical(d_wide_one_filt$exclude, NA_character_)
+
+  # Two reasons in one interval: grouped by distinct reason in result order
+  mask_cmax_tmax <- d_long_no_excl$PPTESTCD %in% c("cmax", "tmax")
+  mask_hl <- d_long_no_excl$PPTESTCD == "half.life"
+  o_excl_two <- exclude(o_res, reason = "reason", mask = mask_cmax_tmax)
+  o_excl_two <- exclude(o_excl_two, reason = "other reason", mask = mask_hl)
+  d_wide_two <- as.data.frame(o_excl_two, out_format = "wide")
+  expect_identical(nrow(d_wide_two), 1L)
+  expect_equal(d_wide_two$cmax, 10)
+  expect_equal(d_wide_two$tmax, 1)
+  expect_equal(d_wide_two$half.life, 2, tolerance = 1e-12)
+  expect_identical(
+    d_wide_two$exclude,
+    "cmax, tmax: reason; half.life: other reason"
+  )
+
+  # Overlapping second reason on a parameter already excluded
+  o_excl_overlap <- exclude(
+    o_excl_two,
+    reason = "other reason",
+    mask = d_long_no_excl$PPTESTCD == "tmax"
+  )
+  d_wide_overlap <- as.data.frame(o_excl_overlap, out_format = "wide")
+  expect_identical(nrow(d_wide_overlap), 1L)
+  expect_identical(
+    d_wide_overlap$exclude,
+    "cmax, tmax: reason; tmax, half.life: other reason"
+  )
+
+  # A single reason containing "; " is split and listed as separate reasons
+  o_excl_joined <- exclude(
+    o_res,
+    reason = "vomited; dose uncertain",
+    mask = mask_cmax_tmax
+  )
+  d_wide_joined <- as.data.frame(o_excl_joined, out_format = "wide")
+  expect_identical(nrow(d_wide_joined), 1L)
+  expect_identical(
+    d_wide_joined$exclude,
+    "cmax, tmax: vomited; cmax, tmax: dose uncertain"
+  )
+})
+
+test_that("as.data.frame.PKNCAresults wide uses unitless parameter names in exclude with units", {
+  skip_if_not_installed("units", minimum_version = "1.1-0")
+  d_conc <- data.frame(
+    subject = rep(1, 6),
+    time = c(0, 1, 3, 5, 7, 9),
+    conc = c(0, 10, 5, 2.5, 1.25, 0.625)
+  )
+  d_dose <- data.frame(subject = 1, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject, concu = "ng/mL", timeu = "hr")
+  o_dose <- PKNCAdose(d_dose, dose ~ time | subject, doseu = "mg")
+  ivl <- data.frame(start = 0, end = Inf, cmax = TRUE, tmax = TRUE, half.life = TRUE)
+
+  # Original units (PPORRESU only)
+  d_units_orig <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg", timeu = "hr", auto_convert = FALSE
+  )
+  o_res_orig <- pk.nca(PKNCAdata(o_conc, o_dose, intervals = ivl, units = d_units_orig))
+  d_long_orig <- as.data.frame(o_res_orig)
+  o_res_orig <- exclude(
+    o_res_orig,
+    reason = "peak issue",
+    mask = d_long_orig$PPTESTCD %in% c("cmax", "tmax")
+  )
+  o_res_orig <- exclude(
+    o_res_orig,
+    reason = "poor fit",
+    mask = d_long_orig$PPTESTCD == "half.life"
+  )
+  d_wide_orig <- as.data.frame(o_res_orig, out_format = "wide")
+  expect_identical(nrow(d_wide_orig), 1L)
+  expect_true(all(c("cmax (ng/mL)", "tmax (hr)", "half.life (hr)") %in% names(d_wide_orig)))
+  expect_equal(d_wide_orig[["cmax (ng/mL)"]], 10)
+  expect_equal(d_wide_orig[["half.life (hr)"]], 2, tolerance = 1e-12)
+  expect_identical(
+    d_wide_orig$exclude,
+    "cmax, tmax: peak issue; half.life: poor fit"
+  )
+
+  # Standardized units (PPSTRESU)
+  d_units_std <- pknca_units_table(
+    concu = "ng/mL", doseu = "mg", timeu = "hr",
+    conversions = data.frame(PPORRESU = "ng/mL", PPSTRESU = "mg/mL"),
+    auto_convert = FALSE
+  )
+  o_res_std <- pk.nca(PKNCAdata(o_conc, o_dose, intervals = ivl, units = d_units_std))
+  d_long_std <- as.data.frame(o_res_std)
+  o_res_std <- exclude(
+    o_res_std,
+    reason = "peak issue",
+    mask = d_long_std$PPTESTCD %in% c("cmax", "tmax")
+  )
+  d_wide_std <- as.data.frame(o_res_std, out_format = "wide")
+  expect_identical(nrow(d_wide_std), 1L)
+  expect_equal(d_wide_std[["cmax (mg/mL)"]], 10e-6)
+  expect_identical(d_wide_std$exclude, "cmax, tmax: peak issue")
+})
+
+test_that("as.data.frame.PKNCAresults wide keeps impute rows apart without splitting on exclude", {
+  d_conc <- data.frame(
+    subject = 1,
+    time = c(1, 2, 4, 8),
+    conc = c(10, 5, 2.5, 1.25)
+  )
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    intervals = data.frame(
+      start = c(0, 0),
+      end = c(8, 8),
+      auclast = c(TRUE, TRUE),
+      cmax = c(TRUE, TRUE),
+      impute = c("start_conc0", NA_character_)
+    )
+  )
+  o_res <- suppressWarnings(suppressMessages(pk.nca(o_data)))
+  d_wide <- as.data.frame(o_res, out_format = "wide")
+
+  expect_identical(nrow(d_wide), 2L)
+  expect_identical(d_wide$impute, c("start_conc0", NA_character_))
+  expect_equal(d_wide$cmax, c(10, 10))
+  expect_false(is.na(d_wide$auclast[1]))
+  expect_true(is.na(d_wide$auclast[2]))
+  expect_identical(d_wide$exclude[1], NA_character_)
+  expect_match(d_wide$exclude[2], "^auclast: ")
+})
+
+test_that("as.data.frame.PKNCAresults wide handles duplicates, custom exclude names, and degenerate inputs", {
+  # Duplicate parameter in one interval keeps tidyr::spread()'s error
+  d_dup <- data.frame(
+    subject = c(1, 1),
+    start = c(0, 0),
+    end = c(24, 24),
+    PPTESTCD = c("cmax", "cmax"),
+    PPORRES = c(10, 12),
+    PPANMETH = c("", ""),
+    exclude = c(NA_character_, NA_character_),
+    stringsAsFactors = FALSE
+  )
+  o_dup <- PKNCAresults(d_dup, data = list(), exclude = "exclude")
+  expect_error(
+    as.data.frame(o_dup, out_format = "wide"),
+    regexp = "unique combination of keys"
+  )
+
+  # Duplicate parameter with differing exclusions also errors instead of splitting
+  d_dup_excl <- d_dup
+  d_dup_excl$exclude <- c(NA_character_, "bad")
+  o_dup_excl <- PKNCAresults(d_dup_excl, data = list(), exclude = "exclude")
+  expect_error(
+    as.data.frame(o_dup_excl, out_format = "wide"),
+    regexp = "unique combination of keys"
+  )
+
+  # Custom exclude column name when a grouping column is named "exclude"
+  d_custom <- data.frame(
+    exclude = c("grp1", "grp1"),
+    start = c(0, 0),
+    end = c(24, 24),
+    PPTESTCD = c("cmax", "tmax"),
+    PPORRES = c(10, 1),
+    PPANMETH = c("", ""),
+    stringsAsFactors = FALSE
+  )
+  o_custom <- PKNCAresults(d_custom, data = list())
+  o_custom <- exclude(o_custom, reason = "too high", mask = c(TRUE, FALSE))
+  d_wide_custom <- as.data.frame(o_custom, out_format = "wide")
+  expect_identical(nrow(d_wide_custom), 1L)
+  expect_identical(d_wide_custom$exclude, "grp1")
+  expect_identical(d_wide_custom[[o_custom$columns$exclude]], "cmax: too high")
+  expect_equal(d_wide_custom$cmax, 10)
+  expect_equal(d_wide_custom$tmax, 1)
+
+  # Empty (0-row) result when filter_excluded removes all rows
+  d_single <- data.frame(
+    subject = 1,
+    start = 0,
+    end = 24,
+    PPTESTCD = "cmax",
+    PPORRES = 10,
+    PPANMETH = "",
+    exclude = "bad",
+    stringsAsFactors = FALSE
+  )
+  o_single <- PKNCAresults(d_single, data = list(), exclude = "exclude")
+  d_wide_single <- as.data.frame(o_single, out_format = "wide")
+  expect_identical(nrow(d_wide_single), 1L)
+  expect_identical(d_wide_single$exclude, "cmax: bad")
+  expect_equal(d_wide_single$cmax, 10)
+
+  d_wide_empty <- as.data.frame(o_single, out_format = "wide", filter_excluded = TRUE)
+  expect_identical(nrow(d_wide_empty), 0L)
+  expect_identical(names(d_wide_empty), c("subject", "start", "end", "exclude"))
+  expect_identical(d_wide_empty$exclude, character(0))
+
+  # No grouping columns at all (id_cols empty)
+  d_nokeys <- data.frame(
+    PPTESTCD = c("cmax", "tmax"),
+    PPORRES = c(10, 1),
+    PPANMETH = c("", ""),
+    exclude = c("bad", ""),
+    stringsAsFactors = FALSE
+  )
+  o_nokeys <- PKNCAresults(d_nokeys, data = list(), exclude = "exclude")
+  d_wide_nokeys <- as.data.frame(o_nokeys, out_format = "wide")
+  expect_identical(nrow(d_wide_nokeys), 1L)
+  expect_identical(d_wide_nokeys$exclude, "cmax: bad")
+  expect_equal(d_wide_nokeys$cmax, 10)
+  expect_equal(d_wide_nokeys$tmax, 1)
+
+  # Direct unit tests of collapse_wide_exclude() on degenerate inputs
+  expect_identical(collapse_wide_exclude(character(0), character(0)), NA_character_)
+  expect_identical(collapse_wide_exclude(c("cmax", "tmax"), c(NA, "")), NA_character_)
+  expect_identical(collapse_wide_exclude("cmax", "; "), NA_character_)
+  expect_identical(collapse_wide_exclude("cmax", "only one"), "cmax: only one")
+  expect_identical(
+    collapse_wide_exclude(
+      c("cmax", "half.life", "tmax"),
+      c("r1", "r2", "r1")
+    ),
+    "cmax, tmax: r1; half.life: r2"
+  )
+})
+
 # CDISC output format tests ----
 
 test_that("as.data.frame.PKNCAresults with out_format='cdisc' adds PPTESTCD and PPTEST", {
