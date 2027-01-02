@@ -320,12 +320,6 @@ PKNCAdata.default <- function(data.conc, data.dose, ...,
         options = options_merged
       )
     user_single_dose_aucs <- ret$options[["single.dose.aucs"]]
-    # Bring a stored global single.dose.aucs table up to date with any
-    # parameters registered after it was set, once before the group loop.
-    if (!interval_spec_has_current_cols(options_merged[["single.dose.aucs"]])) {
-      options_merged[["single.dose.aucs"]] <-
-        check.interval.specification(options_merged[["single.dose.aucs"]])
-    }
     used_single_dose_aucs <- FALSE
     for (idx in seq_len(nrow(n_conc_dose))) {
       current_conc <- n_conc_dose$data_conc[[idx]]
