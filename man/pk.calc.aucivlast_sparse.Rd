@@ -187,7 +187,9 @@ when nothing was measured (no gap and no half-life needed).  With an earlier
 dose, and without a concentration directly before a later IV bolus (not a
 post-bolus sample, unless the preceding piece ends in BLQ), all six
 estimators extrapolate to the bolus with \code{lambda.z} (including that term in
-the standard error), and return \code{NA} without a half-life.
+the standard error), and return \code{NA} without a half-life.  When there is no
+concentration between an earlier dose and a later IV bolus (not even a BLQ
+sample), \code{NA} is returned with \code{"No concentration between the dose at <time> and the IV bolus dose at <bolus>"}.
 }
 \details{
 The sparse variance theory is defined for the linear trapezoidal

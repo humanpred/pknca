@@ -17,14 +17,11 @@ pk.calc.auxciv.int(
   duration.dose = 0,
   conc.measured = conc,
   time.measured = time,
-  auxc = NA_real_,
-  fun_auxcint_last,
+  fun_auxcint,
   options = list(),
   auc.type = "AUClast",
   lambda.z = NA,
-  clast = NA,
-  fun_auxcint = NULL,
-  auxc_name = "auxc"
+  clast = NA
 )
 
 pk.calc.auciv.int(
@@ -37,7 +34,6 @@ pk.calc.auciv.int(
   duration.dose = 0,
   conc.measured = conc,
   time.measured = time,
-  auc = NA_real_,
   options = list(),
   auc.type = "AUClast",
   lambda.z = NA,
@@ -54,7 +50,6 @@ pk.calc.aumciv.int(
   duration.dose = 0,
   conc.measured = conc,
   time.measured = time,
-  aumc = NA_real_,
   options = list(),
   auc.type = "AUClast",
   lambda.z = NA,
@@ -75,30 +70,14 @@ bolus must be given as \code{"intravascular"} with a duration of zero)}
 group before imputation (the same as \code{conc} and \code{time} without it), to
 tell a measured concentration at the dose time from an imputed one}
 
-\item{auxc}{Optional unused argument retained for backwards compatibility
-(not checked because dosing mode does not use it)}
-
-\item{fun_auxcint_last}{The AUClast-type AUXCint function
-(\code{\link[=pk.calc.aucint.last]{pk.calc.aucint.last()}} or \code{\link[=pk.calc.aumcint.last]{pk.calc.aumcint.last()}}), used as a fallback
-when \code{fun_auxcint} is \code{NULL}}
+\item{fun_auxcint}{The AUXCint function (\code{\link[=pk.calc.aucint]{pk.calc.aucint()}} or
+\code{\link[=pk.calc.aumcint]{pk.calc.aumcint()}}) used to integrate the profile over \verb{[start, end]}}
 
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}
 
 \item{auc.type, lambda.z, clast}{The AUC type and, for \code{"AUCinf"} (or
 extrapolation to an interior IV bolus), the half-life inputs}
-
-\item{fun_auxcint}{The AUXCint function (\code{\link[=pk.calc.aucint]{pk.calc.aucint()}} or
-\code{\link[=pk.calc.aumcint]{pk.calc.aumcint()}}) used to integrate the profile over \verb{[start, end]}
-(required when \code{auc.type} is \code{"AUCinf"} or when extrapolating to a later
-IV bolus)}
-
-\item{auxc_name}{The name of \code{auxc} in an error message:  the argument as
-the calling function names it (\code{auc} or \code{aumc})}
-
-\item{auc}{Optional unused argument retained for backwards compatibility}
-
-\item{aumc}{Optional unused argument retained for backwards compatibility}
 }
 \value{
 The AUXC over the interval with C0 back-extrapolated
@@ -140,7 +119,9 @@ inside the interval, the piece before it needs a concentration directly
 before that bolus (not a post-bolus sample) unless that piece ends in BLQ,
 in which case the concentration before the bolus is \code{0}; without one,
 every \code{auc.type} extrapolates to the bolus with \code{lambda.z}, and returns
-\code{NA} without a half-life.
+\code{NA} without a half-life.  When there is no concentration between an
+earlier dose and a later IV bolus (not even a BLQ sample), \code{NA} is
+returned with \code{"No concentration between the dose at <time> and the IV bolus dose at <bolus>"}.
 }
 \section{Functions}{
 \itemize{

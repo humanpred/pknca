@@ -525,30 +525,12 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
     c0 <- sparse_c0(sub_pk_0, time.dose = 0)
     # C0 enters the mean profile as a known (imputed) concentration; its
     # uncertainty is in its gradient below
-    c0_entry <-
-      list(list(
-        time = 0,
-        conc = c0$c0,
-        subject = NA,
-        imputed = TRUE,
-        mean = c0$c0,
-        mean_method = "arithmetic mean, <=50% BLQ"
-      ))
-    sparse_pk <- c(c0_entry, sparse_pk)
+    sparse_pk <- c(sparse_known_entry(0, c0$c0), sparse_pk)
     class(sparse_pk) <- "sparse_pk"
   } else if (time_first > 0 && !is.na(start_conc)) {
     # IV infusion without a sample at time 0: insert the start concentration as
     # a known fixed point (zero variance), matching dense aucivint/auciv.
-    start_entry <-
-      list(list(
-        time = 0,
-        conc = start_conc,
-        subject = NA,
-        imputed = TRUE,
-        mean = start_conc,
-        mean_method = "arithmetic mean, <=50% BLQ"
-      ))
-    sparse_pk <- c(start_entry, sparse_pk)
+    sparse_pk <- c(sparse_known_entry(0, start_conc), sparse_pk)
     class(sparse_pk) <- "sparse_pk"
   } else if (time_first > 0 && !is.null(start_exclude)) {
     rlang::warn(
@@ -657,13 +639,13 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
   used_hl <- extrapolate || piece_used_hl
   if (used_hl && lambda_z_se == "delta") {
     if (hl_method != "log-linear") {
-      rlang::warn(
-        "The delta-method standard error for lambda.z needs the log-linear half-life (the hl_method option), so it is not calculated",
-        class = "pknca_warning_sparse_lambda_z_se_hl_method"
-      )
-      return(list(
-        estimate = estimate, se = NA_real_, df = NA_real_,
-        c0_method = c0$method, used_hl = used_hl
+      return(sparse_warn_no_se(
+        paste0(
+          "The delta-method standard error for lambda.z needs the log-linear ",
+          "half-life (the hl_method option), so it is not calculated"
+        ),
+        class = "pknca_warning_sparse_lambda_z_se_hl_method",
+        estimate = estimate, c0_method = c0$method, used_hl = used_hl
       ))
     }
     # The half-life points of the mean profile (the half-life is fit to the
@@ -676,26 +658,28 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
           means > 0
       )
     if (is.na(lambda.z.n.points)) {
-      rlang::warn(
-        "The number of half-life points is missing, so the delta-method standard error is not calculated",
-        class = "pknca_warning_sparse_lambda_z_points"
-      )
-      return(list(
-        estimate = estimate, se = NA_real_, df = NA_real_,
-        c0_method = c0$method, used_hl = used_hl
+      return(sparse_warn_no_se(
+        paste0(
+          "The number of half-life points is missing, so the delta-method ",
+          "standard error is not calculated"
+        ),
+        class = "pknca_warning_sparse_lambda_z_points",
+        estimate = estimate, c0_method = c0$method, used_hl = used_hl
       ))
     }
     if (length(idx_hl) != lambda.z.n.points) {
-      rlang::warn(
+      return(sparse_warn_no_se(
         sprintf(
-          "The %d half-life points of the mean profile could not be identified (%d positive means are between %g and %g), so the delta-method standard error is not calculated",
-          lambda.z.n.points, length(idx_hl), lambda.z.time.first, lambda.z.time.last
+          paste0(
+            "The %d half-life points of the mean profile could not be ",
+            "identified (%d positive means are between %g and %g), so the ",
+            "delta-method standard error is not calculated"
+          ),
+          lambda.z.n.points, length(idx_hl),
+          lambda.z.time.first, lambda.z.time.last
         ),
-        class = "pknca_warning_sparse_lambda_z_points"
-      )
-      return(list(
-        estimate = estimate, se = NA_real_, df = NA_real_,
-        c0_method = c0$method, used_hl = used_hl
+        class = "pknca_warning_sparse_lambda_z_points",
+        estimate = estimate, c0_method = c0$method, used_hl = used_hl
       ))
     }
     time_hl <- times[idx_hl]
@@ -786,6 +770,32 @@ sparse_c0 <- function(sparse_pk, time.dose = 0) {
   list(c0 = c0, gradient = gradient, method = method)
 }
 
+# Warn that the sparse standard error cannot be calculated and return the
+# point estimate with NA standard error and degrees of freedom.
+sparse_warn_no_se <- function(message, class, estimate, c0_method, used_hl) {
+  rlang::warn(message, class = class)
+  list(
+    estimate = estimate, se = NA_real_, df = NA_real_,
+    c0_method = c0_method, used_hl = used_hl
+  )
+}
+
+# Build a single known (zero-variance) entry for a sparse_pk profile.
+sparse_known_entry <- function(time, conc) {
+  list(list(
+    time = time, conc = conc, subject = NA, imputed = TRUE,
+    mean = conc, mean_method = "arithmetic mean, <=50% BLQ"
+  ))
+}
+
+# Compute trapezoidal weights and piece estimate on a subset of `sparse_pk`.
+sparse_piece_integrate <- function(sub_pk, auc.type, values_piece) {
+  class(sub_pk) <- "sparse_pk"
+  sub_pk <- sparse_auc_weight_type(sub_pk, auc.type = auc.type)
+  w_p <- sparse_pk_attribute(sub_pk, "weight")
+  list(estimate = sum(w_p * values_piece), weights = w_p)
+}
+
 # Exponential AUC or AUMC integral from `t_e` (mean `c_e`) to interior IV bolus
 # `t_hi` using `lambda.z`, with the weight on `values[idx_e]` (`c_e` for AUC,
 # `t_e * c_e` for AUMC) and the derivative with respect to `lambda.z`.
@@ -860,89 +870,53 @@ sparse_auxc_inner_boluses <- function(sparse_pk, times, means, values,
     needs_extrap <- FALSE
     append_zero_end <- FALSE
     if (!is_last) {
-      p_times <- times[piece_idx]
-      p_means <- means[piece_idx]
-      has_prebolus <- !hi_is_pb && any(p_times == t_hi)
-      earlier_doses <- dose_times[dose_times < t_hi]
-      has_earlier_dose <- length(earlier_doses) > 0L
-      if (!has_earlier_dose) {
-        if (length(piece_idx) == 0L || all(p_means %in% c(0, NA))) {
-          next
-        }
-        append_zero_end <- !has_prebolus
-      } else {
-        prev_dose <- max(earlier_doses)
-        ends_blq <- auxciv_piece_ends_blq(
-          p_times = p_times, p_conc = p_means,
-          t_lo = prev_dose, t_hi = t_hi,
-          raw_times = raw_times, raw_conc = raw_means, hi_is_pb = hi_is_pb
-        )
-        if (!has_prebolus && !ends_blq) {
-          has_after <- length(piece_idx) > 0L && any(p_times > prev_dose)
-          if (!has_after || is.na(lambda.z) || lambda.z <= 0) {
-            return(list(
-              exclude = auxciv_missing_prebolus_reason(t_hi + time_offset),
-              used_hl = has_after
-            ))
-          }
-          needs_extrap <- TRUE
-        }
+      gap <- auxciv_prebolus_gap(
+        p_times = times[piece_idx], p_conc = means[piece_idx],
+        t_hi = t_hi, dose_times = dose_times, hi_is_pb = hi_is_pb,
+        lambda.z = lambda.z, raw_times = raw_times, raw_conc = raw_means,
+        time_offset = time_offset
+      )
+      if (identical(gap$status, "zero")) {
+        next
       }
+      if (identical(gap$status, "na")) {
+        return(list(exclude = gap$exclude, used_hl = gap$used_hl))
+      }
+      append_zero_end <- isTRUE(gap$append_zero)
+      needs_extrap <- identical(gap$status, "extrapolate")
     }
-    if (is_first) {
-      if (append_zero_end) {
-        end_entry <- list(list(
-          time = t_hi, conc = 0, subject = NA, imputed = TRUE,
-          mean = 0, mean_method = "arithmetic mean, <=50% BLQ"
-        ))
-        sub_pk <- c(sparse_pk[piece_idx], end_entry)
-        class(sub_pk) <- "sparse_pk"
-        sub_pk <- sparse_auc_weight_type(sub_pk, auc.type = piece_wt_type)
-        w_p <- sparse_pk_attribute(sub_pk, "weight")[seq_along(piece_idx)]
-        estimate <- estimate + sum(w_p * values[piece_idx])
-        weights[piece_idx] <- weights[piece_idx] + w_p
-      } else if (length(piece_idx) >= 2L) {
-        sub_pk <- sparse_pk[piece_idx]
-        class(sub_pk) <- "sparse_pk"
-        sub_pk <- sparse_auc_weight_type(sub_pk, auc.type = piece_wt_type)
-        w_p <- sparse_pk_attribute(sub_pk, "weight")
-        estimate <- estimate + sum(w_p * values[piece_idx])
-        weights[piece_idx] <- weights[piece_idx] + w_p
-        if (!is.na(c0_start$c0) && !moment) {
-          n_grad <- length(c0_start$gradient)
-          idx_g <- piece_idx[seq.int(2L, 1L + n_grad)]
-          weights[idx_g] <- weights[idx_g] + w_p[1L] * c0_start$gradient
-        }
+    if (is_first && append_zero_end) {
+      part <- sparse_piece_integrate(
+        c(sparse_pk[piece_idx], sparse_known_entry(t_hi, 0)),
+        piece_wt_type, c(values[piece_idx], 0)
+      )
+      estimate <- estimate + part$estimate
+      weights[piece_idx] <-
+        weights[piece_idx] + part$weights[seq_along(piece_idx)]
+    } else if ((is_first && length(piece_idx) >= 2L) ||
+               (!is_first && !is.na(c0_at))) {
+      part <- sparse_piece_integrate(
+        sparse_pk[piece_idx], piece_wt_type, values[piece_idx]
+      )
+      estimate <- estimate + part$estimate
+      weights[piece_idx] <- weights[piece_idx] + part$weights
+      if (is_first && !is.na(c0_start$c0) && !moment) {
+        idx_g <- piece_idx[seq.int(2L, 1L + length(c0_start$gradient))]
+        weights[idx_g] <- weights[idx_g] + part$weights[1L] * c0_start$gradient
       }
-    } else if (!is.na(c0_at)) {
-      sub_pk <- sparse_pk[piece_idx]
-      class(sub_pk) <- "sparse_pk"
-      sub_pk <- sparse_auc_weight_type(sub_pk, auc.type = piece_wt_type)
-      w_p <- sparse_pk_attribute(sub_pk, "weight")
-      estimate <- estimate + sum(w_p * values[piece_idx])
-      weights[piece_idx] <- weights[piece_idx] + w_p
-    } else {
+    } else if (!is_first) {
       sub_after <- sparse_pk[idx_after]
       class(sub_after) <- "sparse_pk"
       c0_k <- sparse_c0(sub_after, time.dose = t_lo)
-      c0_entry <- list(list(
-        time = t_lo,
-        conc = c0_k$c0,
-        subject = NA,
-        imputed = TRUE,
-        mean = c0_k$c0,
-        mean_method = "arithmetic mean, <=50% BLQ"
-      ))
-      sub_pk <- c(c0_entry, sub_after)
-      class(sub_pk) <- "sparse_pk"
-      sub_pk <- sparse_auc_weight_type(sub_pk, auc.type = piece_wt_type)
-      w_p <- sparse_pk_attribute(sub_pk, "weight")
       val_c0 <- if (moment) t_lo * c0_k$c0 else c0_k$c0
-      estimate <- estimate + w_p[1L] * val_c0 +
-        sum(w_p[-1L] * values[idx_after])
+      part <- sparse_piece_integrate(
+        c(sparse_known_entry(t_lo, c0_k$c0), sub_after),
+        piece_wt_type, c(val_c0, values[idx_after])
+      )
+      estimate <- estimate + part$estimate
       grad_scale <- if (moment) t_lo / times[idx_after] else 1
-      weights[idx_after] <-
-        weights[idx_after] + w_p[-1L] + w_p[1L] * grad_scale * c0_k$gradient
+      weights[idx_after] <- weights[idx_after] + part$weights[-1L] +
+        part$weights[1L] * grad_scale * c0_k$gradient
     }
     if (needs_extrap) {
       used_hl <- TRUE

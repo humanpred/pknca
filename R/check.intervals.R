@@ -681,7 +681,8 @@ pknca_optional_dose_args <-
       pk.calc.auciv = c("route", "duration.dose"),
       pk.calc.aumciv = c("route", "duration.dose"),
       pk.calc.auciv.int = c("route", "duration.dose"),
-      pk.calc.aumciv.int = c("route", "duration.dose")
+      pk.calc.aumciv.int = c("route", "duration.dose"),
+      pk.calc.auciv_pbext = c("route", "duration.dose")
     ),
     stats::setNames(
       rep(list(c("time.dose", "route", "duration.dose")), 8),

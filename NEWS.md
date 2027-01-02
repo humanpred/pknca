@@ -8,28 +8,35 @@ the dosing including dose amount and route.
 
 ## Breaking changes
 
-* `aucivlast`, `aucivall`, `aucivinf.obs`, `aucivinf.pred`, `aucivint.last`,
-  `aucivint.all`, and `aucivpbext*` no longer back-extrapolate `C0` for IV
-  infusions and instead return the plain AUC (so `aucivpbext*` is `0` when
-  time 0 is measured); they calculate whenever the first dose inside
-  `[start, end)` is an IV dose (whether or not it is at `start`), and return
-  `NA` otherwise (`"No IV dose in the interval"` or `"The first dose in the
-  interval is not an IV dose"`).  For a 2 h IV infusion of 100 (`k = 0.15`,
+* IV infusions are no longer back-extrapolated to `C0`: `auciv*`, `aumciv*`,
+  `aucivint.*`, and `aumcivint.*` return the plain AUC or AUMC, and
+  `aucivpbext*` is `0` for them.  For a 2 h IV infusion of 100 (`k = 0.15`,
   `V = 10`, sampled 0 to 24 h), `aucivlast` and `aucivint.last` now return
   `64.478` instead of `65.080`, `aucivinf.obs` returns `66.602` instead of
   `67.204`, and `mrt.iv.last` is unchanged (`5.929`).
 
-* Intervals holding one or more IV doses (including intervals that start
-  before the first IV dose, or hold several IV doses, previously an error in
-  0.12.1) now calculate `auciv*`, `aumciv*`, `aucivint.*`, and `aumcivint.*`,
-  integrating any part before the first dose as the plain AUC does and
-  back-extrapolating `C0` after each IV bolus in `[start, end)` while leaving
-  infusions unchanged.  Without an earlier dose, the concentration before the
-  first bolus is `0` when nothing was measured (no gap and no half-life
-  needed); with an earlier dose and without a concentration directly before a
-  later IV bolus (or BLQ at the end of the preceding profile), every estimator
-  (dense and sparse) extrapolates to it with `lambda.z` and returns `NA`
-  without a half-life.
+* The IV AUCs (`auciv*`, `aumciv*`, `aucivint.*`, and `aumcivint.*`) require an
+  IV dose as the first dose in the interval.  It may come after the start of
+  the interval: for an IV bolus of 100 (`V = 10`, half-life 4.62 h) at 2 h in
+  the interval 0 to 24 h, 0.12.1 gave `aucivlast` `83.48` and `mrt.iv.last`
+  `7.33`, whereas now they are `64.21` and `5.82`.  With another first dose, or
+  no dose in the interval, the result is `NA` with an exclusion reason.
+
+* An interval may now hold several IV doses (0.12.1 stopped with an error):
+  `C0` is back-extrapolated after each IV bolus while infusions add nothing.
+
+* When there is no sample directly before a later IV bolus in the interval,
+  concentrations are extrapolated to it with the half-life; without a half-life
+  (or without any concentration after the preceding dose), the result is `NA`
+  with an exclusion reason.  A BLQ value before the bolus counts as `0`.
+
+* Requesting `aucivlast` or `aucivall` (or `aumcivlast`, `aumcivall`,
+  `aucivint.last`, `aucivint.all`, `aumcivint.last`, `aumcivint.all`) therefore
+  also calculates the half-life, with its warnings.
+
+* `aucivpbext*` is calculated only for a single IV bolus at the start of the
+  interval (returning `0` for intervals with infusions only, and `NA` with an
+  exclusion reason for several doses with a bolus or a bolus after the start).
 
 * Descriptions (`desc`), LaTeX formulas (`formula`), and the CDISC test names
   (`PPTEST`) of PKNCA's own codes for the combinatorial parameter families

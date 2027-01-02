@@ -60,17 +60,24 @@ concentrations, so they agree with `c0`.
   imputed row alongside the IV AUCs: placing it on an unimputed row would
   evaluate its plain-AUC dependency (`auclast`, `aucinf.*`) without imputation
   and emit `pknca_warning_auc_before_first` on every default IV bolus run
-  without a `t = 0` sample.  Instead, `pk.nca.interval()` selects every
-  parameter registered with `FUN = "pk.calc.auciv_pbext"` (via
-  `params_by_fun()`) and supplies it the unimputed `conc` and `time` sources
-  (`source_map_unimputed`), while passing its `auc` and `auciv` inputs from the
-  imputed row.  `pk.calc.auciv_pbext()` therefore tests the unimputed data for
-  a measured concentration at the interval start and returns `NA` with the
-  reason `"Percent back-extrapolated requires a measured concentration at time
-  0"` whenever no concentration was measured there, even when an imputation
-  added a start point (including on hand-written imputed interval rows).  For
-  an IV infusion with a measured concentration at time 0, `auciv` equals `auc`,
-  so `aucivpbext.*` is `0`.
+  without a `t = 0` sample.  `aucivpbext.*` receives the unimputed group
+  concentrations and times (`conc.group.measured`, `time.group.measured`) and
+  the group dosing arguments (`time.dose.group`, `route.group`,
+  `duration.dose.group`, plus `start` and `end`), while `pk.nca.interval()`
+  also supplies `source_map_unimputed` to any parameter registered with
+  `FUN = "pk.calc.auciv_pbext"` (via `params_by_fun()`) so custom parameters
+  without a `formalsmap` remain guarded.  In dosing mode,
+  `pk.calc.auciv_pbext()` classifies doses via `auxciv_classify_doses()`:
+  doses for which the IV AUC is `NA` return `NA` with that reason; intervals
+  with no IV bolus (infusions only) return `0` when `auciv` is calculated (or
+  `NA` with `auciv`'s reason otherwise); a single IV bolus at `start` tests
+  the unimputed data at `start` (returning `NA` with `"Percent
+  back-extrapolated requires a measured concentration at time 0"` when none
+  was measured there, even when an imputation added a start point) and
+  computes `100 * (1 - auc / auciv)`; and any other dosing (multiple doses
+  with a bolus, or a bolus after `start`) returns `NA` with `"The percent
+  back-extrapolated is calculated only for a single IV bolus at the start of
+  the interval"`.
 - **Unimputed intervals.**  When an interval has no imputation, `c0` is
   calculated directly from the interval's data; a nonzero concentration
   measured at the dose time is returned by `pk.calc.c0()` when it is above the
@@ -105,12 +112,17 @@ PK):
   the bolus is `0` and nothing is missing.  Without one, every estimator
   (`aucivlast`, `aucivall`, `aucivint.last`, `aucivint.all`, `*.inf.*`, the
   matching AUMCs, and their sparse estimators, with the extrapolated term
-  included in the sparse standard error) extrapolates from the last
-  concentration of that piece to the bolus with `lambda.z`, and returns `NA`
-  with the reason `"No concentration directly before the IV bolus dose at
-  <time>, and no half-life to extrapolate to it"` when no half-life is
-  available.  This applies equally to an infusion followed by a bolus and to a
-  bolus during an infusion.  When `lambda.z` did not enter a result (one bolus,
+  included in the sparse standard error) decides the gap through the shared
+  helper `auxciv_prebolus_gap()`.  When there is no concentration at all
+  between the preceding dose and the later IV bolus (not even a BLQ sample),
+  there is nothing to extrapolate from, so `NA` is returned with `"No
+  concentration between the dose at <prev> and the IV bolus dose at <bolus>"`
+  (and `lambda.z` is marked unused).  Otherwise, it extrapolates from the last
+  concentration of that piece to the bolus with a positive `lambda.z`, and
+  returns `NA` with the reason `"No concentration directly before the IV bolus
+  dose at <time>, and no half-life to extrapolate to it"` when `lambda.z` is
+  missing or non-positive.  This applies equally to an infusion followed by a
+  bolus and to a bolus during an infusion.  When `lambda.z` did not enter a result (one bolus,
   an infusion, or several boluses with a sample or BLQ before each), `lambda.z`
   is marked unused (`exclude_unused_args`) so half-life calculation failures do
   not exclude the result; when `lambda.z` did enter the result, `PPANMETH`

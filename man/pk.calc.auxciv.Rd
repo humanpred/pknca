@@ -24,7 +24,6 @@ pk.calc.auxciv(
   duration.dose = NULL,
   conc.measured = conc,
   time.measured = time,
-  fun_auxcint_last = NULL,
   fun_auxcint = NULL,
   ...,
   options = list(),
@@ -57,6 +56,11 @@ pk.calc.auciv_pbext(
   time,
   auc,
   auciv,
+  start = NULL,
+  end = NULL,
+  time.dose = NULL,
+  route = NULL,
+  duration.dose = NULL,
   ...,
   options = list(),
   check = TRUE
@@ -131,8 +135,8 @@ durations (as in \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}})}
 \item{conc.measured, time.measured}{Optional unimputed concentrations and
 times (as in \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}})}
 
-\item{fun_auxcint_last, fun_auxcint}{Optional interval AUXC functions used
-when dosing information is supplied (as in \code{\link[=pk.calc.auxciv.int]{pk.calc.auxciv.int()}})}
+\item{fun_auxcint}{Interval AUXC function (\code{\link[=pk.calc.aucint]{pk.calc.aucint()}} or
+\code{\link[=pk.calc.aumcint]{pk.calc.aumcint()}}); required when \code{time.dose} is supplied}
 
 \item{...}{For functions other than \code{pk.calc.auxc}, these values are passed
 to \code{pk.calc.auxc}}
@@ -179,7 +183,9 @@ before a later IV bolus needs a concentration directly before that bolus
 (a post-bolus sample at the bolus time does not count) unless that piece
 ends in BLQ, in which case the concentration before the bolus is \code{0}.
 Without one, every \code{auc.type} extrapolates to the bolus with \code{lambda.z},
-and returns \code{NA} without a half-life.
+and returns \code{NA} without a half-life.  When there is no concentration
+between an earlier dose and a later IV bolus (not even a BLQ sample),
+\code{NA} is returned with \code{"No concentration between the dose at <time> and the IV bolus dose at <bolus>"}.
 \item When there is no dose in \verb{[start, end)} (\code{"No IV dose in the interval"}) or the first dose in \verb{[start, end)} is not an IV dose
 (\code{"The first dose in the interval is not an IV dose"}), \code{NA} is returned
 with that reason.  Any part of the interval before the first dose is
@@ -234,6 +240,23 @@ only in direct calls or if a custom imputation alters a measured
 concentration at the dose time to lie above C0.  Only \code{conc.blq} and
 \code{conc.na} are accepted in \code{...} (as in \code{\link[=pk.calc.auciv]{pk.calc.auciv()}}); any other
 argument signals \code{pknca_error_unknown_argument}.
+
+When \code{time.dose} is supplied (as in \code{\link[=pk.nca]{pk.nca()}}), the dosing in
+\verb{[start, end)} governs whether back-extrapolation applies (supplying
+\code{start}, \code{end}, \code{route}, or \code{duration.dose} without \code{time.dose} stops with
+\code{pknca_error_auciv_missing_time_dose}):
+\itemize{
+\item Doses for which the IV AUC is \code{NA} (no IV dose in the interval,
+non-IV first dose, or missing dose time or IV duration) return \code{NA}
+with that reason.
+\item No IV bolus in \verb{[start, end)} (infusions only) returns \code{0} when
+\code{auciv} is calculated (or \code{NA} when \code{auciv} is \code{NA}).
+\item One dose in \verb{[start, end)}, an IV bolus at \code{start}, calculates
+\code{100 * (1 - auc / auciv)} as above (requiring a measured concentration
+at \code{start}).
+\item Any other dosing (several doses with a bolus, or a bolus after
+\code{start}) returns \code{NA} with \code{"The percent back-extrapolated is calculated only for a single IV bolus at the start of the interval"}.
+}
 }
 \section{Functions}{
 \itemize{

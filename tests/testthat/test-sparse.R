@@ -3858,8 +3858,45 @@ test_that("sparse IV estimators extrapolate pre-bolus gaps with lambda.z, verify
     conc.measured = c(3, mu_inf), time.measured = c(-0.5, ti)
   )
   expect_equal(res_rep_inf, res_mean_inf)
-  # The extrapolated start conc 3 * exp(-0.15 * 0.5) enters the first trapezoid
-  expect_true(res_rep_inf$aucivinf.obs > res_rep_last$aucivlast)
+  # Pin exact point estimates: aucivlast starts from 0 at t = 0 while
+  # aucivinf.obs extrapolates the start conc 3 * exp(-0.15 * 0.5) and adds the
+  # tail at t = 24
+  expect_equal(res_rep_last$aucivlast, 139.396132552, tolerance = 1e-8)
+  expect_equal(res_rep_inf$aucivinf.obs, 162.216261268, tolerance = 1e-8)
+
+  # No concentration between an earlier dose (infusion at 20) and a later IV
+  # bolus (at 24): NA with the between-dose reason even when half-life exists
+  t20 <- c(0, 0.5, 1, 2, 4, 8, 12, 24.5, 25, 26, 28, 36, 48)
+  c20 <- sparse_iv_test_conc(t20, 0, t0 = 0) +
+    sparse_iv_test_conc(t20, 2, t0 = 20) +
+    sparse_iv_test_conc(t20, 0, t0 = 24)
+  r_t20 <- sparse_iv_test_run_full(
+    t20, c20, c(0, 20, 24), c(0, 2, 0), start = 0, end = 48
+  )
+  expected_t20_reason <-
+    "No concentration between the dose at 20 and the IV bolus dose at 24"
+  for (p in pars_all) {
+    expect_identical(unname(r_t20$sp[[p]]), NA_real_, info = p)
+    expect_identical(unname(r_t20$dn[[p]]), NA_real_, info = p)
+    expect_identical(unname(r_t20$sp_exc[[p]]), expected_t20_reason, info = p)
+    expect_identical(unname(r_t20$dn_exc[[p]]), expected_t20_reason, info = p)
+  }
+
+  # Non-positive lambda.z on a pre-bolus gap gives NA with the missing-hl reason
+  t_gap2 <- c(0.5, 1, 2, 4, 8, 12, 24.5, 25, 26, 28, 36, 48)
+  c_gap2 <- sparse_iv_test_conc(t_gap2, 0, t0 = 0) +
+    sparse_iv_test_conc(t_gap2, 0, t0 = 24)
+  r_lz0 <- pk.calc.aucivlast_sparse(
+    conc = rep(c_gap2, each = 3L), time = rep(t_gap2, each = 3L),
+    subject = seq_len(3L * length(t_gap2)),
+    lambda.z = 0, start = 0, end = 48, time.dose = c(0, 24),
+    route = c("intravascular", "intravascular"), duration.dose = c(0, 0)
+  )
+  expect_identical(r_lz0$aucivlast, NA_real_)
+  expect_identical(
+    attr(r_lz0, "exclude", exact = TRUE),
+    "No concentration directly before the IV bolus dose at 24, and no half-life to extrapolate to it"
+  )
 
   # Direct sparse IV calls reject start/end/route/duration.dose without time.dose
   expect_error(

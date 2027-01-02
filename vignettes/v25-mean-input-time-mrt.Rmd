@@ -378,7 +378,7 @@ The IV parameters support common reporting requirements. The following points sh
 1.  **Dose records:** Enter each constant-rate infusion segment and each bolus as a      separate row in the `PKNCAdose()` data. Use `route = "intravascular"` and specify     the infusion `duration` (zero for a bolus).
 2.  **Assumptions:** The correction applies to IV bolus and constant-rate infusion       inputs under linear pharmacokinetic assumptions. Extravascular input is not          corrected because the absorption time is part of the extravascular MRT (`mrt.inf.obs` and related parameters).
 3.  **Quality of the result:** MRT and Vss depend on the accuracy of AUMC, which is      influenced by the concentration-time sampling schedule and extrapolation to          infinity.
-4.  **Missing results:** An `NA` for `mrt.iv.*` when multiple dose events are present     indicates that a required dose amount, administration time, or infusion duration     is missing, or that the total dose is zero.
+4.  **Missing results:** An `NA` for `mrt.iv.*` indicates that a required dose amount, administration time, or infusion duration is missing; that the total dose is zero; that there is no IV dose in the interval or the first dose in the interval is not an IV dose; or that an interior IV bolus has a pre-bolus gap with no half-life available to extrapolate across it (or no concentration measured after the preceding dose).
 
 ## References
 

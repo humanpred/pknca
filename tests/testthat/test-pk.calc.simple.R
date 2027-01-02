@@ -2634,6 +2634,7 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
   sparse_params <- character(0)
   f_params <- character(0)
   one_tau_params <- character(0)
+  one_bolus_params <- character(0)
   weighted <- character(0)
 
   for (nm in sort(names(all_cols))) {
@@ -2658,6 +2659,9 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
     } else if (identical(spec$FUN, "pk.calc.mrt.md.iv")) {
       # Over one dosing interval only, which a two-dose interval is not
       one_tau_params <- c(one_tau_params, nm)
+    } else if (identical(spec$FUN, "pk.calc.auciv_pbext")) {
+      # Calculated only for a single IV bolus at the start of the interval
+      one_bolus_params <- c(one_bolus_params, nm)
     } else if (nm %in% one_dose_params) {
       one_dose_dose_params <- c(one_dose_dose_params, nm)
     } else if ("dose1" %in% formal_names) {
@@ -2676,6 +2680,7 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
     one_tau_params,
     c("mrt.ivmd.inf.obs", "mrt.ivmd.inf.pred", "mrt.ivmd.obs", "mrt.ivmd.pred")
   )
+  expect_equal(length(one_bolus_params), 12L)
   expect_equal(urine_params, "fe")
   expect_equal(length(f_params), 12L)
   expect_true(all(c("aucint.last", "half.life", "totdose", "cmax.dn") %in% ev_params))
@@ -2738,6 +2743,23 @@ test_that("every parameter with a dose formal gives one value on a two-dose inte
       info = p
     )
     expect_equal(res_tau$PPORRES[res_tau$PPTESTCD == p], NA_real_, info = p)
+  }
+
+  # Percent back-extrapolated over a two-bolus interval is NA with its reason
+  res_pbext <- two_dose_results(
+    co_iv, d_dose_even, one_bolus_params,
+    route = "intravascular", duration = 0
+  )
+  for (p in one_bolus_params) {
+    expect_equal(
+      res_pbext$exclude[res_pbext$PPTESTCD == p],
+      paste0(
+        "The percent back-extrapolated is calculated only for a single ",
+        "IV bolus at the start of the interval"
+      ),
+      info = p
+    )
+    expect_equal(res_pbext$PPORRES[res_pbext$PPTESTCD == p], NA_real_, info = p)
   }
 
   # A concentration at one dose is NA with its reason, as is every parameter
