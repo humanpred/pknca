@@ -210,16 +210,12 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
   clast_interp <- if (auc_type_calc %in% "AUCinf") clast else clast_obs_orig
   # Estimate boundary concentrations from the full cleaned profile so that
   # inserting the start point does not shift Tlast before estimating the end.
-  if (inherits(options, "pknca_options_merged")) {
-    interp_options <- options
-    if (method_given) {
-      interp_options$auc.method <- method
+  interp_method <-
+    if (inherits(options, "pknca_options_merged") && !method_given) {
+      NULL
+    } else {
+      method
     }
-    interp_method <- NULL
-  } else {
-    interp_options <- options
-    interp_method <- method
-  }
   conc_start <-
     interp.extrap.conc(
       conc = data$conc,
@@ -227,7 +223,7 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
       time.out = interval_start,
       lambda.z = lambda_z_interp,
       clast = clast_interp,
-      options = interp_options,
+      options = options,
       method = interp_method,
       auc.type = auc_type_calc,
       check = FALSE
@@ -240,7 +236,7 @@ auxc_calculate <- function(conc, time, interval = c(0, Inf),
         time.out = interval_end,
         lambda.z = lambda_z_interp,
         clast = clast_interp,
-        options = interp_options,
+        options = options,
         method = interp_method,
         auc.type = auc_type_calc,
         check = FALSE

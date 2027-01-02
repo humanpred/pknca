@@ -1982,3 +1982,44 @@ test_that("resolve_normalization_unit_plan() and apply_normalization_units() han
     df_one
   )
 })
+
+test_that("pknca_unit_conversion handles factor unit columns and dropped step-group columns on normalized results", {
+  d_c <- data.frame(subject = 1, time = c(0, 1, 2), conc = c(0, 10, 5))
+  res <- pk.nca(PKNCAdata(
+    PKNCAconc(d_c, conc ~ time | subject),
+    intervals = data.frame(start = 0, end = 2, cmax = TRUE)
+  ))
+  res_norm <- normalize(
+    res,
+    data.frame(subject = 1, normalization = 2, unit = "kg"),
+    parameters = "cmax",
+    suffix = ".wt"
+  )
+
+  # Factor PPORRESU and PPSTRESU in the units table are coerced to character
+  u_fac <- data.frame(
+    PPTESTCD = "cmax",
+    PPORRESU = factor("ng/mL"),
+    PPSTRESU = factor("ug/mL"),
+    conversion_factor = 0.001
+  )
+  df_fac <- as.data.frame(pknca_unit_conversion(res_norm, units = u_fac))
+  expect_identical(df_fac$PPTESTCD, c("cmax", "cmax.wt"))
+  expect_identical(df_fac$PPORRESU, c("ng/mL", "(ng/mL)/kg"))
+  expect_identical(df_fac$PPSTRESU, c("ug/mL", "(ug/mL)/kg"))
+  expect_equal(df_fac$PPSTRES, c(0.01, 0.005))
+
+  # Dropping a group column that a recorded normalization step keys on leaves
+  # the derived normalized parameter without a unit
+  res_dropped <- dplyr::mutate(res_norm, subject = NULL)
+  expect_warning(
+    res_missing <- pknca_unit_conversion(
+      res_dropped,
+      units = data.frame(PPTESTCD = "cmax", PPORRESU = "ng/mL"),
+      allow_partial_missing_units = TRUE
+    ),
+    class = "pknca_warning_units_partial_missing"
+  )
+  df_missing <- as.data.frame(res_missing)
+  expect_identical(df_missing$PPORRESU, c("ng/mL", NA_character_))
+})

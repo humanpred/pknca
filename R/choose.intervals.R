@@ -875,14 +875,6 @@ resolve_joined_governing_doses <- function(joined, has_dose_time, need_route,
     dd <- joined$data_dose[[j]]
     if (has_dose_time) {
       dt <- pknca_interval_bound_number(dd$time)
-      valid <- !is.na(dt)
-      if (!any(valid)) {
-        next
-      }
-      if (!all(valid)) {
-        dt <- dt[valid]
-        dd <- dd[valid, , drop = FALSE]
-      }
     }
     j_has_dose[j] <- TRUE
     start_j <- if (has_dose_time) start_num[j] else NULL

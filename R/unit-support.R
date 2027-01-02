@@ -1444,9 +1444,6 @@ pknca_mr_base_param <- function(param, all_intervals) {
 # requested.  A base whose kind of amount is unknown leaves the row as it is.
 pknca_units_table_mr <- function(units, unconverted_mask = NULL) {
   mr_mask <- units_rows_mr(units)
-  if (!any(mr_mask)) {
-    return(units)
-  }
   params_col <- units$PPTESTCD
   dup_params <- unique(params_col[duplicated(params_col)])
   mr_params <- setdiff(unique(params_col[mr_mask]), dup_params)
@@ -1479,12 +1476,7 @@ pknca_units_table_mr <- function(units, unconverted_mask = NULL) {
   units$PPORRESU[mr_idx] <- labels
   has_std <- all(c("PPSTRESU", "conversion_factor") %in% names(units))
   if (has_std) {
-    update_std <-
-      if (is.null(unconverted_mask)) {
-        units$PPSTRESU[mr_idx] %in% "unitless"
-      } else {
-        !is.na(unconverted_mask[mr_idx]) & unconverted_mask[mr_idx]
-      }
+    update_std <- !is.na(unconverted_mask[mr_idx]) & unconverted_mask[mr_idx]
     if (any(update_std)) {
       std_basis <- pknca_units_amount_basis_vec(
         units$PPSTRESU[base_idx[update_std]]

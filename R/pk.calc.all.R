@@ -559,7 +559,7 @@ pk_nca_frac_unbound_data <- function(data) {
 #' @keywords Internal
 #' @noRd
 assert_frac_unbound_intervals <- function(
-  splitdata, sparse, post_bolus_times = NULL
+  splitdata, sparse, post_bolus_times
 ) {
   for (idx in seq_len(nrow(splitdata))) {
     conc_rows <- frac_unbound_conc_rows(splitdata = splitdata, idx = idx, sparse = sparse)
@@ -567,14 +567,7 @@ assert_frac_unbound_intervals <- function(
     if (is.null(conc_rows) || nrow(conc_rows) == 0 || is.null(intervals)) {
       next
     }
-    pb_times <- if (is.null(post_bolus_times)) {
-      group_post_bolus_times(
-        splitdata$data_conc[[idx]], splitdata$data_dose[[idx]],
-        data_sparse_conc = if (sparse) splitdata$data_sparse_conc[[idx]]
-      )
-    } else {
-      post_bolus_times[[idx]]
-    }
+    pb_times <- post_bolus_times[[idx]]
     for (i in seq_len(nrow(intervals))) {
       fu <-
         filter_interval(
@@ -630,7 +623,7 @@ interval_has_unbound_conc <- function(
 #' @keywords Internal
 #' @noRd
 pk_nca_keep_unbound_intervals <- function(
-  splitdata, sparse, post_bolus_times = NULL
+  splitdata, sparse, post_bolus_times
 ) {
   keep <- rep(FALSE, nrow(splitdata))
   for (idx in seq_len(nrow(splitdata))) {
@@ -640,14 +633,7 @@ pk_nca_keep_unbound_intervals <- function(
         is.null(intervals) || nrow(intervals) == 0) {
       next
     }
-    pb_times <- if (is.null(post_bolus_times)) {
-      group_post_bolus_times(
-        splitdata$data_conc[[idx]], splitdata$data_dose[[idx]],
-        data_sparse_conc = if (sparse) splitdata$data_sparse_conc[[idx]]
-      )
-    } else {
-      post_bolus_times[[idx]]
-    }
+    pb_times <- post_bolus_times[[idx]]
     has_rows <- vapply(
       X = seq_len(nrow(intervals)),
       FUN = interval_has_unbound_conc,
@@ -903,12 +889,7 @@ shifted_interval_targets <- function(start, end,
                                      duration.dose = NULL,
                                      time.dose.group = NULL,
                                      duration.dose.group = NULL) {
-  dose_targets <-
-    if (!is.null(time.dose)) {
-      interval_dose_targets(time.dose - start, duration.dose)
-    } else {
-      numeric(0)
-    }
+  dose_targets <- interval_dose_targets(time.dose - start, duration.dose)
   if (!is.null(time.dose.group)) {
     hl_doses <-
       hl_doses_before_end(
@@ -1499,7 +1480,7 @@ parameter_dispatch <- function(spec, has_sparse_conc) {
 pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
                              options, impute, data_sparse_conc=NULL, verbose=FALSE,
                              timeu=NULL, warning_prefix="",
-                             post_bolus_times=NULL) {
+                             post_bolus_times=numeric(0)) {
   if (is.null(data_conc) || (nrow(data_conc) == 0)) {
     # No concentration data; potentially placebo data
     no_data <- rlang::warning_cnd(class="pknca_warning_no_conc_data", message="No concentration data")
@@ -1524,17 +1505,6 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
   )
   has_dose_data <- !(is.null(data_dose) || identical(data_dose, NA))
   if (!has_dose_data) data_dose <- NA_data_dose_
-  if (is.null(post_bolus_times)) {
-    post_bolus_times <-
-      if (has_dose_data) {
-        group_post_bolus_times(
-          data_conc, data_dose,
-          data_sparse_conc = if (has_sparse_data) data_sparse_conc else NULL
-        )
-      } else {
-        numeric(0)
-      }
-  }
   # Carry the group's single post-bolus decision into interval parameters
   # (aucint*, aucivint*, interp.extrap.conc.dose) via an attribute so names()
   # of `options` stay unchanged and unbound/collection runs never re-decide.

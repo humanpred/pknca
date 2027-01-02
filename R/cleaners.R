@@ -133,11 +133,13 @@ clean_conc_blq_vec <- function(conc, time, conc.blq, conc.na) {
   } else if (is.numeric(conc.na)) {
     conc[is.na(conc)] <- conc.na
   } else {
+    # nocov start
     # This case should already have been captured by the PKNCA.options
     # call above.
     rlang::abort(
       "Unknown how to handle conc.na", class = "pknca_error_unknown_conc_na"
-    ) # nocov
+    )
+    # nocov end
   }
   # If all data has been excluded, then don't do anything
   if (length(conc) > 0L && any(conc == 0)) {
@@ -188,12 +190,14 @@ clean_conc_blq_vec <- function(conc, time, conc.blq, conc.na) {
       } else if (is.numeric(this_rule)) {
         conc[mask] <- this_rule
       } else {
+        # nocov start
         # This case should already have been captured by the PKNCA.options
         # call above.
         rlang::abort(
           sprintf("Unknown how to handle conc.blq rule %s", this_rule),
           class = "pknca_error_unknown_conc_blq_rule"
-        ) # nocov
+        )
+        # nocov end
       }
     }
   } else if (

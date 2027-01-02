@@ -1073,7 +1073,10 @@ find_secondary_reference_groups <- function(intervals, row, param, info, conc,
   pool <- if (st_applicable) !conc_info$has_volume else rep(TRUE, nrow(groups))
   if (!is.null(group_ref)) {
     if (is.null(group_ref_match)) {
-      group_ref_match <- interval_match_groups(groups, group_ref)
+      rlang::abort( # nocov start
+        "Please report a bug: `group_ref_match` is required with `group_ref`",
+        class = "pknca_error_internal_group_ref_match"
+      ) # nocov end
     }
     pool <- pool & group_ref_match
   }
@@ -1514,33 +1517,29 @@ secondary_lookup_batch <- function(results, index, group_df, keep_df,
 }
 
 # Row indices of `results` matching `param`, `start`, `end`, and `group_values`
-# across `group_cols`.  With `index` from secondary_lookup_index() (built on the
-# same `results` and `group_cols`), a single `param` is looked up by its key.
-secondary_lookup_idx <- function(results, group_values, start, end, param, group_cols,
-                                 index = NULL) {
-  if (!is.null(index) && length(param) == 1) {
-    key <-
-      secondary_lookup_key(
-        c(list(PPTESTCD = param, start = start, end = end), as.list(group_values)[group_cols]),
-        group_cols
-      )
-    ret <- index[[key]]
-    return(if (is.null(ret)) integer(0) else ret)
-  }
-  m <-
-    results$PPTESTCD %in% param &
-    results$start %in% start &
-    results$end %in% end &
-    group_row_mask(results, group_values, group_cols = group_cols)
-  which(m)
+# across `group_cols`, looked up in `index` from secondary_lookup_index().
+secondary_lookup_idx <- function(group_values, start, end, param, group_cols,
+                                 index) {
+  key <-
+    secondary_lookup_key(
+      c(
+        list(PPTESTCD = param, start = start, end = end),
+        as.list(group_values)[group_cols]
+      ),
+      group_cols
+    )
+  ret <- index[[key]]
+  if (is.null(ret)) integer(0) else ret
 }
 
 # The single result value of `param` for one instance.  Returns
 # list(value, exclude, n) with n the number of matching rows; the caller decides
 # what n != 1 means.
-secondary_lookup <- function(results, group_values, start, end, param, group_cols,
-                             exclude_col = "exclude", index = NULL) {
-  idx <- secondary_lookup_idx(results, group_values, start, end, param, group_cols, index = index)
+secondary_lookup <- function(results, group_values, start, end, param,
+                             group_cols, exclude_col = "exclude", index) {
+  idx <- secondary_lookup_idx(
+    group_values, start, end, param, group_cols, index = index
+  )
   list(
     value = if (length(idx) == 1) results$PPORRES[idx] else NA_real_,
     exclude = if (length(idx) == 1) results[[exclude_col]][idx] else NA_character_,
@@ -1670,19 +1669,14 @@ secondary_format_ref_exclude <- function(target, ref_label, exclude) {
 secondary_ref_exclusions <- function(results, ref_group, ref_start, ref_end,
                                      ref_targets, ref_label, group_cols,
                                      exclude_col = "exclude", ref_keep = NULL,
-                                     indices = NULL) {
+                                     indices) {
   excludes <- character(0)
   for (target in unique(ref_targets)) {
     target_keep <- ref_keep[[target]]
     lookup_cols <- c(group_cols, names(target_keep))
     lookup_group <-
       if (is.null(target_keep)) ref_group else cbind(ref_group, target_keep)
-    lookup_index <-
-      if (is.null(indices)) {
-        NULL
-      } else {
-        indices[[secondary_index_key(lookup_cols)]]
-      }
+    lookup_index <- indices[[secondary_index_key(lookup_cols)]]
     found <-
       secondary_lookup(
         results, lookup_group, ref_start, ref_end, target, lookup_cols,
@@ -1738,7 +1732,7 @@ propagate_secondary_exclusions <- function(object) {
       }
       own_idx <-
         secondary_lookup_idx(
-          results, own_key, link$own_start, link$own_end,
+          own_key, link$own_start, link$own_end,
           link$param, own_cols,
           index = indices[[own_index_name]]
         )
@@ -2573,8 +2567,7 @@ interval_collection_ends <- function(intervals, test_rows, conc) {
     intervals[test_rows, scope_cols, drop = FALSE], scope_cols
   )
   row_pos <- match(row_keys, names(by_scope))
-  for (i in seq_along(test_rows)) {
-    if (is.na(row_pos[i])) next
+  for (i in which(!is.na(row_pos))) {
     idx <- by_scope[[row_pos[i]]]
     in_win <-
       t_vals[idx] >= intervals$start[test_rows[i]] & t_vals[idx] <= ret[i]

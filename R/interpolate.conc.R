@@ -557,12 +557,14 @@ interp.extrap.conc.dose <- function(conc, time,
   ev[data_all$dose_event & data_all$conc_event] <- ch$conc_dose
   data_all$event <- ev
   if (any(mask_unknown <- data_all$event %in% "unknown")) {
+    # nocov start
     # All events should be accounted for already
     msg <- paste(unique(data_all$time[mask_unknown]), collapse = ", ")
     rlang::abort(
       sprintf("Unknown event in interp.extrap.conc.dose at time(s): %s", msg),
       class = "pknca_error_internal_unknown_event"
-    ) # nocov
+    )
+    # nocov end
   }
   # Remove "output_only" from event_before and event_after
   data_all$event_before <- iecd_locf(
@@ -588,7 +590,7 @@ interp.extrap.conc.dose <- function(conc, time,
           class = "pknca_warning_interp_extrap_conc_dose"
         )
       }
-    } else if (!identical(sel$value, "iecd_observed_value")) {
+    } else if (!is.null(sel$value)) {
       eval_all <- has_dose_conc || identical(sel$value, "iecd_impossible_value")
       for (idx in which(if (eval_all) mask else mask & data_all$out)) {
         data_all$conc[idx] <- do.call(
@@ -715,9 +717,6 @@ iecd_impossible_value <- function(data_all, current_idx, ...) {
 iecd_observed_select <- function(x) {
   x$event %in% c("conc_dose", "conc") &
     !do.call(interp.extrap.conc.dose.select[["Impossible combinations"]]$select, list(x=x))
-}
-iecd_observed_value <- function(data_all, current_idx, ...) {
-  data_all$conc[current_idx]
 }
 
 # Before all events ####
@@ -931,7 +930,6 @@ interp.extrap.conc.dose.select <-
     "Observed concentration"=
       list(
         select="iecd_observed_select",
-        value="iecd_observed_value",
         description="Copy the input concentration at the given time to the output."),
     "Before all events"=
       list(

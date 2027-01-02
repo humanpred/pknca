@@ -5832,3 +5832,165 @@ test_that("equidistant tie reason lists columns in order of first appearance acr
     "More than one reference profile is equally close ((PCSPEC=plasma), (PCSPEC=serum))"
   )
 })
+
+test_that("automatic same-row reference reuses an existing factor or character interval_id", {
+  # Subject 2's parent samples lie outside [0, 12], so its automatic link must
+  # stay classified as automatic and degrade to NA rather than aborting as an
+  # explicit link with a coerced factor level code.
+  d_mr <- data.frame(
+    subject = c(1, 1, 1, 1, 2, 2, 2, 2),
+    analyte = c(
+      "parent", "parent", "metab", "metab",
+      "parent", "parent", "metab", "metab"
+    ),
+    time = c(0, 12, 0, 12, 24, 36, 0, 12),
+    conc = c(100, 50, 20, 10, 100, 50, 20, 10)
+  )
+  o_conc <- PKNCAconc(d_mr, conc ~ time | subject + analyte)
+  for (id_val in list(factor("row1"), "row1")) {
+    iv_mr <- data.frame(
+      start = 0,
+      end = 12,
+      auclast = TRUE,
+      mr.auclast = TRUE,
+      interval_id = id_val
+    )
+    o_data <- PKNCAdata(
+      o_conc,
+      intervals = iv_mr,
+      group_ref = data.frame(analyte = "parent")
+    )
+    expect_warning(
+      expect_message(
+        res_mr <- suppressWarnings(
+          pk.nca(o_data),
+          classes = "pknca_warning_no_data_for_interval"
+        ),
+        regexp = "reference interval 'row1'",
+        class = "pknca_message_secondary_ref_created"
+      ),
+      class = "pknca_warning_secondary_auto_reference"
+    )
+    df_mr <- as.data.frame(res_mr)
+    s1_row <- df_mr[
+      df_mr$subject == 1 & df_mr$analyte == "metab" &
+        df_mr$PPTESTCD == "mr.auclast",
+      ,
+      drop = FALSE
+    ]
+    s2_row <- df_mr[
+      df_mr$subject == 2 & df_mr$analyte == "metab" &
+        df_mr$PPTESTCD == "mr.auclast",
+      ,
+      drop = FALSE
+    ]
+    expect_equal(s1_row$PPORRES, 0.2, tolerance = 1e-12)
+    expect_identical(s1_row$exclude, NA_character_)
+    expect_identical(s2_row$PPORRES, NA_real_)
+    expect_identical(
+      s2_row$exclude,
+      "Reference value 'auclast' is not available from the reference interval"
+    )
+  }
+})
+
+test_that("find_secondary_reference_groups stops when group_ref is given without group_ref_match", {
+  d_mr <- data.frame(
+    subject = c(1, 1, 1, 1),
+    analyte = c("parent", "parent", "metab", "metab"),
+    time = c(0, 12, 0, 12),
+    conc = c(100, 50, 20, 10)
+  )
+  o_conc <- PKNCAconc(d_mr, conc ~ time | subject + analyte)
+  iv_mr <- data.frame(start = 0, end = 12, auclast = TRUE, mr.auclast = TRUE)
+  expect_error(
+    PKNCA:::find_secondary_reference_groups(
+      intervals = iv_mr,
+      row = 1L,
+      param = "mr.auclast",
+      info = PKNCA:::secondary_param_info("mr.auclast"),
+      conc = o_conc,
+      group_ref = data.frame(analyte = "parent")
+    ),
+    class = "pknca_error_internal_group_ref_match"
+  )
+})
+
+test_that("exclude propagates reference exclusions when the reference interval is split by impute", {
+  d_imp <- data.frame(
+    subject = c(1, 1, 1, 1),
+    analyte = c("parent", "parent", "metab", "metab"),
+    time = c(1, 12, 1, 12),
+    conc = c(100, 50, 20, 10)
+  )
+  o_conc <- PKNCAconc(d_imp, conc ~ time | subject + analyte)
+  iv_imp <- data.frame(
+    analyte = c("parent", "parent", "metab"),
+    start = c(0, 0, 0),
+    end = c(12, 12, 12),
+    auclast = c(FALSE, TRUE, TRUE),
+    cmax = c(TRUE, FALSE, FALSE),
+    mr.auclast = c(FALSE, FALSE, TRUE),
+    interval_id = c("p1", "p1", NA_character_),
+    mr.auclast_ref = c(NA_character_, NA_character_, "p1"),
+    impute = c(NA_character_, "start_conc0", "start_conc0")
+  )
+  res_imp <- pk.nca(PKNCAdata(o_conc, intervals = iv_imp))
+  res_ex <- exclude(
+    res_imp,
+    reason = "bad parent",
+    mask = res_imp$result$analyte == "parent" &
+      res_imp$result$PPTESTCD == "auclast"
+  )
+  df_ex <- as.data.frame(res_ex)
+  mr_row <- df_ex[df_ex$PPTESTCD == "mr.auclast", , drop = FALSE]
+  expect_equal(mr_row$PPORRES, 0.2, tolerance = 1e-12)
+  expect_identical(
+    mr_row$exclude,
+    "Reference auclast (analyte=parent, 0-12): bad parent"
+  )
+})
+
+test_that("interval_collection_ends leaves interval end unchanged for subjects without positive collection durations", {
+  d_clr <- data.frame(
+    subject = c(1, 1, 1, 1, 1, 2, 2, 2, 2),
+    matrix = c(
+      "plasma", "plasma", "plasma", "urine", "urine",
+      "plasma", "plasma", "urine", "urine"
+    ),
+    time = c(0, 12, 18, 0, 12, 0, 12, 0, 12),
+    conc = c(10, 10, 10, 100, 50, 10, 10, 100, 50),
+    vol = c(NA, NA, NA, 10, 10, NA, NA, 10, 10),
+    dur = c(0, 0, 0, 6, 6, 0, 0, 0, 0)
+  )
+  o_conc <- PKNCAconc(
+    d_clr, conc ~ time | subject + matrix, volume = "vol", duration = "dur"
+  )
+  iv_clr <- data.frame(
+    subject = c(1, 2),
+    matrix = c("urine", "urine"),
+    start = c(0, 0),
+    end = c(12, 12),
+    clr.last = c(TRUE, TRUE)
+  )
+  res_clr <- suppressMessages(pk.nca(PKNCAdata(o_conc, intervals = iv_clr)))
+  df_clr <- as.data.frame(res_clr)
+  expect_equal(
+    df_clr$end[df_clr$subject == 1 & df_clr$matrix == "plasma"],
+    18
+  )
+  expect_equal(
+    df_clr$end[df_clr$subject == 2 & df_clr$matrix == "plasma"],
+    12
+  )
+  expect_equal(
+    df_clr$PPORRES[df_clr$subject == 1 & df_clr$PPTESTCD == "clr.last"],
+    1500 / 180,
+    tolerance = 1e-12
+  )
+  expect_equal(
+    df_clr$PPORRES[df_clr$subject == 2 & df_clr$PPTESTCD == "clr.last"],
+    1500 / 120,
+    tolerance = 1e-12
+  )
+})

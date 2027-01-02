@@ -593,4 +593,14 @@ test_that("parse_formula_to_cols rejects non-formula and degenerate inputs", {
       class = "pknca_error_form_not_formula"
     )
   }
+
+  # An empty-name (missing-argument) symbol in a formula slot is rejected
+  f_empty_lhs <- structure(
+    call("~", quote(expr = ), quote(time)),
+    class = "formula"
+  )
+  expect_error(
+    PKNCAconc(data.frame(conc = 1, time = 0), f_empty_lhs),
+    class = "pknca_error_formula_structure"
+  )
 })

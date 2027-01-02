@@ -2621,3 +2621,35 @@ test_that("update() with units handles full-subject exclusion and empty recalcul
     class = "pknca_error_no_results"
   )
 })
+
+test_that("update does not re-warn for an unchanged undosed group with date-time input", {
+  t0 <- as.POSIXct("2025-01-01 00:00:00", tz = "UTC")
+  d_conc <- data.frame(
+    subject = c(1, 1, 2, 2),
+    time = t0 + c(0, 3600, 0, 3600),
+    conc = c(10, 5, 20, 10)
+  )
+  d_dose <- data.frame(subject = 2, time = t0, dose = 100)
+  iv <- data.frame(start = 0, end = 2, cmax = TRUE)
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject),
+    intervals = iv
+  )
+  expect_warning(
+    res_orig <- pk.nca(o_data),
+    class = "pknca_warning_datetime_first_conc_reference"
+  )
+
+  d_conc_upd <- d_conc
+  d_conc_upd$conc[3L] <- 30
+  o_data_upd <- PKNCAdata(
+    PKNCAconc(d_conc_upd, conc ~ time | subject),
+    PKNCAdose(d_dose, dose ~ time | subject),
+    intervals = iv
+  )
+  expect_no_warning(res_upd <- update(res_orig, data = o_data_upd))
+  df_upd <- as.data.frame(res_upd)
+  expect_equal(df_upd$PPORRES[df_upd$subject == 1], 10)
+  expect_equal(df_upd$PPORRES[df_upd$subject == 2], 30)
+})

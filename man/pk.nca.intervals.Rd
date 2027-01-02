@@ -14,7 +14,7 @@ pk.nca.intervals(
   verbose = FALSE,
   timeu = NULL,
   warning_prefix = "",
-  post_bolus_times = NULL
+  post_bolus_times = numeric(0)
 )
 }
 \arguments{

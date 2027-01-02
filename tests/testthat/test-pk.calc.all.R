@@ -4080,7 +4080,8 @@ test_that("frac_unbound helpers handle degenerate inputs", {
         data_conc = I(list()),
         data_intervals = I(list())
       ),
-      sparse = FALSE
+      sparse = FALSE,
+      post_bolus_times = list()
     )),
     0L
   )
@@ -4090,7 +4091,8 @@ test_that("frac_unbound helpers handle degenerate inputs", {
         data_conc = I(list(NULL)),
         data_intervals = I(list(NULL))
       ),
-      sparse = FALSE
+      sparse = FALSE,
+      post_bolus_times = list(numeric(0))
     )),
     0L
   )
@@ -8598,5 +8600,108 @@ test_that("pk.nca decides post-bolus samples on measured values across conc.blq 
     vals <- stats::setNames(res$PPORRES, res$PPTESTCD)
     expect_equal(vals[["auclast"]], expected_after_hi, tolerance = 1e-12)
     expect_equal(vals[["ctrough"]], 30)
+  }
+})
+
+test_that("pk.nca skips unbound results when every non-missing frac_unbound row is excluded", {
+  d_fu <- data.frame(
+    subject = c(1, 1, 2, 2),
+    time = c(0, 1, 0, 1),
+    conc = c(10, 5, 20, 10),
+    fu = c(NA_real_, NA_real_, 0.5, 0.5),
+    ex = c(NA_character_, NA_character_, "bad", "bad")
+  )
+  o_conc <- PKNCAconc(
+    d_fu, conc ~ time | subject, frac_unbound = "fu", exclude = "ex"
+  )
+  o_data <- PKNCAdata(
+    o_conc,
+    intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+  )
+  df_res <- as.data.frame(expect_no_warning(pk.nca(o_data)))
+  expect_identical(nrow(df_res), 1L)
+  expect_identical(df_res$frac_unbound, "total concentration")
+  expect_equal(df_res$subject, 1)
+  expect_equal(df_res$PPORRES, 10)
+})
+
+test_that("pk.nca.interval handles mismatched duration.dose length, NULL time.dose, and ungrouped sparse times", {
+  # Mismatched duration.dose length is ignored as infusion-end targets without
+  # recycling warnings, so a sample near 0 + 1 is not snapped to 1.
+  expect_identical(
+    PKNCA:::interval_dose_targets(c(0, 12), c(1, 2, 3)),
+    c(0, 12)
+  )
+  t_near_1 <- 1 + 1e-12
+  iv_24 <- check.interval.specification(
+    data.frame(start = 0, end = 24, auclast = TRUE, tmax = TRUE)
+  )
+  res_dur <- expect_no_warning(pk.nca.interval(
+    conc = c(5, 10, 2),
+    time = c(0, t_near_1, 24),
+    volume = NULL,
+    duration.conc = NULL,
+    dose = c(100, 100),
+    time.dose = c(0, 12),
+    duration.dose = c(1, 2, 3),
+    route = c("intravascular", "intravascular"),
+    interval = iv_24
+  ))
+  dur_vals <- stats::setNames(res_dur$PPORRES, res_dur$PPTESTCD)
+  expect_identical(dur_vals[["tmax"]], t_near_1)
+  expect_equal(
+    dur_vals[["auclast"]],
+    t_near_1 * (5 + 10) / 2 + (24 - t_near_1) * (10 - 2) / log(10 / 2),
+    tolerance = 1e-12
+  )
+
+  # NULL or empty time.dose produces an empty numeric target vector.
+  expect_identical(PKNCA:::interval_dose_targets(NULL), numeric(0))
+  expect_identical(PKNCA:::interval_dose_targets(numeric(0)), numeric(0))
+  iv_2 <- check.interval.specification(
+    data.frame(start = 0, end = 2, auclast = TRUE)
+  )
+  res_null_td <- expect_no_warning(pk.nca.interval(
+    conc = c(0, 10, 5),
+    time = c(0, 1, 2),
+    volume = NULL,
+    duration.conc = NULL,
+    dose = NA_real_,
+    time.dose = NULL,
+    duration.dose = NA_real_,
+    route = "extravascular",
+    interval = iv_2
+  ))
+  expect_equal(res_null_td$PPORRES, 5 + 5 / log(2), tolerance = 1e-12)
+
+  # Sparse snapping uses `subject` per-subject when `subject.group` is NULL or
+  # mismatched in length, so subject 2's noisy 0.1 + 0.2 snaps to 0.3 and pools
+  # with subject 1 instead of staying unpooled.
+  t_noisy <- 0.1 + 0.2
+  iv_03 <- check.interval.specification(
+    data.frame(start = 0, end = 0.3, auclast = TRUE)
+  )
+  for (sg in list(NULL, 1L)) {
+    res_sp <- pk.nca.interval(
+      conc = c(0, 10, 5),
+      time = c(0, 0.1, 0.3),
+      volume = NULL,
+      duration.conc = NULL,
+      dose = 100,
+      time.dose = 0,
+      duration.dose = 0,
+      route = "extravascular",
+      conc.sparse = c(0, 0, 10, 10, 4, 6),
+      time.sparse = c(0, 0, 0.1, 0.1, 0.3, t_noisy),
+      conc.sparse.group = c(0, 0, 10, 10, 4, 6),
+      time.sparse.group = c(0, 0, 0.1, 0.1, 0.3, t_noisy),
+      subject = c(1, 2, 1, 2, 1, 2),
+      subject.group = sg,
+      interval = iv_03
+    )
+    sp_vals <- stats::setNames(res_sp$PPORRES, res_sp$PPTESTCD)
+    expect_equal(sp_vals[["auclast"]], 2, tolerance = 1e-12)
+    expect_equal(sp_vals[["auclast_se"]], 0.1, tolerance = 1e-12)
+    expect_equal(sp_vals[["auclast_df"]], 1, tolerance = 1e-12)
   }
 })

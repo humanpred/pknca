@@ -3242,13 +3242,21 @@ test_that("be_assess lmer df rule covers scaled regulators, multi-arm, cache, no
   # Missing .period column (as from a single-period lmer model frame) is handled.
   ds2p_noper <- ds2p[, setdiff(names(ds2p), ".period"), drop = FALSE]
   expect_null(PKNCA:::.be_check_within_df(ds2p_noper))
-  # Reference level absent from rows (two test levels only) returns NULL.
+  # Reference level absent from rows (two test levels only) returns NULL, both
+  # above and at the fixed-effects parameter bound.
   ds_noref <- ds2p
   ds_noref$.trt <- factor(
     ifelse(ds_noref$.trt == "R", "T1", "T2"),
     levels = c("R", "T1", "T2")
   )
   expect_null(PKNCA:::.be_check_within_df(ds_noref))
+  ds_noref4 <- data.frame(
+    .subject = factor(c("1", "1", "2", "2")),
+    .period = factor(c("1", "2", "1", "2")),
+    .trt = factor(c("T1", "T2", "T2", "T1"), levels = c("R", "T1", "T2")),
+    .logval = c(4.5, 4.7, 4.6, 4.4)
+  )
+  expect_null(PKNCA:::.be_check_within_df(ds_noref4))
   # Single-sequence 2-subject RT crossover has 1 residual df (period aliased
   # with treatment), so .be_check_within_df() allows it.
   d_rt2 <- data.frame(
@@ -5627,6 +5635,13 @@ test_that("parallel designs are unchanged and degenerate incomplete-crossover in
   expect_identical(nrow(flt_empty$data), 0L)
   expect_identical(flt_empty$dropped, character(0))
   expect_identical(nrow(PKNCA:::.be_drop_unused_levels(ds_empty, "R")), 0L)
+  ds_test_only <- data.frame(
+    .trt = factor(c("T1", "T1"), levels = c("R", "T1", "T2")),
+    .subject = factor(c("1", "2"), levels = c("1", "2", "3"))
+  )
+  ds_test_dropped <- PKNCA:::.be_drop_unused_levels(ds_test_only, "R")
+  expect_identical(levels(ds_test_dropped$.trt), "T1")
+  expect_identical(levels(ds_test_dropped$.subject), c("1", "2"))
   expect_no_message(PKNCA:::.be_inform_incomplete_subjects(list()))
   expect_false(PKNCA:::.be_is_crossover(character(0), character(0)))
   expect_false(PKNCA:::.be_is_crossover(NA_character_, NA_character_))
@@ -6250,4 +6265,72 @@ test_that("be_fit_model_isc() and .be_lmer_cache_key() do not collide on pasted 
   expect_identical(.be_lmer_cache_key(ds_s1), "1\rcmax\r1\rR\r1\r2")
   expect_identical(.be_lmer_cache_key(ds_s2), "1\rcmax\r1\rR\r1")
   expect_identical(.be_lmer_cache_key(ds_s3), "1\rcmax\r3\r1\r2\rR")
+})
+
+test_that("be_table respects pe_constr = FALSE on a custom be_regulator", {
+  skip_if_no_be_mixed()
+
+  d_rep <- generate_be_replicate(
+    nsub = 16L, seed = 42L, design = "partial",
+    cv_wr = 0.45, cv_wt = 0.40, gmr = 1.0
+  )
+  ds_rep <- be_dataset(
+    be_replicate_long(d_rep, "cmax"), "treatment", "R", "cmax"
+  )$data
+  fit_rep <- be_fit_model_single(ds_rep, model_type = "anova")
+  p_rep <- be_extract_param(fit_rep, ds_rep)
+  p_rep$endpoint <- "cmax"
+  p_rep$model_gmr_percent <- 128
+  p_rep$model_ci_lower <- 115
+  p_rep$model_ci_upper <- 140
+  p_rep$swr <- 0.45
+  p_rep$cvwr_percent <- sqrt(exp(0.45^2) - 1) * 100
+
+  tbl_ema <- be_table(p_rep, regulator = "EMA")
+  expect_identical(tbl_ema$rule, "ABEL")
+  expect_false(tbl_ema$pass)
+
+  reg_no_pe <- be_regulator("EMA")
+  reg_no_pe$pe_constr <- FALSE
+  tbl_no_pe <- be_table(p_rep, regulator = reg_no_pe)
+  expect_identical(tbl_no_pe$rule, "ABEL")
+  expect_true(tbl_no_pe$pass)
+})
+
+test_that("be_extract_param falls back to default complete-subject rule on an individual pair fit", {
+  skip_if_no_be_mixed()
+
+  # Drop subject 6's T1 observation so subject 6 is incomplete for R vs T1.
+  d_ma <- data.frame(
+    subject = rep(1:6, each = 3L),
+    period = rep(1:3, 6L),
+    sequence = rep(c("RT1T2", "T1T2R", "T2RT1"), each = 6L),
+    treatment = c(
+      "R", "T1", "T2", "R", "T1", "T2",
+      "T1", "T2", "R", "T1", "T2", "R",
+      "T2", "R", "T1", "T2", "R", "T1"
+    ),
+    PPTESTCD = "auclast",
+    PPORRES = c(
+      100, 105, 110, 95, 100, 108,
+      102, 112, 98, 99, 107, 94,
+      115, 101, 106, 109, 97, 103
+    ),
+    PPORRESU = "h*ng/mL"
+  )[-18L, , drop = FALSE]
+  ds_ma <- be_dataset(d_ma, "treatment", "R", "auclast")$data
+  fit_ma <- suppressMessages(be_fit_model_single(
+    ds_ma, model_type = "anova", comparison = "pairwise"
+  ))
+  expect_null(attr(fit_ma$pairs$T1, "complete_subjects"))
+  ds_pair <- ds_ma[ds_ma$.trt %in% c("R", "T1"), , drop = FALSE]
+  ds_pair$.trt <- droplevels(ds_pair$.trt)
+  ep_pair <- be_extract_param(fit_ma$pairs$T1, ds_pair)
+  expect_identical(ep_pair$n, 5L)
+  expect_identical(ep_pair$model_df, 2L)
+  expect_equal(ep_pair$model_gmr_percent, 104.926701131118875, tolerance = 1e-12)
+  expect_equal(ep_pair$model_ci_lower, 104.057819750406935, tolerance = 1e-12)
+  expect_equal(ep_pair$model_ci_upper, 105.802837659551159, tolerance = 1e-12)
+  expect_equal(ep_pair$gm_reference, 98.126591528381098, tolerance = 1e-12)
+  expect_equal(ep_pair$gm_test, 102.960995423138371, tolerance = 1e-12)
 })
