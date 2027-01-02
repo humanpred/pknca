@@ -27,6 +27,9 @@ If more than the allowed settings change, then a full recalculation will
 occur.  A full recalculation also occurs when the intervals request a
 secondary parameter (see \code{vignette("v09-secondary-parameters")}), because
 it reads results from another group:  a change to either group changes it.
+Sparse results (\code{PKNCAconc(..., sparse = TRUE)}) are always fully
+recalculated when the data change (signaling
+\code{pknca_warning_full_recalculation}).
 
 This function is typically used with Shiny apps which may repeat analyses
 with small changes (e.g. point exclusion).

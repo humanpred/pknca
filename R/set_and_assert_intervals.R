@@ -134,12 +134,16 @@ assert_intervals <- function(intervals, data) {
 # Validate an interval specification through one ordered pipeline:
 #   1. Input structure (coerce non-data.frame or assert data.frame; check data)
 #   2. Data-context checks when `data` is supplied (allowed columns, required
-#      start/end, impute column type, date-time/numeric bounds, interval_id
-#      uniqueness, _ref_vary group columns, finite end for interval AUCs,
-#      deprecation and basis-consistency warnings, sparse-only refusal)
-#   3. Empty-row gate (allow or refuse zero-row specifications)
-#   4. Specification checks and completion when `expand` is TRUE (required
-#      start/end, default column filling and value checks, bound ordering,
+#      start/end, impute column type, non-NA and date-time/numeric bounds,
+#      interval_id uniqueness, _ref_vary group columns, finite end for
+#      interval AUCs, deprecation and basis-consistency warnings, sparse-only
+#      refusal)
+#   3. Empty-row refusal when `allow_empty` is FALSE
+#   4. Standalone start/end checks when `data` is NULL (required start/end,
+#      non-NA bounds before type check so logical NA keeps NA errors, numeric
+#      or date-time types)
+#   5. Early return when empty or `expand` is FALSE; otherwise specification
+#      completion (default column filling and value checks, bound ordering,
 #      secondary linkage checks, nothing-calculated warning, column ordering)
 validate_intervals <- function(intervals,
                                data = NULL,
@@ -179,6 +183,7 @@ validate_intervals <- function(intervals,
     assert_interval_required_cols(intervals)
     assert_impute_columns_character(intervals, impute = data$impute)
     assert_interval_times_for_data(intervals, data)
+    assert_interval_col_logical(intervals)
     assert_interval_ids_identify_one(intervals, impute = data$impute)
     assert_interval_ref_vary(intervals, as_PKNCAconc(data))
     assert_interval_auc_finite_end(intervals)
@@ -186,23 +191,23 @@ validate_intervals <- function(intervals,
     assert_interval_sparse_only(intervals, data)
   }
 
-  if (nrow(intervals) == 0) {
-    if (!allow_empty) {
-      rlang::abort(
-        "interval specification has no rows",
-        class = "pknca_error_interval_no_rows"
-      )
-    }
-    return(intervals)
-  }
-
-  if (!expand) {
-    return(intervals)
+  if (nrow(intervals) == 0 && !allow_empty) {
+    rlang::abort(
+      "interval specification has no rows",
+      class = "pknca_error_interval_no_rows"
+    )
   }
 
   if (is.null(data)) {
     assert_interval_required_cols(intervals)
+    assert_interval_start_end_no_na(intervals)
+    assert_interval_start_end_type(intervals)
   }
+
+  if (nrow(intervals) == 0 || !expand) {
+    return(intervals)
+  }
+
   interval_cols <- get.interval.cols()
   intervals <- check_interval_col_values(intervals, interval_cols)
   assert_interval_spec_bounds(intervals)
@@ -273,8 +278,11 @@ assert_interval_allowed_cols <- function(intervals, data) {
   invisible(intervals)
 }
 
-# Check interval start and end bounds against `data` (date-time or numeric).
+# Check interval start and end bounds against `data` (non-NA before type check
+# so bare logical NA keeps NA errors, then date-time or numeric bounds).
 assert_interval_times_for_data <- function(intervals, data) {
+  assert_interval_start_end_no_na(intervals)
+  assert_interval_start_end_type(intervals)
   if (is_datetime_date(intervals$start) || is_datetime_date(intervals$end)) {
     assert_interval_times_datetime(intervals, data)
   } else {

@@ -943,3 +943,167 @@ test_that("assert_intervals() and set_intervals() require start and end columns"
     regexp = "'end'"
   )
 })
+
+test_that("NA and NA_real_ start/end give NA error classes with data supplied", {
+  d_conc <- data.frame(id = 1, time = c(0, 1, 2, 4), conc = c(0, 6, 4, 2))
+  d_dose <- data.frame(id = 1, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | id)
+  o_dose <- PKNCAdose(d_dose, dose ~ time | id)
+  o_data <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = 4, cmax = TRUE)
+  )
+
+  na_cases <- list(
+    bare_na_start = list(
+      ivl = data.frame(start = NA, end = 4, cmax = TRUE),
+      err_class = "pknca_error_interval_na_start",
+      err_msg = "Interval specification may not have NA for the starting time"
+    ),
+    real_na_start = list(
+      ivl = data.frame(start = NA_real_, end = 4, cmax = TRUE),
+      err_class = "pknca_error_interval_na_start",
+      err_msg = "Interval specification may not have NA for the starting time"
+    ),
+    nan_start = list(
+      ivl = data.frame(start = NaN, end = 4, cmax = TRUE),
+      err_class = "pknca_error_interval_na_start",
+      err_msg = "Interval specification may not have NA for the starting time"
+    ),
+    bare_na_end = list(
+      ivl = data.frame(start = 0, end = NA, cmax = TRUE),
+      err_class = "pknca_error_interval_na_end",
+      err_msg = "Interval specification may not have NA for the end time"
+    ),
+    real_na_end = list(
+      ivl = data.frame(start = 0, end = NA_real_, cmax = TRUE),
+      err_class = "pknca_error_interval_na_end",
+      err_msg = "Interval specification may not have NA for the end time"
+    ),
+    nan_end = list(
+      ivl = data.frame(start = 0, end = NaN, cmax = TRUE),
+      err_class = "pknca_error_interval_na_end",
+      err_msg = "Interval specification may not have NA for the end time"
+    ),
+    multirow_na_start = list(
+      ivl = data.frame(start = c(0, NA_real_), end = c(2, 4), cmax = TRUE),
+      err_class = "pknca_error_interval_na_start",
+      err_msg = "Interval specification may not have NA for the starting time"
+    ),
+    multirow_na_end = list(
+      ivl = data.frame(start = c(0, 2), end = c(2, NA_real_), cmax = TRUE),
+      err_class = "pknca_error_interval_na_end",
+      err_msg = "Interval specification may not have NA for the end time"
+    ),
+    both_bare_na = list(
+      ivl = data.frame(start = NA, end = NA, cmax = TRUE),
+      err_class = "pknca_error_interval_na_start",
+      err_msg = "Interval specification may not have NA for the starting time"
+    )
+  )
+
+  for (nm in names(na_cases)) {
+    cs <- na_cases[[nm]]
+    err_assert <- expect_error(
+      assert_intervals(cs$ivl, o_data),
+      class = cs$err_class,
+      info = paste(nm, "assert_intervals")
+    )
+    expect_equal(conditionMessage(err_assert), cs$err_msg, info = nm)
+
+    err_set <- expect_error(
+      set_intervals(o_data, cs$ivl),
+      class = cs$err_class,
+      info = paste(nm, "set_intervals")
+    )
+    expect_equal(conditionMessage(err_set), cs$err_msg, info = nm)
+
+    err_data <- expect_error(
+      PKNCAdata(o_conc, o_dose, intervals = cs$ivl),
+      class = cs$err_class,
+      info = paste(nm, "PKNCAdata")
+    )
+    expect_equal(conditionMessage(err_data), cs$err_msg, info = nm)
+
+    o_mut <- o_data
+    o_mut$intervals <- cs$ivl
+    err_nca <- expect_error(
+      pk.nca(o_mut),
+      class = cs$err_class,
+      info = paste(nm, "pk.nca")
+    )
+    expect_equal(conditionMessage(err_nca), cs$err_msg, info = nm)
+  }
+
+  # Date-time data with bare NA and POSIXct NA in start or end
+  t0 <- as.POSIXct("2025-01-01 08:00:00", tz = "UTC")
+  d_dt_conc <- data.frame(
+    id = 1,
+    time = t0 + c(0, 1, 2, 4) * 3600,
+    conc = c(0, 6, 4, 2)
+  )
+  d_dt_dose <- data.frame(id = 1, time = t0, dose = 100)
+  o_dt_conc <- PKNCAconc(d_dt_conc, conc ~ time | id)
+  o_dt_dose <- PKNCAdose(d_dt_dose, dose ~ time | id)
+  o_dt_data <- PKNCAdata(
+    o_dt_conc,
+    o_dt_dose,
+    intervals = data.frame(start = t0, end = t0 + 3600, cmax = TRUE)
+  )
+
+  dt_na_cases <- list(
+    dt_bare_na_start = list(
+      ivl = data.frame(start = NA, end = t0 + 3600, cmax = TRUE),
+      err_class = "pknca_error_interval_na_start"
+    ),
+    dt_posix_na_start = list(
+      ivl = data.frame(
+        start = as.POSIXct(NA, tz = "UTC"),
+        end = t0 + 3600,
+        cmax = TRUE
+      ),
+      err_class = "pknca_error_interval_na_start"
+    ),
+    dt_bare_na_end = list(
+      ivl = data.frame(start = t0, end = NA, cmax = TRUE),
+      err_class = "pknca_error_interval_na_end"
+    ),
+    dt_posix_na_end = list(
+      ivl = data.frame(
+        start = t0,
+        end = as.POSIXct(NA, tz = "UTC"),
+        cmax = TRUE
+      ),
+      err_class = "pknca_error_interval_na_end"
+    )
+  )
+
+  for (nm in names(dt_na_cases)) {
+    cs <- dt_na_cases[[nm]]
+    expect_error(
+      assert_intervals(cs$ivl, o_dt_data),
+      class = cs$err_class,
+      info = paste(nm, "assert_intervals")
+    )
+    expect_error(
+      set_intervals(o_dt_data, cs$ivl),
+      class = cs$err_class,
+      info = paste(nm, "set_intervals")
+    )
+    expect_error(
+      PKNCAdata(o_dt_conc, o_dt_dose, intervals = cs$ivl),
+      class = cs$err_class,
+      info = paste(nm, "PKNCAdata")
+    )
+  }
+
+  # Zero-row numeric table still succeeds in assert_intervals() and set_intervals()
+  iv_empty <- data.frame(
+    start = numeric(0),
+    end = numeric(0),
+    cmax = logical(0)
+  )
+  expect_identical(assert_intervals(iv_empty, o_data), iv_empty)
+  expect_identical(set_intervals(o_data, iv_empty)$intervals, iv_empty)
+})

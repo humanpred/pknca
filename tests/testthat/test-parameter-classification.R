@@ -161,7 +161,10 @@ test_that("sample_type is interval exactly when a volume is required", {
 
 test_that("nothing calculated from c0 is available extravascularly", {
   classification <- PKNCA:::parameter_classification()
-  from_c0 <- intersect(get.parameter.deps("c0"), names(classification$route))
+  from_c0 <- intersect(
+    PKNCA:::parameter_deps_for_route("c0", route = "extravascular"),
+    names(classification$route)
+  )
   extravascular <-
     from_c0[vapply(classification$route[from_c0], function(x) "extravascular" %in% x, TRUE)]
   expect_equal(extravascular, character(0))
@@ -512,17 +515,18 @@ test_that("every parameter descending from c0 on a non-bolus route is bolus-only
     expect_equal(routes[[p]], expected, info = p)
   }
   # Parameters descending from c0 only through a by_route$iv_bolus override
-  # stay on all IV routes
+  # stay on all routes that their non-bolus dependencies allow
   all_iv <- c("iv_bolus", "iv_infusion", "iv_continuous_infusion")
   bolus_only_override <- setdiff(
     intersect(get.parameter.deps("c0"), names(routes)),
     from_c0_inf
   )
   expect_true(all(c(
-    "mrt.iv.inf.obs", "vss.iv.inf.obs", "kel.iv.inf.obs",
+    "deg.fluc", "mrt.iv.inf.obs", "vss.iv.inf.obs", "kel.iv.inf.obs",
     "thalf.eff.iv.inf.obs", "mrt.ivmd.inf.obs", "vss.ivmd.inf.obs"
   ) %in% bolus_only_override))
-  for (p in bolus_only_override) {
+  expect_equal(routes[["deg.fluc"]], pknca_routes())
+  for (p in setdiff(bolus_only_override, "deg.fluc")) {
     expect_equal(routes[[p]], all_iv, info = p)
   }
 })

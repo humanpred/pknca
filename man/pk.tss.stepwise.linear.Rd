@@ -15,7 +15,8 @@ pk.tss.stepwise.linear(
 \arguments{
 \item{\dots}{See \code{\link[=pk.tss.data.prep]{pk.tss.data.prep()}}}
 
-\item{min.points}{The minimum number of points required for the fit}
+\item{min.points}{The minimum number of points required for the fit (a
+finite whole number of at least 3)}
 
 \item{level}{The confidence level required for assessment of steady-state}
 

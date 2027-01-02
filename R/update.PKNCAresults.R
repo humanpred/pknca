@@ -9,6 +9,9 @@
 #' occur.  A full recalculation also occurs when the intervals request a
 #' secondary parameter (see `vignette("v09-secondary-parameters")`), because
 #' it reads results from another group:  a change to either group changes it.
+#' Sparse results (`PKNCAconc(..., sparse = TRUE)`) are always fully
+#' recalculated when the data change (signaling
+#' `pknca_warning_full_recalculation`).
 #'
 #' This function is typically used with Shiny apps which may repeat analyses
 #' with small changes (e.g. point exclusion).

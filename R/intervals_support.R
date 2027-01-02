@@ -16,8 +16,12 @@
 pknca_interval_row_col <- ".pknca_interval_row"
 
 # Parameter columns present in an intervals data.frame
-interval_param_cols <- function(intervals) {
-  intersect(names(intervals), setdiff(names(get.interval.cols()), c("start", "end")))
+interval_param_cols <- function(intervals,
+                                interval_cols = get.interval.cols()) {
+  intersect(
+    names(intervals),
+    setdiff(names(interval_cols), c("start", "end"))
+  )
 }
 
 # Ensure the columns the long form needs exist:  a character imputation column

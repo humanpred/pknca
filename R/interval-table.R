@@ -89,11 +89,12 @@ pknca_interval_auc_roots <- function() {
 }
 
 # The repeated-dose parameters not built on an interval AUC (such as
-# `deg.fluc`, which is built on `cav.last`, and parameters calculated from no
-# AUC such as `ctrough` and `swing`):  the AUC basis of an interval does not
-# decide between them.  A repeated-dose parameter built on an interval AUC (the
-# interval clearances, the multiple-dose MRT and Vss, and what is calculated
-# from them) is not one of them.
+# `deg.fluc`, which is built on `cav.last` or `cav.iv.last` for an IV bolus,
+# and parameters calculated from no AUC such as `ctrough` and `swing`):  the
+# AUC basis of an interval does not decide between them.  A repeated-dose
+# parameter built on an interval AUC (the interval clearances, the
+# multiple-dose MRT and Vss, and what is calculated from them) is not one of
+# them.
 repeated_dose_on_single_dose_aucs <- function(params, route = NULL) {
   classification <- parameter_classification()
   unknown <- setdiff(params, names(classification$dosing))

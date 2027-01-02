@@ -26,6 +26,39 @@ o_data <- PKNCA::PKNCAdata(o_conc, o_dose, intervals = intervals)
 # The columns of interest for most comparisons
 cols_check <- c("analyte", "half.life", "cmax", "impute")
 
+# interval_param_cols() --------------------------------------------------
+
+test_that("interval_param_cols() selects parameter columns and handles degenerate inputs", {
+  expect_identical(
+    interval_param_cols(data.frame(start = 0, end = 24, cmax = TRUE, id = 1, auclast = FALSE)),
+    c("cmax", "auclast")
+  )
+  expect_identical(
+    interval_param_cols(data.frame(start = 0, end = 24, id = 1)),
+    character(0)
+  )
+  expect_identical(
+    interval_param_cols(data.frame()),
+    character(0)
+  )
+  expect_identical(
+    interval_param_cols(data.frame(start = numeric(0), end = numeric(0), cmax = logical(0))),
+    "cmax"
+  )
+  custom_cols <- list(
+    start = list(values = is.numeric),
+    end = list(values = is.numeric),
+    custom_p = list(values = c(FALSE, TRUE))
+  )
+  expect_identical(
+    interval_param_cols(
+      data.frame(start = 0, end = 24, custom_p = TRUE, cmax = TRUE),
+      interval_cols = custom_cols
+    ),
+    "custom_p"
+  )
+})
+
 # interval_longer() / interval_wider() -----------------------------------
 
 describe("interval_longer and interval_wider", {
