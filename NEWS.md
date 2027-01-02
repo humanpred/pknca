@@ -2391,6 +2391,16 @@ analysis that relied on the generated intervals:
   accurate when two consecutive concentrations are nearly equal
   (@jacobach5025-blip, #942).
 
+* `pk.calc.auxciv()` (used by `pk.calc.auciv()`, `pk.calc.aumciv()`, and
+  `pk.nca()` for `auciv*` and `aumciv*` parameters) now locates the `time = 0`
+  row by its time instead of assuming rows 1 and 2 are `time = 0` and the next
+  sample.  An IV interval whose only measured concentration is at the dose time
+  (or with no sample after `time = 0`) now returns `NA` with exclusion reason
+  `"AUC cannot be calculated with only one measured concentration"` instead of
+  stopping `pk.nca()` with an internal error, and direct calls with a negative
+  time before `time = 0` now replace the `[0, t1]` segment with `c0` instead of
+  ignoring `c0`.
+
 * `pknca_units_table()` now coerces factor `PPTESTCD`, `PPORRESU`, and
   `PPSTRESU` columns in `conversions` to character instead of warning with
   `"invalid factor level, NA generated"`.

@@ -123,7 +123,8 @@ How the calculation proceeds depends on what is measured at \code{time = 0}:
 \item{A concentration is measured at \code{time = 0}}{The AUXC between \code{time = 0}
 and the next time point is calculated with the measured concentration
 (\code{auxc_first}) and with \code{c0} (\code{auxc_second}).  The final AUXC is
-\code{auxc + auxc_second - auxc_first}.}
+\code{auxc + auxc_second - auxc_first}.  When no sample follows \code{time = 0},
+\code{NA} is returned with an exclusion reason.}
 \item{No concentration at \code{time = 0} and \code{auxc} was calculated}{\code{auxc} comes
 from a method that extrapolates back to \code{time = 0} with \code{conc.origin}
 (zero; the \code{aucint} family), so that segment is replaced by the one using
