@@ -1238,15 +1238,18 @@ test_that("be_compare emits the units-missing warning only once", {
   skip_if_no_be_mixed()
   d <- be_replicate_long(generate_be_replicate(24, 20240501, "full"))
   d$PPORRESU <- NULL # unit-less
-  n <- 0L
-  withCallingHandlers(
-    be_compare(d, "treatment", "R", "auclast", regulators = c("EMA", "HC", "GCC", "FDA")),
-    pknca_warning_be_units_missing = function(w) {
-      n <<- n + 1L
-      invokeRestart("muffleWarning")
-    }
+  # In testthat edition 3, expect_warning() consumes one match and lets any
+  # second warning of that class reach the outer expect_no_warning().
+  expect_no_warning(
+    expect_warning(
+      be_compare(
+        d, "treatment", "R", "auclast",
+        regulators = c("EMA", "HC", "GCC", "FDA")
+      ),
+      class = "pknca_warning_be_units_missing"
+    ),
+    class = "pknca_warning_be_units_missing"
   )
-  expect_identical(n, 1L)
 })
 
 # Friendlier defaults and the non-log-normal guard ---------------------------

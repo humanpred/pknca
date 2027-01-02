@@ -1172,49 +1172,37 @@ test_that("pk.nca says once that auc.method does not reach the sparse estimators
   o_conc_sparse <- PKNCAconc(d_sparse, conc~time|id, sparse = TRUE)
   d_intervals <- data.frame(start = 0, end = 4, auclast = TRUE)
 
-  count_messages <- function(expr) {
-    n <- 0L
-    withCallingHandlers(
-      expr,
-      pknca_message_sparse_auc_method = function(m) {
-        n <<- n + 1L
-        rlang::cnd_muffle(m)
-      }
-    )
-    n
-  }
   # The default auc.method is "lin up/log down", which the sparse estimators
-  # cannot honor
-  expect_message(
-    suppressWarnings(pk.nca(PKNCAdata(o_conc_sparse, intervals = d_intervals))),
-    regexp = 'auc.method option \\("lin up/log down"\\) does not apply to: auclast',
+  # cannot honor.  In testthat edition 3, expect_message() consumes one match
+  # and lets any second message of that class reach the outer
+  # expect_no_message().
+  expect_no_message(
+    expect_message(
+      suppressWarnings(pk.nca(PKNCAdata(o_conc_sparse, intervals = d_intervals))),
+      regexp = 'auc.method option \\("lin up/log down"\\) does not apply to: auclast',
+      class = "pknca_message_sparse_auc_method"
+    ),
     class = "pknca_message_sparse_auc_method"
   )
-  expect_equal(
-    count_messages(suppressWarnings(pk.nca(PKNCAdata(o_conc_sparse, intervals = d_intervals)))),
-    1L
-  )
   # Nothing to say when the option already matches the estimator
-  expect_equal(
-    count_messages(suppressWarnings(pk.nca(
+  expect_no_message(
+    suppressWarnings(pk.nca(
       PKNCAdata(o_conc_sparse, intervals = d_intervals, options = list(auc.method = "linear"))
-    ))),
-    0L
+    )),
+    class = "pknca_message_sparse_auc_method"
   )
   # or when no parameter with a sparse estimator was requested
-  expect_equal(
-    count_messages(suppressWarnings(pk.nca(
+  expect_no_message(
+    suppressWarnings(pk.nca(
       PKNCAdata(o_conc_sparse, intervals = data.frame(start = 0, end = 4, cmax = TRUE))
-    ))),
-    0L
+    )),
+    class = "pknca_message_sparse_auc_method"
   )
   # or when the data are dense
   o_conc_dense <- PKNCAconc(d_sparse, conc~time|id)
-  expect_equal(
-    count_messages(suppressWarnings(suppressMessages(
-      pk.nca(PKNCAdata(o_conc_dense, intervals = d_intervals))
-    ))),
-    0L
+  expect_no_message(
+    suppressWarnings(pk.nca(PKNCAdata(o_conc_dense, intervals = d_intervals))),
+    class = "pknca_message_sparse_auc_method"
   )
 })
 
@@ -2281,22 +2269,18 @@ test_that("mrt.ivmd and vss.ivmd correct the multiple-dose MRT for the infusion 
   expect_equal(value_obs[["vss.ivmd.inf.obs"]], value_obs[["cl.int.inf.obs"]]*value_obs[["mrt.ivmd.inf.obs"]])
   expect_equal(value_pred[["vss.ivmd.inf.pred"]], value_pred[["cl.int.inf.pred"]]*value_pred[["mrt.ivmd.inf.pred"]])
 
-  # tau reaches the IV form the same way it reaches the non-IV form.  The
-  # warning is the same for every requested parameter that takes tau, so it is
-  # given once for the group; collect them all so that none escapes.
+  # tau reaches the IV form the same way it reaches the non-IV form.  One
+  # warning is given for the group, not one per parameter taking tau; the inner
+  # expect_warning() consumes one match and the outer unclassed
+  # expect_no_warning() fails on any second or other warning.
   interval_no_tau <- interval_obs
   interval_no_tau$tau <- NULL
-  warn_class <- character()
-  res_na <-
-    withCallingHandlers(
-      as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals=interval_no_tau))),
-      warning = function(w) {
-        warn_class <<- c(warn_class, class(w)[1])
-        invokeRestart("muffleWarning")
-      }
+  expect_no_warning(
+    expect_warning(
+      res_na <- as.data.frame(pk.nca(PKNCAdata(o_conc, o_dose, intervals = interval_no_tau))),
+      class = "pknca_warning_tau_undetermined"
     )
-  expect_equal(warn_class, "pknca_warning_tau_undetermined",
-               info="one warning for the group, not one per parameter taking tau")
+  )
   value_na <- stats::setNames(res_na$PPORRES, res_na$PPTESTCD)
   expect_equal(value_na[["mrt.ivmd.inf.obs"]], NA_real_)
   expect_equal(value_na[["vss.ivmd.inf.obs"]], NA_real_)

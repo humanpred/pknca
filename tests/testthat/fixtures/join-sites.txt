@@ -40,7 +40,6 @@ R/join-helpers.R	anti_join_by_value	1	Filtering anti-join wrapper passing dplyr:
 R/join-helpers.R	left_join_by_value	1	Text-keyed left-join helper passing dplyr::left_join to join_by_value()
 R/join-helpers.R	semi_join_by_value	1	Filtering semi-join wrapper passing dplyr::semi_join to join_rows_by_value() (cannot increase row count)
 R/missing_samples.R	pknca_nominal_sample_status	3	Expands subject-by-schedule grid via dplyr::cross_join() or many-to-many dplyr::inner_join() and left-joins summarized unique key status codes
-R/missing_samples.R	pknca_semi_join	1	Filtering dplyr::semi_join() helper on explicit key columns (cannot increase row count)
 R/normalize.R	matched_intervals	1	Computes shared key columns between intervals and normalized rows for semi_join_by_value()
 R/prepare_data.R	full_join_PKNCAconc_PKNCAdose	5	Crosses bootstrap replicates onto dose groups and combines conc and dose groups via join_unify_factor_keys(join_fun = dplyr::full_join) or tidyr::crossing()
 R/prepare_data.R	full_join_PKNCAdata	3	Combines nested conc-dose groups with nested intervals via join_unify_factor_keys(join_fun = dplyr::full_join) or tidyr::crossing() when ungrouped

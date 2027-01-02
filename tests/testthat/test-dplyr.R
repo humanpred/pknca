@@ -1,14 +1,3 @@
-# based on purrr:::capture_output
-msg_grabber <- function(code) {
-  messages <- character()
-  handler <- function(m) {
-    messages <<- c(messages, m$message)
-    invokeRestart("muffleMessage")
-  }
-  withCallingHandlers(code, message = handler)
-  messages
-}
-
 test_that("dplyr filter", {
   tmpconc <- generate.conc(2, 1, 0:24)
   tmpdose <- generate.dose(tmpconc)
@@ -42,7 +31,7 @@ test_that("dplyr left_join", {
   myresult <- pk.nca(mydata)
 
   joindf <- data.frame(ID=1, foo="bar")
-  msg_join_id <- msg_grabber(left_join(data.frame(ID = 1), data.frame(ID = 1)))
+  msg_join_id <- capture_messages(left_join(data.frame(ID = 1), data.frame(ID = 1)))
   expect_message(
     joined <- left_join(myresult, joindf),
     msg_join_id,
