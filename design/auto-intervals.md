@@ -25,10 +25,11 @@ their interval table to be used rather than validated and silently ignored.
 - Given directly as the `single.dose.aucs` argument to `choose.auc.intervals()`
   (`!is.null(single.dose.aucs)`).
 - Given in `PKNCAdata(options = list(single.dose.aucs = ...))` (which
-  `PKNCAdata()` keeps in `ret$options` and passes as the `single.dose.aucs`
-  argument to `choose.auc.intervals()`) or in a plain `options` list passed
-  directly to `choose.auc.intervals()` (`"single.dose.aucs" %in% names(options)`
-  when `options` is not a `pknca_options_merged` object).
+  `PKNCAdata()` records on its merged options object via
+  `mark_pknca_options_merged(..., user_names = names(ret$options))`) or in a
+  plain `options` list passed directly to `choose.auc.intervals()`
+  (`"single.dose.aucs" %in% names(options)` when `options` is not a
+  `pknca_options_merged` object).
 - Set globally via `PKNCA.options(single.dose.aucs = ...)` to a value that
   differs from `PKNCA_options_defaults("single.dose.aucs")` after normalizing
   with `check.interval.specification()` (so registering a new parameter via

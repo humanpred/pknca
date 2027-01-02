@@ -91,17 +91,43 @@ check_conc_option_scalar <- function(
   x
 }
 
+# The default `single.dose.aucs` table, cached in the registry cache so it is
+# built once per state of the parameter registry.
+default_single_dose_aucs <- function() {
+  all_intervals <- get.interval.cols()
+  cached <-
+    interval_cols_cache_get("default_single_dose_aucs", all_intervals)
+  if (!is.null(cached)) {
+    return(cached)
+  }
+  value <- PKNCA_options_defaults("single.dose.aucs")
+  interval_cols_cache_set("default_single_dose_aucs", value, all_intervals)
+  value
+}
+
+# Plain unnamed list of column vectors of a data.frame (dropping class, names,
+# row.names, and any extra attributes).
+df_column_values <- function(x) {
+  attributes(x) <- NULL
+  x
+}
+
 # TRUE when `x` matches the default `single.dose.aucs` table, normalizing
 # against the current parameter registry so registering a new parameter via
 # `add.interval.col()` does not make an untouched global option look custom.
 is_default_single_dose_aucs <- function(x) {
-  default_tbl <- PKNCA_options_defaults("single.dose.aucs")
+  default_tbl <- default_single_dose_aucs()
   if (identical(x, default_tbl)) {
     return(TRUE)
   }
-  is.data.frame(x) &&
-    nrow(x) == nrow(default_tbl) &&
-    identical(check.interval.specification(x), default_tbl)
+  if (!is.data.frame(x) || nrow(x) != nrow(default_tbl)) {
+    return(FALSE)
+  }
+  if (identical(names(x), names(default_tbl)) &&
+      !identical(df_column_values(x), df_column_values(default_tbl))) {
+    return(FALSE)
+  }
+  identical(check.interval.specification(x), default_tbl)
 }
 
 # Re-signal an interval-specification error as an invalid single.dose.aucs
@@ -329,15 +355,25 @@ merge_pknca_options <- function(options = list(), base = PKNCA.options()) {
 # Mark a complete, already-validated option list so PKNCA.choose.option() and
 # apply_r_squared_factor_options() read values directly without re-checking.
 # Only transient working copies carry this class; stored user-visible option
-# lists remain plain lists.
-mark_pknca_options_merged <- function(options) {
-  structure(options, class = "pknca_options_merged")
+# lists remain plain lists.  When `user_names` is given, it records which
+# option names were explicitly supplied by the user.
+mark_pknca_options_merged <- function(options, user_names = NULL) {
+  if (is.null(user_names)) {
+    structure(options, class = "pknca_options_merged")
+  } else {
+    structure(
+      options,
+      class = "pknca_options_merged",
+      pknca_user_options = user_names
+    )
+  }
 }
 
 # Remove the internal `pknca_options_merged` marker before passing options to
 # user-defined code so any edits it makes are still validated on read.
 unmark_pknca_options <- function(options) {
   if (inherits(options, "pknca_options_merged")) {
+    attr(options, "pknca_user_options") <- NULL
     unclass(options)
   } else {
     options
