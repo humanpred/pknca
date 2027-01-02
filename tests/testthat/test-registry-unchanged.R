@@ -256,6 +256,11 @@ test_that("registry_test_expect_summary_equal() omits point and spread only unde
   })
 })
 
+test_that("build_simple_param_registry() reproduces simple_param_registry", {
+  # Run the builder during tests; it otherwise runs only at package load time.
+  expect_identical(build_simple_param_registry(), simple_param_registry)
+})
+
 test_that("simple_param_registry re-registration and helpers work cleanly", {
   local_interval_cols()
 
@@ -496,6 +501,11 @@ test_that("expect_registry_members() returns valid enumerations and fails on emp
     expect_registry_members(members, required = "auclast", label = ""),
     regexp = "at least 1 character"
   )
+})
+
+test_that("build_auc_param_registry() reproduces auc_param_registry", {
+  # Run the builder during tests; it otherwise runs only at package load time.
+  expect_identical(build_auc_param_registry(), auc_param_registry)
 })
 
 test_that("auc_param_registry re-registration leaves the live registry unchanged", {
