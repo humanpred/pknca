@@ -962,6 +962,174 @@ test_that("pk.calc.cav", {
   expect_equal(pk.calc.cav(NA, 0, 1), NA_real_)
   expect_equal(pk.calc.cav(2, 1, 1), structure(NA_real_, exclude = "The interval has zero duration"),
                info="If end == start, return NA_real_")
+  expect_equal(
+    pk.calc.cav(2, NA, 1),
+    structure(NA_real_, exclude = "The interval start or end is missing")
+  )
+  expect_equal(
+    pk.calc.cav(2, 0, NA),
+    structure(NA_real_, exclude = "The interval start or end is missing")
+  )
+  # Infinite interval with non-missing finite AUC gives 0, reason, and warning
+  expect_warning(
+    v_inf <- pk.calc.cav(10, 0, Inf),
+    class = "pknca_warning_cav_infinite_interval",
+    regexp = "The interval has no finite end; average concentration is 0"
+  )
+  expect_equal(v_inf, structure(0, exclude = "The interval has no finite end"))
+  expect_warning(
+    v_zero_auc <- pk.calc.cav(0, 0, Inf),
+    class = "pknca_warning_cav_infinite_interval"
+  )
+  expect_equal(
+    v_zero_auc,
+    structure(0, exclude = "The interval has no finite end")
+  )
+  expect_warning(
+    v_neg_auc <- pk.calc.cav(-5, 0, Inf),
+    class = "pknca_warning_cav_infinite_interval"
+  )
+  expect_equal(
+    v_neg_auc,
+    structure(0, exclude = "The interval has no finite end")
+  )
+  expect_warning(
+    v_neg_inf_start <- pk.calc.cav(10, -Inf, 10),
+    class = "pknca_warning_cav_infinite_interval"
+  )
+  expect_equal(
+    v_neg_inf_start,
+    structure(0, exclude = "The interval has no finite end")
+  )
+  # Missing AUC stays NA without warning or exclude attribute
+  expect_no_warning(v_na_inf <- pk.calc.cav(NA, 0, Inf))
+  expect_identical(v_na_inf, NA_real_)
+  expect_no_warning(v_na_real_inf <- pk.calc.cav(NA_real_, 0, Inf))
+  expect_identical(v_na_real_inf, NA_real_)
+  # Missing start or equal infinite bounds keep their own NA reasons without
+  # triggering the infinite-interval warning
+  expect_no_warning(v_na_start <- pk.calc.cav(10, NA, Inf))
+  expect_equal(
+    v_na_start,
+    structure(NA_real_, exclude = "The interval start or end is missing")
+  )
+  expect_no_warning(v_eq_inf <- pk.calc.cav(10, Inf, Inf))
+  expect_equal(
+    v_eq_inf,
+    structure(NA_real_, exclude = "The interval has zero duration")
+  )
+  # Vectorized calls warn once and attach no attribute to multi-element results
+  expect_warning(
+    v_vec <- pk.calc.cav(c(10, 20), 0, c(5, Inf)),
+    class = "pknca_warning_cav_infinite_interval"
+  )
+  expect_identical(v_vec, c(2, 0))
+  expect_warning(
+    v_vec_na <- pk.calc.cav(c(10, NA), 0, Inf),
+    class = "pknca_warning_cav_infinite_interval"
+  )
+  expect_identical(v_vec_na, c(0, NA_real_))
+  # Direct calls warn every time
+  direct_warnings <- testthat::capture_warnings(
+    c(pk.calc.cav(10, 0, Inf), pk.calc.cav(20, 0, Inf))
+  )
+  expect_equal(
+    direct_warnings,
+    rep("The interval has no finite end; average concentration is 0", 2L)
+  )
+  # Degenerate empty inputs
+  expect_no_warning(v_empty <- pk.calc.cav(numeric(0), numeric(0), numeric(0)))
+  expect_identical(v_empty, numeric(0))
+})
+
+test_that("cav.* over an infinite interval gives 0 with exclude and warning in pk.nca()", {
+  d_conc <- data.frame(
+    ID = 1,
+    time = c(0, 1, 2, 4, 8),
+    conc = c(10, 8, 5, 2, 1)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | ID)
+  o_dose_iv <- PKNCAdose(
+    data.frame(ID = 1, time = 0, dose = 100),
+    dose ~ time | ID,
+    route = "intravascular",
+    duration = 0
+  )
+  o_dose_ev <- PKNCAdose(
+    data.frame(ID = 1, time = 0, dose = 100),
+    dose ~ time | ID,
+    route = "extravascular"
+  )
+
+  # Every non-interval-AUC cav.* parameter reports 0 with the exclusion reason
+  for (p in c("cav.last", "cav.all", "cav.iv.last", "cav.iv.all")) {
+    iv <- data.frame(start = 0, end = Inf)
+    iv[[p]] <- TRUE
+    expect_warning(
+      o_data <- PKNCAdata(o_conc, o_dose_iv, intervals = iv),
+      class = "pknca_warning_interval_inconsistent_parameters"
+    )
+    expect_warning(
+      expect_warning(
+        o_nca <- pk.nca(o_data),
+        class = "pknca_warning_interval_inconsistent_parameters"
+      ),
+      class = "pknca_warning_cav_infinite_interval"
+    )
+    df <- as.data.frame(o_nca)
+    row_p <- df[df$PPTESTCD == p, , drop = FALSE]
+    expect_equal(row_p$PPORRES, 0, info = p)
+    expect_equal(row_p$exclude, "The interval has no finite end", info = p)
+  }
+
+  # deg.fluc inherits the reason alongside "Cav is zero" for EV and IV bolus
+  iv_df <- data.frame(start = 0, end = Inf, deg.fluc = TRUE)
+  for (o_dose in list(o_dose_ev, o_dose_iv)) {
+    o_data_df <- suppressWarnings(
+      PKNCAdata(o_conc, o_dose, intervals = iv_df),
+      classes = "pknca_warning_interval_inconsistent_parameters"
+    )
+    expect_warning(
+      expect_warning(
+        o_nca_df <- pk.nca(o_data_df),
+        class = "pknca_warning_interval_inconsistent_parameters"
+      ),
+      class = "pknca_warning_cav_infinite_interval"
+    )
+    df_res <- as.data.frame(o_nca_df)
+    row_df <- df_res[df_res$PPTESTCD == "deg.fluc", , drop = FALSE]
+    expect_equal(row_df$PPORRES, NA_real_)
+    expect_equal(row_df$exclude, "The interval has no finite end; Cav is zero")
+  }
+
+  # Missing AUC on an infinite interval keeps NA without the cav warning
+  d_missing <- data.frame(ID = 1, time = c(0, 1, 2), conc = rep(NA_real_, 3))
+  o_conc_na <- suppressWarnings(
+    PKNCAconc(d_missing, conc ~ time | ID),
+    classes = "pknca_warning_all_concentration_missing"
+  )
+  o_data_na <- suppressWarnings(
+    PKNCAdata(
+      o_conc_na,
+      o_dose_ev,
+      intervals = data.frame(start = 0, end = Inf, cav.last = TRUE)
+    ),
+    classes = "pknca_warning_interval_inconsistent_parameters"
+  )
+  expect_no_warning(
+    o_nca_na <- suppressWarnings(
+      pk.nca(o_data_na),
+      classes = c(
+        "pknca_warning_interval_inconsistent_parameters",
+        "pknca_warning_all_concentration_missing"
+      )
+    ),
+    class = "pknca_warning_cav_infinite_interval"
+  )
+  df_na <- as.data.frame(o_nca_na)
+  row_na <- df_na[df_na$PPTESTCD == "cav.last", , drop = FALSE]
+  expect_equal(row_na$PPORRES, NA_real_)
+  expect_equal(row_na$exclude, "No data for AUC calculation")
 })
 
 test_that("every cav variant is its AUC divided by the interval duration", {

@@ -99,10 +99,28 @@ pk_nca_run <- function(data, verbose=FALSE) {
     # PKNCAresults below keeps `data`, so neither becomes visible in `x$data`.
     data_calc <- data
     data_calc$options["keep_interval_cols"] <- list(interval_keep_cols(data))
-    results <- if (is_frac_unbound_pk(data = data_calc)) {
-      pk_nca_frac_unbound(data = data_calc, verbose = verbose)
-    } else {
-      pk_nca_calculate(data = data_calc, verbose = verbose)
+    has_frac_unbound <- is_frac_unbound_pk(data = data_calc)
+    cav_warnings <- pknca_regimen_warning_collector()
+    results <-
+      withCallingHandlers(
+        if (has_frac_unbound) {
+          pk_nca_frac_unbound(data = data_calc, verbose = verbose)
+        } else {
+          pk_nca_calculate(data = data_calc, verbose = verbose)
+        },
+        pknca_warning_cav_infinite_interval = purrr::partial(
+          pknca_keep_regimen_warning,
+          collector = cav_warnings
+        )
+      )
+    if (length(cav_warnings$conditions) > 0L) {
+      rlang::warn(
+        paste(
+          "Average concentration is 0 for intervals without a finite end",
+          "(see the `exclude` column of the results)"
+        ),
+        class = "pknca_warning_cav_infinite_interval"
+      )
     }
   }
   PKNCAresults(
@@ -130,7 +148,10 @@ pk_nca_calculate <- function(data, verbose) {
       extra_conc_cols = pknca_timeu_extra_col(as_PKNCAconc(data_calc))
     )
   pk_nca_run_splitdata(
-    splitdata = splitdata, data = data, data_calc = data_calc, verbose = verbose
+    splitdata = splitdata,
+    data = data,
+    data_calc = data_calc,
+    verbose = verbose
   )
 }
 
@@ -247,7 +268,10 @@ pk_nca_frac_unbound <- function(data, verbose) {
   results_total <-
     pk_nca_add_frac_unbound_group(
       results = pk_nca_run_splitdata(
-        splitdata = splitdata, data = data, data_calc = data_calc, verbose = verbose
+        splitdata = splitdata,
+        data = data,
+        data_calc = data_calc,
+        verbose = verbose
       ),
       label = "total concentration"
     )
@@ -1214,9 +1238,13 @@ pk.nca.intervals <- function(data_conc, data_dose, data_intervals,
       # Add all the new data into the output, keeping the dense and sparse
       # results apart (pk.nca() reports every dense result before any sparse
       # one)
-      sparse_row <- attr(calculated_interval, "sparse")
       interval_cols <-
-        current_interval[, c("start", "end", options$keep_interval_cols), drop=FALSE]
+        current_interval[
+          ,
+          c("start", "end", options$keep_interval_cols),
+          drop = FALSE
+        ]
+      sparse_row <- attr(calculated_interval, "sparse")
       if (any(!sparse_row)) {
         ret_dense[[length(ret_dense) + 1L]] <-
           bind_interval_result(interval_cols, calculated_interval[!sparse_row, , drop=FALSE])

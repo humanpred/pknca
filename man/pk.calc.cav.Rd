@@ -14,14 +14,21 @@ pk.calc.cav(auc, start, end)
 \item{end}{The end time of the interval}
 }
 \value{
-The Cav (average concentration during the interval).  A result of length one that is \code{NA} because of missing or unusable data
-has the reason in its "exclude" attribute, which \code{\link[=pk.nca]{pk.nca()}} reports.
+The Cav (average concentration during the interval).  A result of
+length one that is \code{NA} because of missing or unusable data, or \code{0} over
+an infinite interval, has the reason in its \code{"exclude"} attribute, which
+\code{\link[=pk.nca]{pk.nca()}} reports.
 }
 \description{
 Calculate the average concentration during an interval.
 }
 \details{
-cav is \code{auc/(end-start)}.
+\code{cav} is \code{auc / (end - start)}.  When the interval has infinite
+duration (such as \code{end = Inf}) and \code{auc} is finite, \code{0} is returned with a
+\code{pknca_warning_cav_infinite_interval} warning and, for a single value, the
+\code{"exclude"} attribute \code{"The interval has no finite end"}.  When run through
+\code{\link[=pk.nca]{pk.nca()}}, that warning is emitted once per run while every affected row
+keeps the exclusion reason.  A missing \code{auc} stays \code{NA}.
 }
 \seealso{
 Other NCA parameters for concentrations during the intervals:

@@ -1463,15 +1463,18 @@ test_that("negative concentrations use linear steps for lin up/log down and lin-
       ),
       classes = "pknca_warning_interval_inconsistent_parameters"
     )
-    suppressWarnings(
-      expect_warning(
-        res_inf_obj <- suppressWarnings(
-          pk.nca(o_data_inf),
-          classes = "pknca_warning_interval_inconsistent_parameters"
+    expect_warning(
+      suppressWarnings(
+        expect_warning(
+          res_inf_obj <- suppressWarnings(
+            pk.nca(o_data_inf),
+            classes = "pknca_warning_interval_inconsistent_parameters"
+          ),
+          class = "pknca_warning_negative_concentration"
         ),
-        class = "pknca_warning_negative_concentration"
+        classes = "pknca_warning_negative_concentration"
       ),
-      classes = "pknca_warning_negative_concentration"
+      class = "pknca_warning_cav_infinite_interval"
     )
     res_inf <- as.data.frame(res_inf_obj)
     vals_inf <- stats::setNames(res_inf$PPORRES, res_inf$PPTESTCD)
@@ -1480,8 +1483,17 @@ test_that("negative concentrations use linear steps for lin up/log down and lin-
     expect_equal(unname(vals_inf["aumclast"]), expected_aumclast, tolerance = 1e-10, info = method)
     expect_equal(unname(vals_inf["mrt.last"]), expected_mrt, tolerance = 1e-10, info = method)
     expect_equal(unname(vals_inf["cav.last"]), 0, info = method)
+    expect_identical(
+      unname(excl_inf["cav.last"]),
+      "The interval has no finite end",
+      info = method
+    )
     expect_true(is.na(vals_inf["deg.fluc"]), info = method)
-    expect_identical(unname(excl_inf["deg.fluc"]), "Cav is zero", info = method)
+    expect_identical(
+      unname(excl_inf["deg.fluc"]),
+      "The interval has no finite end; Cav is zero",
+      info = method
+    )
   }
 
   # lin-log with a negative concentration after tmax (tmax = 1):

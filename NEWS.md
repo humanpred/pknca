@@ -2422,6 +2422,16 @@ analysis that relied on the generated intervals:
   accurate when two consecutive concentrations are nearly equal
   (@jacobach5025-blip, #942).
 
+* `pk.calc.cav()` (and `cav.*` parameters in `pk.nca()`) over an infinite
+  interval (such as `end = Inf`) with a finite `auc` still returns `0`, and now
+  signals `pknca_warning_cav_infinite_interval` and attaches `"The interval has
+  no finite end"` as its `"exclude"` attribute (for a single value).  A missing
+  `auc` stays `NA` without warning.  In `pk.nca()`, the warning is given once
+  per run (pointing to the `exclude` column of the results), while `cav.last`,
+  `cav.all`, `cav.iv.last`, `cav.iv.all`, `cav`, `cav.last.dn`, and `cav.dn`
+  each report `0` with that exclusion reason and `deg.fluc` reports `NA` with
+  `"The interval has no finite end; Cav is zero"`.
+
 * `pk.calc.auxciv()` (used by `pk.calc.auciv()`, `pk.calc.aumciv()`, and
   `pk.nca()` for `auciv*` and `aumciv*` parameters) now locates the `time = 0`
   row by its time instead of assuming rows 1 and 2 are `time = 0` and the next

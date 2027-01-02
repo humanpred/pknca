@@ -16,18 +16,26 @@ adj.r.squared <- function(r.sq, n) {
   }
 }
 
+# Attach `reason` to the "exclude" attribute of a single value `ret` when
+# `mask` selects any entry, which pk.nca() puts in the exclude column (see
+# combine_exclude_reasons()).  An attribute describes the whole vector, so a
+# longer result gets none rather than one that would also sit beside its valid
+# values; pk.nca() calls with single values.  `ret` is unchanged when `mask`
+# selects nothing.
+with_exclude_reason <- function(ret, mask, reason) {
+  if (any(mask) && length(ret) == 1) {
+    attr(ret, "exclude") <-
+      paste(c(attr(ret, "exclude"), reason), collapse = "; ")
+  }
+  ret
+}
+
 # Set the values of `ret` selected by `mask` to `NA` and, for a single value,
-# add `reason` to its "exclude" attribute, which pk.nca() puts in the exclude
-# column (see combine_exclude_reasons()).  An attribute describes the whole
-# vector, so a longer result gets none rather than one that would also sit
-# beside its valid values; pk.nca() calls with single values.  `ret` is
-# unchanged when `mask` selects nothing.
+# add `reason` to its "exclude" attribute (see with_exclude_reason()).
 na_with_reason <- function(ret, mask, reason) {
   if (any(mask)) {
     ret[mask] <- NA_real_
-    if (length(ret) == 1) {
-      attr(ret, "exclude") <- paste(c(attr(ret, "exclude"), reason), collapse = "; ")
-    }
+    ret <- with_exclude_reason(ret, mask = TRUE, reason = reason)
   }
   ret
 }
@@ -801,20 +809,52 @@ pknca_concept(pk.calc.vss) <- "volume_ss"
 register_simple_family("vss")
 
 
+# Exclusion reason and warning prefix for Cav over an infinite interval.
+cav_infinite_interval_reason <- "The interval has no finite end"
+
 #' Calculate the average concentration during an interval.
 #'
-#' @details cav is `auc/(end-start)`.
+#' @details `cav` is `auc / (end - start)`.  When the interval has infinite
+#'   duration (such as `end = Inf`) and `auc` is finite, `0` is returned with a
+#'   `pknca_warning_cav_infinite_interval` warning and, for a single value, the
+#'   `"exclude"` attribute `"The interval has no finite end"`.  When run through
+#'   [pk.nca()], that warning is emitted once per run while every affected row
+#'   keeps the exclusion reason.  A missing `auc` stays `NA`.
 #'
 #' @param auc The area under the curve during the interval
 #' @inheritParams assert_intervaltime_single
-#' @returns The Cav (average concentration during the interval).  A result of length one that is `NA` because of missing or unusable data
-#'   has the reason in its "exclude" attribute, which [pk.nca()] reports.
+#' @returns The Cav (average concentration during the interval).  A result of
+#'   length one that is `NA` because of missing or unusable data, or `0` over
+#'   an infinite interval, has the reason in its `"exclude"` attribute, which
+#'   [pk.nca()] reports.
 #' @family NCA parameters for concentrations during the intervals
 #' @export
 pk.calc.cav <- function(auc, start, end) {
-  ret <- auc/(end-start)
-  ret <- na_with_reason(ret, mask = is.na(end) | is.na(start), reason = "The interval start or end is missing")
-  na_with_reason(ret, mask = !is.na(end) & !is.na(start) & end == start, reason = "The interval has zero duration")
+  ret <- auc / (end - start)
+  ret <- na_with_reason(
+    ret,
+    mask = is.na(end) | is.na(start),
+    reason = "The interval start or end is missing"
+  )
+  ret <- na_with_reason(
+    ret,
+    mask = !is.na(end) & !is.na(start) & end == start,
+    reason = "The interval has zero duration"
+  )
+  mask_inf <- is.finite(auc) & is.infinite(end - start)
+  if (any(mask_inf)) {
+    ret[mask_inf] <- 0
+    rlang::warn(
+      paste0(cav_infinite_interval_reason, "; average concentration is 0"),
+      class = "pknca_warning_cav_infinite_interval"
+    )
+    ret <- with_exclude_reason(
+      ret,
+      mask = mask_inf,
+      reason = cav_infinite_interval_reason
+    )
+  }
+  ret
 }
 
 pknca_concept(pk.calc.cav) <- "average_conc"
