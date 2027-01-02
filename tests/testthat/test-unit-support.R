@@ -6553,6 +6553,438 @@ test_that("unit-parsing and registry helpers handle degenerate inputs", {
   )
 })
 
+test_that("metabolite ratio mixed units are decided on standardized units when present", {
+  # Exact linear-AUC and log-linear half-life fixture:
+  # parent: cmax = 80, auclast = 145, lambda.z = log(2),
+  #         aucinf.obs = 145 + 10 / log(2)
+  # M1:     cmax = 40, auclast = 66,  lambda.z = log(2),
+  #         aucinf.obs = 66 + 4 / log(2)
+  d_conc <- data.frame(
+    subject = rep(1L, 10L),
+    analyte = rep(c("parent", "M1"), each = 5L),
+    time = rep(0:4, 2L),
+    conc = c(0, 80, 40, 20, 10, 0, 40, 16, 8, 4),
+    stringsAsFactors = FALSE
+  )
+  iv_all <- data.frame(
+    analyte = c("parent", "M1"),
+    start = c(0, 0),
+    end = c(Inf, Inf),
+    interval_id = c("p", NA_character_),
+    cmax = c(TRUE, TRUE),
+    auclast = c(TRUE, TRUE),
+    aucinf.obs = c(TRUE, TRUE),
+    mr.cmax = c(FALSE, TRUE),
+    mr.cmax_ref = c(NA_character_, "p"),
+    mr.auclast = c(FALSE, TRUE),
+    mr.auclast_ref = c(NA_character_, "p"),
+    mr.aucinf.obs = c(FALSE, TRUE),
+    mr.aucinf.obs_ref = c(NA_character_, "p"),
+    stringsAsFactors = FALSE
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject / analyte)
+
+  exp_cmax_raw <- 40 / 80
+  exp_auclast_raw <- 66 / 145
+  exp_aucinf_raw <- (66 + 4 / log(2)) / (145 + 10 / log(2))
+
+  conv_molar <- data.frame(
+    PPORRESU = c("ng/mL", "hr*ng/mL"),
+    PPSTRESU = c("nmol/L", "hr*nmol/L"),
+    conversion_factor = c(5, 5),
+    stringsAsFactors = FALSE
+  )
+
+  # (a) Bound tables: parent converted to nmol/L, M1 unconverted in ng/mL
+  # (M1 lacks PPSTRESU and conversion_factor before bind_rows)
+  u_parent_molar <- pknca_units_table(
+    concu = "ng/mL", timeu = "hr",
+    conversions = conv_molar, auto_convert = FALSE
+  )
+  u_parent_molar$analyte <- "parent"
+  u_m1_mass <- pknca_units_table(
+    concu = "ng/mL", timeu = "hr", auto_convert = FALSE
+  )
+  u_m1_mass$analyte <- "M1"
+  u_mixed_bind <- as.data.frame(dplyr::bind_rows(u_parent_molar, u_m1_mass))
+
+  for (param in c("mr.cmax", "mr.auclast", "mr.aucinf.obs")) {
+    base <- sub("^mr\\.", "", param)
+    iv_one <- data.frame(
+      analyte = c("parent", "M1"),
+      start = c(0, 0),
+      end = c(Inf, Inf),
+      interval_id = c("p", NA_character_),
+      stringsAsFactors = FALSE
+    )
+    iv_one[[base]] <- c(TRUE, TRUE)
+    iv_one[[param]] <- c(FALSE, TRUE)
+    iv_one[[paste0(param, "_ref")]] <- c(NA_character_, "p")
+    dat_mixed <- PKNCAdata(
+      o_conc, intervals = iv_one, units = u_mixed_bind,
+      options = list(auc.method = "linear")
+    )
+    expect_error(
+      pk.nca(dat_mixed),
+      class = "pknca_error_mr_units_mixed"
+    )
+  }
+
+  # Reverse of (a): M1 converted to molar, parent left unconverted mass
+  u_m1_molar_a <- u_parent_molar
+  u_m1_molar_a$analyte <- "M1"
+  u_parent_mass_a <- u_m1_mass
+  u_parent_mass_a$analyte <- "parent"
+  u_mixed_bind_rev <- as.data.frame(
+    dplyr::bind_rows(u_parent_mass_a, u_m1_molar_a)
+  )
+  expect_error(
+    pk.nca(
+      PKNCAdata(
+        o_conc, intervals = iv_all, units = u_mixed_bind_rev,
+        options = list(auc.method = "linear")
+      )
+    ),
+    class = "pknca_error_mr_units_mixed"
+  )
+
+  # (b1) Parent measured in nmol/L (explicit PPSTRESU) + M1 in ng/mL converted
+  # to nmol/L with factor 5
+  u_parent_nmol_std <- pknca_units_table(
+    concu = "nmol/L", timeu = "hr", auto_convert = FALSE
+  )
+  u_parent_nmol_std$PPSTRESU <- u_parent_nmol_std$PPORRESU
+  u_parent_nmol_std$conversion_factor <- 1
+  u_parent_nmol_std$analyte <- "parent"
+
+  u_m1_to_nmol <- pknca_units_table(
+    concu = "ng/mL", timeu = "hr",
+    conversions = conv_molar, auto_convert = FALSE
+  )
+  u_m1_to_nmol$analyte <- "M1"
+  u_b1 <- as.data.frame(dplyr::bind_rows(u_parent_nmol_std, u_m1_to_nmol))
+
+  # (b2) Same via bind_rows() without manually adding PPSTRESU to parent
+  u_parent_nmol_raw <- pknca_units_table(
+    concu = "nmol/L", timeu = "hr", auto_convert = FALSE
+  )
+  u_parent_nmol_raw$analyte <- "parent"
+  u_b2 <- as.data.frame(dplyr::bind_rows(u_parent_nmol_raw, u_m1_to_nmol))
+
+  # (b3) Same via pknca_units_table(PKNCAdata) with concu column + conversion
+  d_conc_cu <- d_conc
+  d_conc_cu$cu <- ifelse(d_conc_cu$analyte == "parent", "nmol/L", "ng/mL")
+  o_conc_cu <- PKNCAconc(
+    d_conc_cu, conc ~ time | subject / analyte,
+    concu = "cu", timeu = "hr"
+  )
+  u_b3 <- pknca_units_table(
+    PKNCAdata(o_conc_cu, intervals = iv_all),
+    conversions = conv_molar,
+    auto_convert = FALSE
+  )
+
+  for (u_case in list(u_b1, u_b2, u_b3)) {
+    res <- as.data.frame(
+      pk.nca(
+        PKNCAdata(
+          o_conc, intervals = iv_all, units = u_case,
+          options = list(auc.method = "linear")
+        )
+      )
+    )
+
+    row_parent_auc <- res[res$analyte == "parent" & res$PPTESTCD == "auclast", ]
+    expect_equal(row_parent_auc$PPORRES, 145)
+    expect_identical(row_parent_auc$PPORRESU, "hr*nmol/L")
+    expect_equal(row_parent_auc$PPSTRES, 145)
+    expect_identical(row_parent_auc$PPSTRESU, "hr*nmol/L")
+
+    row_cmax <- res[res$analyte == "M1" & res$PPTESTCD == "mr.cmax", ]
+    expect_equal(row_cmax$PPORRES, exp_cmax_raw)
+    expect_identical(row_cmax$PPORRESU, "(ng/mL)/(nmol/L)")
+    expect_equal(row_cmax$PPSTRES, exp_cmax_raw * 5)
+    expect_identical(row_cmax$PPSTRESU, "mol/mol")
+
+    row_auclast <- res[res$analyte == "M1" & res$PPTESTCD == "mr.auclast", ]
+    expect_equal(row_auclast$PPORRES, exp_auclast_raw, tolerance = 1e-12)
+    expect_identical(row_auclast$PPORRESU, "(hr*ng/mL)/(hr*nmol/L)")
+    expect_equal(row_auclast$PPSTRES, exp_auclast_raw * 5, tolerance = 1e-12)
+    expect_identical(row_auclast$PPSTRESU, "mol/mol")
+
+    row_aucinf <- res[res$analyte == "M1" & res$PPTESTCD == "mr.aucinf.obs", ]
+    expect_equal(row_aucinf$PPORRES, exp_aucinf_raw, tolerance = 1e-12)
+    expect_identical(row_aucinf$PPORRESU, "(hr*ng/mL)/(hr*nmol/L)")
+    expect_equal(row_aucinf$PPSTRES, exp_aucinf_raw * 5, tolerance = 1e-12)
+    expect_identical(row_aucinf$PPSTRESU, "mol/mol")
+  }
+
+  # Reverse of (b): parent measured in ng/mL converted to nmol/L (factor 5),
+  # M1 measured in nmol/L
+  u_parent_to_nmol <- u_m1_to_nmol
+  u_parent_to_nmol$analyte <- "parent"
+  u_m1_nmol_raw <- u_parent_nmol_raw
+  u_m1_nmol_raw$analyte <- "M1"
+  u_rev_b <- as.data.frame(dplyr::bind_rows(u_parent_to_nmol, u_m1_nmol_raw))
+  res_rev <- as.data.frame(
+    pk.nca(
+      PKNCAdata(
+        o_conc, intervals = iv_all, units = u_rev_b,
+        options = list(auc.method = "linear")
+      )
+    )
+  )
+  row_cmax_rev <- res_rev[
+    res_rev$analyte == "M1" & res_rev$PPTESTCD == "mr.cmax",
+  ]
+  expect_equal(row_cmax_rev$PPORRES, exp_cmax_raw)
+  expect_identical(row_cmax_rev$PPORRESU, "(nmol/L)/(ng/mL)")
+  expect_equal(row_cmax_rev$PPSTRES, exp_cmax_raw / 5)
+  expect_identical(row_cmax_rev$PPSTRESU, "mol/mol")
+
+  row_auclast_rev <- res_rev[
+    res_rev$analyte == "M1" & res_rev$PPTESTCD == "mr.auclast",
+  ]
+  expect_equal(row_auclast_rev$PPORRES, exp_auclast_raw, tolerance = 1e-12)
+  expect_identical(row_auclast_rev$PPORRESU, "(hr*nmol/L)/(hr*ng/mL)")
+  expect_equal(row_auclast_rev$PPSTRES, exp_auclast_raw / 5, tolerance = 1e-12)
+  expect_identical(row_auclast_rev$PPSTRESU, "mol/mol")
+
+  row_aucinf_rev <- res_rev[
+    res_rev$analyte == "M1" & res_rev$PPTESTCD == "mr.aucinf.obs",
+  ]
+  expect_equal(row_aucinf_rev$PPORRES, exp_aucinf_raw, tolerance = 1e-12)
+  expect_identical(row_aucinf_rev$PPORRESU, "(hr*nmol/L)/(hr*ng/mL)")
+  expect_equal(row_aucinf_rev$PPSTRES, exp_aucinf_raw / 5, tolerance = 1e-12)
+  expect_identical(row_aucinf_rev$PPSTRESU, "mol/mol")
+
+  # Partial conversion: M1 converts only concentration (not AUC) to nmol/L;
+  # mr.cmax succeeds in mol/mol while mr.auclast errors as mixed
+  u_m1_conc_only <- pknca_units_table(
+    concu = "ng/mL", timeu = "hr",
+    conversions = data.frame(
+      PPORRESU = "ng/mL", PPSTRESU = "nmol/L", conversion_factor = 5,
+      stringsAsFactors = FALSE
+    ),
+    auto_convert = FALSE
+  )
+  u_m1_conc_only$analyte <- "M1"
+  u_partial <- as.data.frame(dplyr::bind_rows(u_parent_nmol_raw, u_m1_conc_only))
+  iv_cmax_only <- data.frame(
+    analyte = c("parent", "M1"),
+    start = c(0, 0),
+    end = c(Inf, Inf),
+    interval_id = c("p", NA_character_),
+    cmax = c(TRUE, TRUE),
+    mr.cmax = c(FALSE, TRUE),
+    mr.cmax_ref = c(NA_character_, "p"),
+    stringsAsFactors = FALSE
+  )
+  res_cmax_only <- as.data.frame(
+    pk.nca(
+      PKNCAdata(
+        o_conc, intervals = iv_cmax_only, units = u_partial,
+        options = list(auc.method = "linear")
+      )
+    )
+  )
+  row_mr_cmax <- res_cmax_only[
+    res_cmax_only$analyte == "M1" & res_cmax_only$PPTESTCD == "mr.cmax",
+  ]
+  expect_equal(row_mr_cmax$PPSTRES, exp_cmax_raw * 5)
+  expect_identical(row_mr_cmax$PPSTRESU, "mol/mol")
+
+  iv_auc_only <- data.frame(
+    analyte = c("parent", "M1"),
+    start = c(0, 0),
+    end = c(Inf, Inf),
+    interval_id = c("p", NA_character_),
+    auclast = c(TRUE, TRUE),
+    mr.auclast = c(FALSE, TRUE),
+    mr.auclast_ref = c(NA_character_, "p"),
+    stringsAsFactors = FALSE
+  )
+  expect_error(
+    pk.nca(
+      PKNCAdata(
+        o_conc, intervals = iv_auc_only, units = u_partial,
+        options = list(auc.method = "linear")
+      )
+    ),
+    class = "pknca_error_mr_units_mixed"
+  )
+})
+
+test_that("metabolite ratio reconciles different molar standardized units", {
+  skip_if_not_installed("units", minimum_version = "1.1-0")
+  d_conc <- data.frame(
+    subject = rep(1L, 6L),
+    analyte = rep(c("parent", "M1"), each = 3L),
+    time = rep(0:2, 2L),
+    conc = c(0, 10, 5, 0, 4, 2),
+    stringsAsFactors = FALSE
+  )
+  iv <- data.frame(
+    analyte = c("parent", "M1"),
+    start = c(0, 0),
+    end = c(2, 2),
+    interval_id = c("p", NA_character_),
+    auclast = c(TRUE, TRUE),
+    mr.auclast = c(FALSE, TRUE),
+    mr.auclast_ref = c(NA_character_, "p"),
+    stringsAsFactors = FALSE
+  )
+  u_parent <- pknca_units_table(
+    concu = "nmol/L", timeu = "hr", auto_convert = FALSE
+  )
+  u_parent$analyte <- "parent"
+  u_m1 <- pknca_units_table(
+    concu = "ng/mL", timeu = "hr",
+    conversions = data.frame(
+      PPORRESU = c("ng/mL", "hr*ng/mL"),
+      PPSTRESU = c("umol/L", "hr*umol/L"),
+      conversion_factor = c(0.005, 0.005),
+      stringsAsFactors = FALSE
+    ),
+    auto_convert = FALSE
+  )
+  u_m1$analyte <- "M1"
+  u_bind <- as.data.frame(dplyr::bind_rows(u_parent, u_m1))
+  res <- as.data.frame(
+    pk.nca(
+      PKNCAdata(
+        PKNCAconc(d_conc, conc ~ time | subject / analyte),
+        intervals = iv, units = u_bind,
+        options = list(auc.method = "linear")
+      )
+    )
+  )
+  row_mr <- res[res$analyte == "M1" & res$PPTESTCD == "mr.auclast", ]
+  expect_equal(row_mr$PPORRES, 0.4)
+  expect_identical(row_mr$PPORRESU, "(hr*ng/mL)/(hr*nmol/L)")
+  expect_equal(row_mr$PPSTRES, 2)
+  expect_identical(row_mr$PPSTRESU, "mol/mol")
+})
+
+test_that("pknca_units_fill_unconverted_std() and pknca_units_mr_pair_mixed() handle edge cases", {
+  # Empty table and table without standardization columns are unchanged
+  empty_std <- data.frame(
+    PPTESTCD = character(0),
+    PPORRESU = character(0),
+    PPSTRESU = character(0),
+    conversion_factor = numeric(0),
+    stringsAsFactors = FALSE
+  )
+  expect_identical(PKNCA:::pknca_units_fill_unconverted_std(empty_std), empty_std)
+
+  no_cf <- data.frame(
+    PPTESTCD = "cmax",
+    PPORRESU = "ng/mL",
+    PPSTRESU = NA_character_,
+    stringsAsFactors = FALSE
+  )
+  expect_false(PKNCA:::pknca_units_has_std_cols(no_cf))
+  expect_identical(PKNCA:::pknca_units_fill_unconverted_std(no_cf), no_cf)
+
+  # Fills NA PPSTRESU when factor is NA or 1; preserves NA PPORRESU and non-1 factor
+  tbl <- data.frame(
+    PPTESTCD = c("cmax", "auclast", "tlast", "aucinf.obs"),
+    PPORRESU = factor(c("ng/mL", "hr*ng/mL", NA_character_, "hr*ng/mL")),
+    PPSTRESU = factor(c(NA_character_, NA_character_, NA_character_, NA_character_)),
+    conversion_factor = c(NA_real_, 1, NA_real_, 5)
+  )
+  filled <- PKNCA:::pknca_units_fill_unconverted_std(tbl)
+  expect_identical(
+    filled$PPSTRESU,
+    c("ng/mL", "hr*ng/mL", NA_character_, NA_character_)
+  )
+  expect_equal(filled$conversion_factor, c(1, 1, NA_real_, 5))
+
+  # Mixed-pair helper: standardized units win when present, original otherwise
+  expect_false(
+    PKNCA:::pknca_units_mr_pair_mixed("ng/mL", "nmol/L", "nmol/L", "nmol/L")
+  )
+  expect_true(
+    PKNCA:::pknca_units_mr_pair_mixed("ng/mL", "ng/mL", "ng/mL", "nmol/L")
+  )
+  expect_true(
+    PKNCA:::pknca_units_mr_pair_mixed("ng/mL", "ng/mL", NA_character_, "nmol/L")
+  )
+  expect_true(
+    PKNCA:::pknca_units_mr_pair_mixed("ng/mL", "nmol/L", NA_character_, NA_character_)
+  )
+  expect_false(
+    PKNCA:::pknca_units_mr_pair_mixed(NA_character_, "nmol/L", NA_character_, NA_character_)
+  )
+  expect_false(
+    PKNCA:::pknca_units_mr_pair_mixed(NA_character_, NA_character_, NA_character_, NA_character_)
+  )
+})
+
+test_that("bound converted and unconverted units tables fill PPSTRES and PPSTRESU for ordinary parameters", {
+  d_conc <- data.frame(
+    subject = rep(1L, 4L),
+    analyte = c("A", "A", "B", "B"),
+    time = c(0, 1, 0, 1),
+    conc = c(0, 10, 0, 4),
+    stringsAsFactors = FALSE
+  )
+  iv <- data.frame(start = 0, end = Inf, cmax = TRUE)
+  u_conv <- pknca_units_table(
+    concu = "ng/mL",
+    timeu = "hr",
+    conversions = data.frame(
+      PPORRESU = "ng/mL",
+      PPSTRESU = "ug/mL",
+      conversion_factor = 0.001,
+      stringsAsFactors = FALSE
+    ),
+    auto_convert = FALSE
+  )
+  u_conv$analyte <- "A"
+  u_plain <- pknca_units_table(
+    concu = "ng/mL",
+    timeu = "hr",
+    auto_convert = FALSE
+  )
+  u_plain$analyte <- "B"
+  u_bind <- as.data.frame(dplyr::bind_rows(u_conv, u_plain))
+
+  # Unconverted rows have NA standardization columns before unit conversion
+  u_plain_cmax <- u_bind[u_bind$analyte == "B" & u_bind$PPTESTCD == "cmax", ]
+  expect_identical(u_plain_cmax$PPSTRESU, NA_character_)
+  expect_identical(u_plain_cmax$conversion_factor, NA_real_)
+
+  o_conc <- PKNCAconc(d_conc, conc ~ time | subject / analyte)
+  o_data <- PKNCAdata(o_conc, intervals = iv, units = u_bind)
+  res <- as.data.frame(pk.nca(o_data))
+
+  row_a <- res[res$analyte == "A" & res$PPTESTCD == "cmax", ]
+  expect_equal(row_a$PPORRES, 10)
+  expect_identical(row_a$PPORRESU, "ng/mL")
+  expect_equal(row_a$PPSTRES, 0.01)
+  expect_identical(row_a$PPSTRESU, "ug/mL")
+
+  row_b <- res[res$analyte == "B" & res$PPTESTCD == "cmax", ]
+  expect_equal(row_b$PPORRES, 4)
+  expect_identical(row_b$PPORRESU, "ng/mL")
+  expect_equal(row_b$PPSTRES, 4)
+  expect_identical(row_b$PPSTRESU, "ng/mL")
+
+  # Direct data.frame method fills unconverted rows identically
+  df_in <- data.frame(
+    analyte = c("A", "B"),
+    PPTESTCD = c("cmax", "cmax"),
+    PPORRES = c(10, 4),
+    stringsAsFactors = FALSE
+  )
+  df_out <- pknca_unit_conversion(df_in, units = u_bind)
+  expect_equal(df_out$PPORRES, c(10, 4))
+  expect_identical(df_out$PPORRESU, c("ng/mL", "ng/mL"))
+  expect_equal(df_out$PPSTRES, c(0.01, 4))
+  expect_identical(df_out$PPSTRESU, c("ug/mL", "ng/mL"))
+})
+
 test_that("hand-edited own rows of data$units apply to linked secondary parameters", {
   skip_if_not_installed("units", minimum_version = "1.1-0")
   d_conc <- rbind(

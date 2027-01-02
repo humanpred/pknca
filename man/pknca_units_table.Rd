@@ -159,9 +159,10 @@ of amount is read from the numerator of the unit (what it measures):  a
 mass such as \code{"ng/mL"} or \code{"hr*ng/mL"}, or an amount of substance such as
 \code{"nmol/L"} or \code{"nM"}.  Any other unit (an activity or a count such as
 \code{"IU/mL"} or \code{"cpm/g"}, an equivalent such as \code{"ng eq/mL"}, or a unit
-written in capitals) leaves the ratio \code{"unitless"}.  When the units of
-one analyte are a mass and of the other an amount of substance, the ratio
-is an error (\code{pknca_error_mr_units_mixed}), and so is one whose two
+written in capitals) leaves the ratio \code{"unitless"}.  When the standardized
+units (or original units, when none are standardized) of one analyte are a
+mass and of the other an amount of substance, the ratio is an error
+(\code{pknca_error_mr_units_mixed}), and so is one whose two
 analytes a given table does not both describe
 (\code{pknca_error_units_secondary_missing}, also a
 \code{pknca_error_units_partial_missing}, which

@@ -114,9 +114,10 @@
 #'   mass such as `"ng/mL"` or `"hr*ng/mL"`, or an amount of substance such as
 #'   `"nmol/L"` or `"nM"`.  Any other unit (an activity or a count such as
 #'   `"IU/mL"` or `"cpm/g"`, an equivalent such as `"ng eq/mL"`, or a unit
-#'   written in capitals) leaves the ratio `"unitless"`.  When the units of
-#'   one analyte are a mass and of the other an amount of substance, the ratio
-#'   is an error (`pknca_error_mr_units_mixed`), and so is one whose two
+#'   written in capitals) leaves the ratio `"unitless"`.  When the standardized
+#'   units (or original units, when none are standardized) of one analyte are a
+#'   mass and of the other an amount of substance, the ratio is an error
+#'   (`pknca_error_mr_units_mixed`), and so is one whose two
 #'   analytes a given table does not both describe
 #'   (`pknca_error_units_secondary_missing`, also a
 #'   `pknca_error_units_partial_missing`, which
@@ -656,9 +657,28 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
   ret
 }
 
-# Whether a single-stratum units table carries standardized unit columns
+# Whether a units table carries standardized unit columns
 pknca_units_has_std_cols <- function(unit_table) {
-  "PPSTRESU" %in% names(unit_table)
+  all(c("PPSTRESU", "conversion_factor") %in% names(unit_table))
+}
+
+# Fill rows left unconverted when tables with and without standardization
+# columns are bound together: a non-NA PPORRESU with NA PPSTRESU and no
+# conversion factor (or factor 1) keeps its original units with a factor of 1.
+pknca_units_fill_unconverted_std <- function(units) {
+  if (!pknca_units_has_std_cols(units)) {
+    return(units)
+  }
+  mask <-
+    !is.na(units$PPORRESU) &
+    is.na(units$PPSTRESU) &
+    (is.na(units$conversion_factor) | units$conversion_factor == 1)
+  if (any(mask)) {
+    units$PPSTRESU <- as.character(units$PPSTRESU)
+    units$PPSTRESU[mask] <- as.character(units$PPORRESU[mask])
+    units$conversion_factor[mask] <- 1
+  }
+  units
 }
 
 # Whether two scalar conversion factors agree within floating-point tolerance
@@ -880,7 +900,14 @@ pknca_units_table_secondary <- function(units, unit_tables, group_values, pairs 
   if (is.null(pairs)) {
     pairs <- data.frame(own = rep(seq_len(n_sets), each = n_sets), ref = rep(seq_len(n_sets), times = n_sets))
   }
-  has_std <- all(c("PPSTRESU", "conversion_factor") %in% names(units))
+  has_std <- pknca_units_has_std_cols(units)
+  if (has_std) {
+    units <- pknca_units_fill_unconverted_std(units)
+    unit_tables <- lapply(
+      X = unit_tables,
+      FUN = pknca_units_fill_unconverted_std
+    )
+  }
   std_column <- if (has_std) "PPSTRESU" else "PPORRESU"
   # The factor between one pair of unit strings is the same answer for every
   # parameter and group pair that composes them
@@ -947,10 +974,11 @@ pknca_units_table_secondary <- function(units, unit_tables, group_values, pairs 
       }
       u <- c(side_units$PPORRESU$own[[own_i]], side_units$PPORRESU$ref[[ref_i]])
       s <- c(side_units[[std_column]]$own[[own_i]], side_units[[std_column]]$ref[[ref_i]])
-      if (is_mr && (pknca_units_amount_mixed(u[1], u[2]) || pknca_units_amount_mixed(s[1], s[2]))) {
-        # A mass over an amount of substance is not a metabolite ratio, so the
-        # pair has no row, and pknca_unit_conversion() stops when a result
-        # needs it
+      if (is_mr && pknca_units_mr_pair_mixed(u[1], u[2], s[1], s[2])) {
+        # Decide on standardized units when present, and original units
+        # otherwise.  A mass over an amount of substance is not a metabolite
+        # ratio, so the pair has no row and pknca_unit_conversion() stops
+        # when a result needs it.
         next
       }
       current <-
@@ -1377,6 +1405,15 @@ pknca_units_amount_mixed <- function(own, ref) {
   }
   basis <- c(pknca_units_amount_basis(own), pknca_units_amount_basis(ref))
   !anyNA(basis) && basis[1] != basis[2]
+}
+
+# Whether a metabolite ratio pair mixes mass and molar units, decided on
+# standardized units when present (falling back per side to original units
+# when a standardized unit is NA) and on original units otherwise
+pknca_units_mr_pair_mixed <- function(own_orig, ref_orig, own_std, ref_std) {
+  own_u <- choose_first(own_std, own_orig, .default = NA_character_)
+  ref_u <- choose_first(ref_std, ref_orig, .default = NA_character_)
+  pknca_units_amount_mixed(own_u, ref_u)
 }
 
 # The rows of a units table that describe metabolite ratios
@@ -2473,6 +2510,7 @@ pknca_unit_conversion_df <- function(object,
     ]
     unit_value_cols <- c("PPORRESU", "PPSTRESU", "conversion_factor")
     assert_units_has_key_cols(units, unit_value_cols)
+    units <- pknca_units_fill_unconverted_std(units)
     derived_params <- character(0)
     norm_mask <- rep(FALSE, nrow(ret))
     orig_pptestcd <- NULL
@@ -2736,9 +2774,12 @@ abort_mr_units_unmatched <- function(result, units, allow_partial_missing_units 
     base <- unname(secondary_param_info(param)$own_args[[1]])
     own_units <- units_of_group(single, own_group, base)
     ref_units <- units_of_group(single, ref_group, base)
-    mixed <-
-      pknca_units_amount_mixed(own_units[["PPORRESU"]], ref_units[["PPORRESU"]]) ||
-      pknca_units_amount_mixed(own_units[["PPSTRESU"]], ref_units[["PPSTRESU"]])
+    mixed <- pknca_units_mr_pair_mixed(
+      own_orig = own_units[["PPORRESU"]],
+      ref_orig = ref_units[["PPORRESU"]],
+      own_std = own_units[["PPSTRESU"]],
+      ref_std = ref_units[["PPSTRESU"]]
+    )
     if (mixed) {
       rlang::abort(
         sprintf(
@@ -2776,7 +2817,12 @@ units_of_group <- function(units, group, param) {
   }
   c(
     PPORRESU = as.character(units$PPORRESU[mask]),
-    PPSTRESU = if ("PPSTRESU" %in% names(units)) as.character(units$PPSTRESU[mask]) else NA_character_
+    PPSTRESU =
+      if (pknca_units_has_std_cols(units)) {
+        as.character(units$PPSTRESU[mask])
+      } else {
+        NA_character_
+      }
   )
 }
 
