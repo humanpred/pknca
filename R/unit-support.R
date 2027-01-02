@@ -445,9 +445,9 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
 
   conc_df <- pknca_conc_table(o_conc)
   d_concu <- conc_df[, group_conc_cols, drop = FALSE]
-  d_concu[[concu_col]] <- conc_df[[o_conc$columns$concu]]
-  d_concu[[amountu_col]] <- conc_df[[o_conc$columns$amountu]]
-  d_concu[[timeu_col]] <- conc_df[[o_conc$columns$timeu]]
+  d_concu[[concu_col]] <- as.character(conc_df[[o_conc$columns$concu]])
+  d_concu[[amountu_col]] <- as.character(conc_df[[o_conc$columns$amountu]])
+  d_concu[[timeu_col]] <- as.character(conc_df[[o_conc$columns$timeu]])
   d_concu <- unique(d_concu)
 
   if (has_dose) {
@@ -455,7 +455,7 @@ pknca_units_table.PKNCAdata <- function(concu, ..., conversions = data.frame(),
     doseu_col <- internal_unit_cols[["doseu"]]
     dose_df <- as.data.frame(o_dose)
     d_doseu <- dose_df[, group_dose_cols, drop = FALSE]
-    d_doseu[[doseu_col]] <- dose_df[[o_dose$columns$doseu]]
+    d_doseu[[doseu_col]] <- as.character(dose_df[[o_dose$columns$doseu]])
     d_doseu <- unique(d_doseu)
     join_cols <- intersect(group_conc_cols, group_dose_cols)
     if (length(join_cols) > 0L) {

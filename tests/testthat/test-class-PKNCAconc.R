@@ -1569,3 +1569,117 @@ test_that("pk.nca() on dense and sparse fixtures matches recorded baseline", {
     baseline$sparse_out$halflife_points
   )
 })
+
+test_that("PKNCAconc() keeps factor unit columns as given", {
+  d_char <- data.frame(
+    subject = c(1L, 1L, 2L, 2L),
+    time = c(0, 1, 0, 1),
+    conc = c(0, 10, 0, 20),
+    cu = c("ng/mL", "ng/mL", "ug/mL", "ug/mL"),
+    au = c("ug", "ug", "mg", "mg"),
+    tu = c("hr", "hr", "min", "min"),
+    hr = c(1, 2, 3, 4),
+    stringsAsFactors = FALSE
+  )
+  d_fac <- d_char
+  d_fac$cu <- factor(d_char$cu, levels = c("unused_c", "ug/mL", "ng/mL"))
+  d_fac$au <- ordered(d_char$au, levels = c("unused_a", "mg", "ug"))
+  d_fac$tu <- factor(d_char$tu, levels = c("unused_t", "min", "hr"))
+
+  o_char <- PKNCAconc(
+    d_char,
+    conc ~ time | subject,
+    concu = "cu",
+    amountu = "au",
+    timeu = "tu"
+  )
+  o_fac <- PKNCAconc(
+    d_fac,
+    conc ~ time | subject,
+    concu = "cu",
+    amountu = "au",
+    timeu = "tu"
+  )
+  expect_identical(o_fac$columns$concu, structure("cu", unit_type = "column"))
+  expect_identical(o_fac$columns$amountu, structure("au", unit_type = "column"))
+  expect_identical(o_fac$columns$timeu, structure("tu", unit_type = "column"))
+  expect_identical(o_fac$columns, o_char$columns)
+  expect_identical(o_fac$units, list())
+  expect_true(is.factor(o_fac$data$cu))
+  expect_true(is.ordered(o_fac$data$au))
+  expect_true(is.factor(o_fac$data$tu))
+  expect_identical(o_fac$data$cu, d_fac$cu)
+  expect_identical(o_fac$data$au, d_fac$au)
+  expect_identical(o_fac$data$tu, d_fac$tu)
+
+  # Sparse PKNCAconc stores data in data_sparse and keeps factors unchanged
+  o_sparse_char <- PKNCAconc(
+    d_char,
+    conc ~ time | subject,
+    sparse = TRUE,
+    concu = "cu",
+    amountu = "au",
+    timeu = "tu"
+  )
+  o_sparse_fac <- PKNCAconc(
+    d_fac,
+    conc ~ time | subject,
+    sparse = TRUE,
+    concu = "cu",
+    amountu = "au",
+    timeu = "tu"
+  )
+  expect_identical(o_sparse_fac$columns, o_sparse_char$columns)
+  expect_identical(o_sparse_fac$units, o_sparse_char$units)
+  expect_true(is.factor(o_sparse_fac$data_sparse$cu))
+  expect_true(is.ordered(o_sparse_fac$data_sparse$au))
+  expect_true(is.factor(o_sparse_fac$data_sparse$tu))
+  expect_identical(o_sparse_fac$data_sparse$cu, d_fac$cu)
+  expect_identical(o_sparse_fac$data_sparse$au, d_fac$au)
+  expect_identical(o_sparse_fac$data_sparse$tu, d_fac$tu)
+
+  # Single-row and NA factor entries
+  d_one_fac <- data.frame(
+    conc = 5,
+    time = 1,
+    cu = factor(NA_character_, levels = c("unused", "ng/mL"))
+  )
+  o_one_fac <- PKNCAconc(d_one_fac, conc ~ time, concu = "cu")
+  expect_identical(o_one_fac$columns$concu, structure("cu", unit_type = "column"))
+  expect_identical(o_one_fac$units, list())
+  expect_identical(o_one_fac$data$cu, d_one_fac$cu)
+
+  # Numeric column sharing a unit name stays a unit value, not a column
+  o_num <- PKNCAconc(d_fac, conc ~ time | subject, timeu = "hr")
+  expect_null(o_num$columns$timeu)
+  expect_identical(o_num$units$timeu, structure("hr", unit_type = "value"))
+
+  # *_pref arguments stay unit values and match character columns
+  o_pref_char <- PKNCAconc(
+    d_char,
+    conc ~ time | subject,
+    concu = "cu",
+    amountu = "au",
+    timeu = "tu",
+    concu_pref = "mg/L",
+    amountu_pref = "mg",
+    timeu_pref = "hr",
+    volumeu_pref = "L"
+  )
+  o_pref_fac <- PKNCAconc(
+    d_fac,
+    conc ~ time | subject,
+    concu = "cu",
+    amountu = "au",
+    timeu = "tu",
+    concu_pref = "mg/L",
+    amountu_pref = "mg",
+    timeu_pref = "hr",
+    volumeu_pref = "L"
+  )
+  expect_identical(o_pref_fac$columns, o_pref_char$columns)
+  expect_identical(o_pref_fac$units, o_pref_char$units)
+  expect_identical(o_pref_fac$data$cu, d_fac$cu)
+  expect_identical(o_pref_fac$data$au, d_fac$au)
+  expect_identical(o_pref_fac$data$tu, d_fac$tu)
+})

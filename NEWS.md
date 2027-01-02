@@ -2459,6 +2459,14 @@ analysis that relied on the generated intervals:
   time before `time = 0` now replace the `[0, t1]` segment with `c0` instead of
   ignoring `c0`.
 
+* `PKNCAconc()`, `PKNCAdose()`, and `assert_unit()` now treat a factor unit
+  column (`concu`, `amountu`, `timeu`, `doseu`) as a column of unit labels
+  rather than falling back to treating the column name as a literal unit
+  value.  The column is kept as a factor in the stored data (preserving factor
+  type and level order when it is also a grouping column) and read as
+  character, while columns of other non-character types (such as numeric) keep
+  the existing fallback to a unit value.
+
 * `pknca_units_table()` now coerces factor `PPTESTCD`, `PPORRESU`, and
   `PPSTRESU` columns in `conversions` to character instead of warning with
   `"invalid factor level, NA generated"`.

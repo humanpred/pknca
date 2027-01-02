@@ -454,7 +454,7 @@ pknca_cdisc_get_timeu_orig <- function(x) {
   timeu_col <- conc$columns$timeu
   if (!is.null(timeu_col) && length(timeu_col) > 0) {
     # Column-based: take the first value
-    vals <- unique(as.data.frame(conc)[[timeu_col]])
+    vals <- unique(as.character(as.data.frame(conc)[[timeu_col]]))
     vals <- vals[!is.na(vals)]
     if (length(vals) == 1) return(vals)
   }

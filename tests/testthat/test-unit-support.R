@@ -5365,3 +5365,525 @@ test_that("pknca_unit_conversion() errors when units has no key columns", {
     )
   )
 })
+
+test_that("factor unit columns match character columns for one unit with *_pref and CDISC output", {
+  d_conc_char <- data.frame(
+    subject = rep(1:2, each = 3L),
+    time = rep(c(0, 60, 120), 2L),
+    conc = c(0, 10, 5, 0, 20, 10),
+    volume = rep(c(0, 50, 50), 2L),
+    cu = rep("ng/mL", 6L),
+    au = rep("ng", 6L),
+    tu = rep("min", 6L),
+    stringsAsFactors = FALSE
+  )
+  d_dose_char <- data.frame(
+    subject = 1:2,
+    time = c(0, 0),
+    dose = c(100, 100),
+    du = c("mg", "mg"),
+    stringsAsFactors = FALSE
+  )
+  d_conc_fac <- d_conc_char
+  d_conc_fac$cu <- factor(d_conc_char$cu, levels = c("unused_c", "mg/L", "ng/mL"))
+  d_conc_fac$au <- factor(d_conc_char$au, levels = c("unused_a", "ug", "ng"))
+  d_conc_fac$tu <- factor(d_conc_char$tu, levels = c("unused_t", "hr", "min"))
+  d_dose_fac <- d_dose_char
+  d_dose_fac$du <- factor(d_dose_char$du, levels = c("unused_d", "ug", "mg"))
+
+  ivl <- data.frame(
+    start = 0,
+    end = 120,
+    cmax = TRUE,
+    auclast = TRUE,
+    cl.last = TRUE,
+    ae = TRUE,
+    fe = TRUE,
+    clr.last = TRUE
+  )
+
+  o_conc_char <- PKNCAconc(
+    d_conc_char,
+    conc ~ time | subject,
+    volume = "volume",
+    concu = "cu",
+    amountu = "au",
+    timeu = "tu",
+    concu_pref = "ug/L",
+    amountu_pref = "ug",
+    timeu_pref = "hr"
+  )
+  o_dose_char <- PKNCAdose(
+    d_dose_char,
+    dose ~ time | subject,
+    doseu = "du",
+    doseu_pref = "mg"
+  )
+  o_conc_fac <- PKNCAconc(
+    d_conc_fac,
+    conc ~ time | subject,
+    volume = "volume",
+    concu = "cu",
+    amountu = "au",
+    timeu = "tu",
+    concu_pref = "ug/L",
+    amountu_pref = "ug",
+    timeu_pref = "hr"
+  )
+  o_dose_fac <- PKNCAdose(
+    d_dose_fac,
+    dose ~ time | subject,
+    doseu = "du",
+    doseu_pref = "mg"
+  )
+
+  o_data_char <- PKNCAdata(o_conc_char, o_dose_char, intervals = ivl)
+  o_data_fac <- PKNCAdata(o_conc_fac, o_dose_fac, intervals = ivl)
+  expect_identical(o_data_fac$units, o_data_char$units)
+
+  res_char <- pk.nca(o_data_char)
+  res_fac <- pk.nca(o_data_fac)
+  df_char <- as.data.frame(res_char)
+  df_fac <- as.data.frame(res_fac)
+  expect_identical(df_fac, df_char)
+
+  # Exact checks on original units (not column names or factor codes)
+  sub1 <- df_fac[df_fac$subject == 1L, ]
+  expect_identical(sub1$PPORRESU[sub1$PPTESTCD == "cmax"], "ng/mL")
+  expect_identical(sub1$PPORRESU[sub1$PPTESTCD == "auclast"], "min*ng/mL")
+  expect_identical(sub1$PPORRESU[sub1$PPTESTCD == "cl.last"], "mg/(min*ng/mL)")
+  expect_identical(sub1$PPORRESU[sub1$PPTESTCD == "ae"], "ng")
+  expect_identical(sub1$PPORRESU[sub1$PPTESTCD == "fe"], "ng/mg")
+  expect_identical(sub1$PPORRESU[sub1$PPTESTCD == "clr.last"], "ng/(min*ng/mL)")
+
+  # CDISC output matches identically
+  cdisc_char <- as.data.frame(res_char, out_format = "cdisc")
+  cdisc_fac <- as.data.frame(res_fac, out_format = "cdisc")
+  expect_identical(cdisc_fac, cdisc_char)
+
+  # Without timeu_pref, CDISC reads the timeu column directly
+  o_conc_nopref_char <- PKNCAconc(
+    d_conc_char,
+    conc ~ time | subject,
+    concu = "cu",
+    timeu = "tu"
+  )
+  o_conc_nopref_fac <- PKNCAconc(
+    d_conc_fac,
+    conc ~ time | subject,
+    concu = "cu",
+    timeu = "tu"
+  )
+  ivl_min <- data.frame(start = 0, end = 120, cmax = TRUE, auclast = TRUE)
+  res_nopref_char <- pk.nca(PKNCAdata(o_conc_nopref_char, intervals = ivl_min))
+  res_nopref_fac <- pk.nca(PKNCAdata(o_conc_nopref_fac, intervals = ivl_min))
+  cdisc_nopref_char <- as.data.frame(res_nopref_char, out_format = "cdisc")
+  cdisc_nopref_fac <- as.data.frame(res_nopref_fac, out_format = "cdisc")
+  expect_identical(cdisc_nopref_fac, cdisc_nopref_char)
+  expect_identical(unique(cdisc_nopref_fac$PPSTINT), "PT0M")
+  expect_identical(unique(cdisc_nopref_fac$PPENINT), "PT120M")
+
+  # Defense in depth: pknca_cdisc_get_timeu_orig() still returns character when
+  # the timeu column is mutated back to a factor after construction
+  res_mutated <- res_nopref_fac
+  res_mutated$data$conc$data$tu <- factor(
+    res_mutated$data$conc$data$tu,
+    levels = c("unused_t", "hr", "min")
+  )
+  expect_identical(PKNCA:::pknca_cdisc_get_timeu_orig(res_mutated), "min")
+  expect_identical(
+    as.data.frame(res_mutated, out_format = "cdisc"),
+    cdisc_nopref_char
+  )
+})
+
+test_that("factor unit columns match character columns for two units by group and auto intervals", {
+  d_conc_char <- data.frame(
+    group = rep(c("A", "B"), each = 4L),
+    subject = rep(1:2, each = 4L),
+    time = c(0, 60, 120, 240, 0, 1, 2, 4),
+    conc = c(0, 10, 5, 2, 0, 20, 10, 4),
+    volume = rep(c(0, 10, 10, 10), 2L),
+    cu = rep(c("ng/mL", "ug/mL"), each = 4L),
+    au = rep(c("ng", "ug"), each = 4L),
+    tu = rep(c("min", "hr"), each = 4L),
+    stringsAsFactors = FALSE
+  )
+  d_dose_char <- data.frame(
+    group = c("A", "A", "B", "B"),
+    subject = c(1L, 1L, 2L, 2L),
+    time = c(0, 240, 0, 4),
+    dose = c(100, 100, 50, 50),
+    du = c("mg", "mg", "ug", "ug"),
+    stringsAsFactors = FALSE
+  )
+  d_conc_fac <- d_conc_char
+  d_conc_fac$cu <- factor(d_conc_char$cu, levels = c("unused_c", "ug/mL", "ng/mL"))
+  d_conc_fac$au <- factor(d_conc_char$au, levels = c("unused_a", "ug", "ng"))
+  d_conc_fac$tu <- factor(d_conc_char$tu, levels = c("unused_t", "hr", "min"))
+  d_dose_fac <- d_dose_char
+  d_dose_fac$du <- factor(d_dose_char$du, levels = c("unused_d", "ug", "mg"))
+
+  o_conc_char <- PKNCAconc(
+    d_conc_char,
+    conc ~ time | group + subject,
+    volume = "volume",
+    concu = "cu",
+    amountu = "au",
+    timeu = "tu"
+  )
+  o_dose_char <- PKNCAdose(
+    d_dose_char,
+    dose ~ time | group + subject,
+    doseu = "du"
+  )
+  o_conc_fac <- PKNCAconc(
+    d_conc_fac,
+    conc ~ time | group + subject,
+    volume = "volume",
+    concu = "cu",
+    amountu = "au",
+    timeu = "tu"
+  )
+  o_dose_fac <- PKNCAdose(
+    d_dose_fac,
+    dose ~ time | group + subject,
+    doseu = "du"
+  )
+
+  # Auto-generated intervals exercise pknca_group_timeu() per group
+  o_data_auto_char <- PKNCAdata(o_conc_char, o_dose_char)
+  o_data_auto_fac <- PKNCAdata(o_conc_fac, o_dose_fac)
+  expect_identical(o_data_auto_fac$intervals, o_data_auto_char$intervals)
+  expect_identical(o_data_auto_fac$units, o_data_auto_char$units)
+
+  ivl <- data.frame(
+    group = c("A", "B"),
+    start = c(0, 0),
+    end = c(240, 4),
+    cmax = TRUE,
+    auclast = TRUE,
+    cl.last = TRUE,
+    ae = TRUE,
+    fe = TRUE
+  )
+  o_data_char <- PKNCAdata(o_conc_char, o_dose_char, intervals = ivl)
+  o_data_fac <- PKNCAdata(o_conc_fac, o_dose_fac, intervals = ivl)
+  expect_identical(o_data_fac$units, o_data_char$units)
+
+  res_char <- pk.nca(o_data_char)
+  res_fac <- pk.nca(o_data_fac)
+  df_char <- as.data.frame(res_char)
+  df_fac <- as.data.frame(res_fac)
+  expect_identical(df_fac, df_char)
+
+  grp_a <- df_fac[df_fac$group == "A", ]
+  grp_b <- df_fac[df_fac$group == "B", ]
+  expect_identical(grp_a$PPORRESU[grp_a$PPTESTCD == "cmax"], "ng/mL")
+  expect_identical(grp_a$PPORRESU[grp_a$PPTESTCD == "auclast"], "min*ng/mL")
+  expect_identical(grp_a$PPORRESU[grp_a$PPTESTCD == "cl.last"], "mg/(min*ng/mL)")
+  expect_identical(grp_a$PPORRESU[grp_a$PPTESTCD == "ae"], "ng")
+  expect_identical(grp_a$PPORRESU[grp_a$PPTESTCD == "fe"], "ng/mg")
+  expect_identical(grp_b$PPORRESU[grp_b$PPTESTCD == "cmax"], "ug/mL")
+  expect_identical(grp_b$PPORRESU[grp_b$PPTESTCD == "auclast"], "hr*ug/mL")
+  expect_identical(grp_b$PPORRESU[grp_b$PPTESTCD == "cl.last"], "ug/(hr*ug/mL)")
+  expect_identical(grp_b$PPORRESU[grp_b$PPTESTCD == "ae"], "ug")
+  expect_identical(grp_b$PPORRESU[grp_b$PPTESTCD == "fe"], "ug/ug")
+})
+
+test_that("factor unit columns match character columns for sparse PK", {
+  d_conc_char <- data.frame(
+    group = rep(c("A", "B"), each = 6L),
+    subject = rep(1:12),
+    time = rep(c(0, 0, 1, 1, 2, 2), 2L),
+    conc = c(0, 0, 10, 12, 5, 7, 0, 0, 20, 22, 10, 12),
+    cu = rep(c("ng/mL", "ug/mL"), each = 6L),
+    tu = rep(c("hr", "min"), each = 6L),
+    stringsAsFactors = FALSE
+  )
+  d_dose_char <- data.frame(
+    group = c("A", "B"),
+    time = c(0, 0),
+    dose = c(100, 50),
+    du = c("mg", "ug"),
+    stringsAsFactors = FALSE
+  )
+  d_conc_fac <- d_conc_char
+  d_conc_fac$cu <- factor(d_conc_char$cu, levels = c("unused", "ug/mL", "ng/mL"))
+  d_conc_fac$tu <- factor(d_conc_char$tu, levels = c("unused", "min", "hr"))
+  d_dose_fac <- d_dose_char
+  d_dose_fac$du <- factor(d_dose_char$du, levels = c("unused", "ug", "mg"))
+
+  ivl <- data.frame(start = 0, end = 2, auclast = TRUE, cmax = TRUE)
+  o_data_char <- PKNCAdata(
+    PKNCAconc(
+      d_conc_char,
+      conc ~ time | group + subject,
+      sparse = TRUE,
+      concu = "cu",
+      timeu = "tu"
+    ),
+    PKNCAdose(d_dose_char, dose ~ time | group, doseu = "du"),
+    intervals = ivl
+  )
+  o_data_fac <- PKNCAdata(
+    PKNCAconc(
+      d_conc_fac,
+      conc ~ time | group + subject,
+      sparse = TRUE,
+      concu = "cu",
+      timeu = "tu"
+    ),
+    PKNCAdose(d_dose_fac, dose ~ time | group, doseu = "du"),
+    intervals = ivl
+  )
+  expect_identical(o_data_fac$units, o_data_char$units)
+  expect_identical(
+    as.data.frame(pk.nca(o_data_fac)),
+    as.data.frame(pk.nca(o_data_char))
+  )
+})
+
+test_that("factor unit column that is also a grouping column preserves class, levels, and summary order", {
+  d_fac <- data.frame(
+    u = factor(
+      rep(c("ug/mL", "ng/mL"), each = 3L),
+      levels = c("ug/mL", "ng/mL")
+    ),
+    subject = rep(1:2, each = 3L),
+    time = rep(c(0, 1, 2), 2L),
+    conc = c(0, 10, 5, 0, 20, 10)
+  )
+  d_char <- d_fac
+  d_char$u <- as.character(d_fac$u)
+
+  o_conc_fac <- PKNCAconc(d_fac, conc ~ time | u + subject, concu = "u")
+  o_conc_char <- PKNCAconc(d_char, conc ~ time | u + subject, concu = "u")
+  expect_identical(class(o_conc_fac$data$u), "factor")
+  expect_identical(levels(o_conc_fac$data$u), c("ug/mL", "ng/mL"))
+
+  ivl <- data.frame(start = 0, end = 2, cmax = TRUE)
+  o_data_fac <- PKNCAdata(o_conc_fac, intervals = ivl)
+  o_data_char <- PKNCAdata(o_conc_char, intervals = ivl)
+  expect_identical(o_data_fac$units, o_data_char$units)
+
+  res_fac <- pk.nca(o_data_fac)
+  res_char <- pk.nca(o_data_char)
+  df_fac <- as.data.frame(res_fac)
+  df_char <- as.data.frame(res_char)
+
+  expect_identical(class(df_fac$u), "factor")
+  expect_identical(levels(df_fac$u), c("ug/mL", "ng/mL"))
+  expect_identical(as.character(df_fac$u), c("ug/mL", "ng/mL"))
+  expect_identical(df_fac$PPORRESU, c("ug/mL", "ng/mL"))
+  expect_identical(df_fac$PPORRES, c(10, 20))
+
+  # Values match character-column results once aligned by group and parameter
+  df_fac_cmp <- df_fac
+  df_fac_cmp$u <- as.character(df_fac_cmp$u)
+  df_fac_cmp <- df_fac_cmp[order(df_fac_cmp$u, df_fac_cmp$subject, df_fac_cmp$PPTESTCD), ]
+  df_char_cmp <- df_char[order(df_char$u, df_char$subject, df_char$PPTESTCD), ]
+  row.names(df_fac_cmp) <- NULL
+  row.names(df_char_cmp) <- NULL
+  expect_identical(df_fac_cmp, df_char_cmp)
+
+  # Summary keeps factor class, levels, and factor-level row order
+  s_fac <- summary(res_fac)
+  s_char <- summary(res_char)
+  expect_identical(class(s_fac$u), "factor")
+  expect_identical(levels(s_fac$u), c("ug/mL", "ng/mL"))
+  expect_identical(as.character(s_fac$u), c("ug/mL", "ng/mL"))
+  expect_identical(s_char$u, c("ng/mL", "ug/mL"))
+  expect_identical(s_fac$Cmax, c("10.0 ug/mL", "20.0 ng/mL"))
+
+  # Sparse PK with factor unit column as grouping column
+  d_sp_fac <- data.frame(
+    u = factor(
+      rep(c("ug/mL", "ng/mL"), each = 6L),
+      levels = c("ug/mL", "ng/mL")
+    ),
+    subject = 1:12,
+    time = rep(c(0, 0, 1, 1, 2, 2), 2L),
+    conc = c(0, 0, 10, 12, 5, 7, 0, 0, 20, 22, 10, 12),
+    tu = factor(rep(c("min", "hr"), each = 6L), levels = c("unused", "hr", "min"))
+  )
+  d_sp_char <- d_sp_fac
+  d_sp_char$u <- as.character(d_sp_fac$u)
+  d_sp_char$tu <- as.character(d_sp_fac$tu)
+
+  o_sp_fac <- PKNCAconc(
+    d_sp_fac,
+    conc ~ time | u + subject,
+    sparse = TRUE,
+    concu = "u",
+    timeu = "tu"
+  )
+  o_sp_char <- PKNCAconc(
+    d_sp_char,
+    conc ~ time | u + subject,
+    sparse = TRUE,
+    concu = "u",
+    timeu = "tu"
+  )
+  expect_identical(o_sp_fac$data_sparse$u, d_sp_fac$u)
+  expect_identical(o_sp_fac$data_sparse$tu, d_sp_fac$tu)
+
+  ivl_sp <- data.frame(start = 0, end = 2, cmax = TRUE, auclast = TRUE)
+  res_sp_fac <- pk.nca(PKNCAdata(o_sp_fac, intervals = ivl_sp))
+  res_sp_char <- pk.nca(PKNCAdata(o_sp_char, intervals = ivl_sp))
+  df_sp_fac <- as.data.frame(res_sp_fac)
+  df_sp_char <- as.data.frame(res_sp_char)
+  expect_identical(class(df_sp_fac$u), "factor")
+  expect_identical(levels(df_sp_fac$u), c("ug/mL", "ng/mL"))
+  expect_identical(
+    df_sp_fac$PPORRESU[df_sp_fac$PPTESTCD == "cmax"],
+    c("ug/mL", "ng/mL")
+  )
+  expect_identical(
+    df_sp_fac$PPORRESU[df_sp_fac$PPTESTCD == "auclast"],
+    c("min*ug/mL", "hr*ng/mL")
+  )
+
+  df_sp_fac_cmp <- df_sp_fac
+  df_sp_fac_cmp$u <- as.character(df_sp_fac_cmp$u)
+  df_sp_fac_cmp <- df_sp_fac_cmp[order(df_sp_fac_cmp$u, df_sp_fac_cmp$PPTESTCD), ]
+  df_sp_char_cmp <- df_sp_char[order(df_sp_char$u, df_sp_char$PPTESTCD), ]
+  row.names(df_sp_fac_cmp) <- NULL
+  row.names(df_sp_char_cmp) <- NULL
+  expect_identical(df_sp_fac_cmp, df_sp_char_cmp)
+
+  s_sp_fac <- summary(res_sp_fac)
+  expect_identical(class(s_sp_fac$u), "factor")
+  expect_identical(levels(s_sp_fac$u), c("ug/mL", "ng/mL"))
+  expect_identical(as.character(s_sp_fac$u), c("ug/mL", "ng/mL"))
+})
+
+test_that("factor unit columns are read as labels across auto intervals, difftime durations, warnings, and errors", {
+  # Auto-generated intervals when timeu is also a factor grouping column
+  d_conc_fac <- data.frame(
+    tu = factor(rep(c("min", "hr"), each = 4L), levels = c("min", "hr")),
+    subject = rep(1:2, each = 4L),
+    time = c(0, 60, 120, 240, 0, 1, 2, 4),
+    conc = c(0, 10, 5, 2, 0, 20, 10, 4),
+    cu = factor(rep(c("ng/mL", "ug/mL"), each = 4L), levels = c("ug/mL", "ng/mL"))
+  )
+  d_dose_fac <- data.frame(
+    tu = factor(c("min", "min", "hr", "hr"), levels = c("min", "hr")),
+    subject = c(1L, 1L, 2L, 2L),
+    time = c(0, 240, 0, 4),
+    dose = c(100, 100, 50, 50),
+    du = factor(c("mg", "mg", "ug", "ug"), levels = c("ug", "mg"))
+  )
+  d_conc_char <- d_conc_fac
+  d_conc_char$tu <- as.character(d_conc_fac$tu)
+  d_conc_char$cu <- as.character(d_conc_fac$cu)
+  d_dose_char <- d_dose_fac
+  d_dose_char$tu <- as.character(d_dose_fac$tu)
+  d_dose_char$du <- as.character(d_dose_fac$du)
+
+  o_data_fac <- PKNCAdata(
+    PKNCAconc(d_conc_fac, conc ~ time | tu + subject, concu = "cu", timeu = "tu"),
+    PKNCAdose(d_dose_fac, dose ~ time | tu + subject, doseu = "du")
+  )
+  o_data_char <- PKNCAdata(
+    PKNCAconc(d_conc_char, conc ~ time | tu + subject, concu = "cu", timeu = "tu"),
+    PKNCAdose(d_dose_char, dose ~ time | tu + subject, doseu = "du")
+  )
+  expect_identical(class(o_data_fac$intervals$tu), "factor")
+  expect_identical(levels(o_data_fac$intervals$tu), c("min", "hr"))
+  expect_identical(o_data_fac$units, o_data_char$units)
+  expect_identical(
+    as.character(o_data_fac$intervals$tu),
+    c("min", "hr")
+  )
+  expect_identical(o_data_fac$intervals$end, c(240, 4))
+
+  # difftime duration conversion and legacy single-dose warning read factor timeu
+  d_dt_conc_fac <- data.frame(
+    subject = rep(1:2, each = 3L),
+    time = rep(c(0, 60, 120), 2L),
+    conc = c(0, 10, 5, 0, 20, 10),
+    tu = factor(rep("min", 6L), levels = c("hr", "min"))
+  )
+  d_dt_dose_fac <- data.frame(
+    subject = 1:2,
+    time = c(0, 0),
+    dose = c(100, 100),
+    dur = as.difftime(c(30, 30), units = "mins"),
+    du = factor(c("mg", "mg"), levels = c("ug", "mg"))
+  )
+  d_dt_conc_char <- d_dt_conc_fac
+  d_dt_conc_char$tu <- as.character(d_dt_conc_fac$tu)
+  d_dt_dose_char <- d_dt_dose_fac
+  d_dt_dose_char$du <- as.character(d_dt_dose_fac$du)
+
+  ivl_dt <- data.frame(start = 0, end = 120, cmax = TRUE, mrt.iv.last = TRUE)
+  res_dt_fac <- pk.nca(PKNCAdata(
+    PKNCAconc(d_dt_conc_fac, conc ~ time | subject, concu = "ng/mL", timeu = "tu"),
+    PKNCAdose(
+      d_dt_dose_fac,
+      dose ~ time | subject,
+      route = "intravascular",
+      duration = "dur",
+      doseu = "du"
+    ),
+    intervals = ivl_dt
+  ))
+  res_dt_char <- pk.nca(PKNCAdata(
+    PKNCAconc(d_dt_conc_char, conc ~ time | subject, concu = "ng/mL", timeu = "tu"),
+    PKNCAdose(
+      d_dt_dose_char,
+      dose ~ time | subject,
+      route = "intravascular",
+      duration = "dur",
+      doseu = "du"
+    ),
+    intervals = ivl_dt
+  ))
+  expect_identical(as.data.frame(res_dt_fac), as.data.frame(res_dt_char))
+
+  expect_warning(
+    PKNCAdata(
+      PKNCAconc(d_dt_conc_fac, conc ~ time | subject, timeu = "tu"),
+      PKNCAdose(
+        d_dt_dose_fac[, c("subject", "time", "dose", "du")],
+        dose ~ time | subject,
+        doseu = "du"
+      ),
+      options = list(auto.interval.method = "legacy")
+    ),
+    regexp = "'min'",
+    class = "pknca_warning_single_dose_aucs_unit"
+  )
+
+  # Nonuniform unit errors report factor labels rather than integer codes
+  d_nu_conc <- data.frame(
+    subject = c(1L, 1L),
+    time = c(0, 1),
+    conc = c(0, 10),
+    cu = factor(c("ng/mL", "ug/mL"), levels = c("ug/mL", "ng/mL"))
+  )
+  expect_error(
+    PKNCAdata(
+      PKNCAconc(d_nu_conc, conc ~ time | subject, concu = "cu"),
+      intervals = data.frame(start = 0, end = 1, cmax = TRUE)
+    ),
+    regexp = "ng/mL.*ug/mL",
+    class = "pknca_error_units_nonuniform_groups"
+  )
+  d_nu_dose <- data.frame(
+    subject = c(1L, 1L),
+    time = c(0, 12),
+    dose = c(100, 100),
+    du = factor(c("mg", "ug"), levels = c("ug", "mg"))
+  )
+  expect_error(
+    PKNCAdata(
+      PKNCAconc(d_nu_conc[1L, ], conc ~ time | subject, concu = "cu"),
+      PKNCAdose(d_nu_dose, dose ~ time | subject, doseu = "du"),
+      intervals = data.frame(start = 0, end = 12, cmax = TRUE)
+    ),
+    regexp = "mg, ug",
+    class = "pknca_error_units_nonuniform_groups"
+  )
+})
