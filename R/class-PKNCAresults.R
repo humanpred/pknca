@@ -495,7 +495,7 @@ pknca_cdisc_interval_reference <- function(ret, x) {
 # @noRd
 pknca_cdisc_get_timeu <- function(x) {
   timeu <- pknca_cdisc_get_timeu_orig(x)
-  timeu_pref <- pknca_results_conc(x)$units$timeu_pref
+  timeu_pref <- pknca_results_conc(x)$units[["timeu_pref"]]
   factor <-
     if (is.null(timeu_pref) || is.na(timeu_pref)) {
       NA_real_
@@ -534,12 +534,12 @@ pknca_cdisc_get_timeu_orig <- function(x) {
   if (is.null(conc)) {
     return(NA_character_)
   }
-  timeu <- conc$units$timeu
+  timeu <- conc$units[["timeu"]]
   if (!is.null(timeu) && !is.na(timeu)) {
     return(as.vector(timeu))
   }
   # Check if timeu is stored as a column attribute
-  timeu_col <- conc$columns$timeu
+  timeu_col <- conc$columns[["timeu"]]
   if (!is.null(timeu_col) && length(timeu_col) > 0) {
     # Column-based: take the first value
     vals <- unique(as.character(as.data.frame(conc)[[timeu_col]]))

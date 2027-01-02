@@ -1118,6 +1118,50 @@ test_that("PPSTINT/PPENINT convert interval times from timeu to timeu_pref", {
   expect_equal(result_bad$PPENINT[int_rows], "PT120M")
 })
 
+test_that("pknca_cdisc_get_timeu_orig and PPENINT use exact timeu with column timeu and timeu_pref", {
+  withr::local_options(warnPartialMatchDollar = TRUE)
+  d_conc <- data.frame(
+    subject = 1L,
+    time = c(0, 30, 60, 120),
+    conc = c(0, 10, 5, 2),
+    timeu_col = "min",
+    stringsAsFactors = FALSE
+  )
+  o_conc <- PKNCAconc(
+    d_conc,
+    conc ~ time | subject,
+    concu = "ng/mL",
+    timeu = "timeu_col",
+    timeu_pref = "hr"
+  )
+  o_dose <- PKNCAdose(
+    data.frame(subject = 1L, time = 0, dose = 10),
+    dose ~ time | subject
+  )
+  o_data <- PKNCAdata(
+    o_conc,
+    o_dose,
+    intervals = data.frame(start = 0, end = 120, aucint.last = TRUE, cmax = TRUE)
+  )
+  res <- pk.nca(o_data)
+
+  expect_identical(PKNCA:::pknca_cdisc_get_timeu_orig(res), "min")
+
+  # Degenerate column values with timeu_pref set do not fall back to timeu_pref
+  res_all_na <- res
+  res_all_na$data$conc$data$timeu_col <- NA_character_
+  expect_identical(PKNCA:::pknca_cdisc_get_timeu_orig(res_all_na), NA_character_)
+
+  res_mixed <- res
+  res_mixed$data$conc$data$timeu_col <- c("min", "min", "hr", "hr")
+  expect_identical(PKNCA:::pknca_cdisc_get_timeu_orig(res_mixed), NA_character_)
+
+  skip_if_not_installed("units", minimum_version = "1.1-0")
+  result_cdisc <- as.data.frame(res, out_format = "cdisc")
+  expect_identical(result_cdisc$PPSTINT, c("PT0H", "PT0H"))
+  expect_identical(result_cdisc$PPENINT, c("PT2H", "PT2H"))
+})
+
 test_that("PPSTINT/PPENINT computes relative to last dose time", {
   d_conc <- data.frame(
     subject = rep(1, 10),

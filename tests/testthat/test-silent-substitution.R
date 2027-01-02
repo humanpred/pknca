@@ -849,6 +849,48 @@ cond_match_rlang_class <- function(parsed_call, call_name) {
   list(present = TRUE, expr = matched[["class"]])
 }
 
+cond_collect_units_dollar <- function(pd, rel, line_to_fn) {
+  dollar_toks <- pd[pd$token == "'$'", , drop = FALSE]
+  if (nrow(dollar_toks) == 0L) {
+    return(list())
+  }
+  hits <- list()
+  for (k in seq_len(nrow(dollar_toks))) {
+    tok <- dollar_toks[k, ]
+    outer_sibs <- pd[pd$parent == tok$parent, , drop = FALSE]
+    outer_sibs <- outer_sibs[order(outer_sibs$line1, outer_sibs$col1), , drop = FALSE]
+    if (nrow(outer_sibs) < 3L) {
+      next
+    }
+    lhs_id <- outer_sibs$id[1L]
+    rhs_txt <- outer_sibs$text[3L]
+    inner_sibs <- pd[pd$parent == lhs_id, , drop = FALSE]
+    inner_sibs <- inner_sibs[order(inner_sibs$line1, inner_sibs$col1), , drop = FALSE]
+    is_units_dollar <-
+      nrow(inner_sibs) == 3L &&
+        identical(inner_sibs$token[2L], "'$'") &&
+        inner_sibs$text[3L] %in% c("units", "\"units\"", "'units'")
+    is_units_lbb <- FALSE
+    if (!is_units_dollar && nrow(inner_sibs) >= 4L && identical(inner_sibs$token[2L], "LBB")) {
+      sub_toks <- pd[pd$parent == inner_sibs$id[3L], , drop = FALSE]
+      is_units_lbb <-
+        nrow(sub_toks) == 1L &&
+          identical(sub_toks$token[1L], "STR_CONST") &&
+          sub_toks$text[1L] %in% c("\"units\"", "'units'")
+    }
+    if (is_units_dollar || is_units_lbb) {
+      hits[[length(hits) + 1L]] <- data.frame(
+        file = rel,
+        fn = line_to_fn[tok$line1],
+        line = tok$line1,
+        member = rhs_txt,
+        stringsAsFactors = FALSE
+      )
+    }
+  }
+  hits
+}
+
 cond_scan_dir <- function(
   r_dir,
   prefix = "R",
@@ -861,6 +903,7 @@ cond_scan_dir <- function(
   )
   rlang_calls <- list()
   bare_rows <- list()
+  units_dollar_rows <- list()
   fn_defs <- list()
   calls_by_fn <- list()
 
@@ -885,6 +928,11 @@ cond_scan_dir <- function(
       }
       calls_by_fn <- cond_collect_calls_ast(exprs[[i]], fn, calls_by_fn)
     }
+
+    units_dollar_rows <- c(
+      units_dollar_rows,
+      cond_collect_units_dollar(pd, rel, line_to_fn)
+    )
 
     target_toks <- pd[
       pd$token == "SYMBOL_FUNCTION_CALL" &
@@ -1002,11 +1050,20 @@ cond_scan_dir <- function(
     stringsAsFactors = FALSE
   )
 
+  empty_units_dollar <- data.frame(
+    file = character(0),
+    fn = character(0),
+    line = integer(0),
+    member = character(0),
+    stringsAsFactors = FALSE
+  )
+
   list(
     n_rlang = length(rlang_calls),
     bad_rlang = if (length(bad_rlang) == 0L) empty_bad else do.call(rbind, bad_rlang),
     bare = if (length(bare_rows) == 0L) empty_sites else do.call(rbind, bare_rows),
-    reemitters = if (length(reemitter_rows) == 0L) empty_sites else do.call(rbind, reemitter_rows)
+    reemitters = if (length(reemitter_rows) == 0L) empty_sites else do.call(rbind, reemitter_rows),
+    units_dollar = if (length(units_dollar_rows) == 0L) empty_units_dollar else do.call(rbind, units_dollar_rows)
   )
 }
 
@@ -1028,6 +1085,7 @@ test_that("condition scanner handles degenerate dirs, comments, strings, # nocov
   expect_identical(nrow(res_empty$bad_rlang), 0L)
   expect_identical(nrow(res_empty$bare), 0L)
   expect_identical(nrow(res_empty$reemitters), 0L)
+  expect_identical(nrow(res_empty$units_dollar), 0L)
 
   # Empty file, comments, strings, # nocov inline & block, method call, valid rlang calls
   clean_sub <- file.path(tmp_dir, "clean_sub")
@@ -1035,9 +1093,13 @@ test_that("condition scanner handles degenerate dirs, comments, strings, # nocov
   writeLines(character(0), file.path(clean_sub, "empty.R"))
   writeLines(
     c(
-      "# stop('comment') warning('comment') rlang::abort('comment')",
+      "  # stop('comment') warning('comment') rlang::abort('comment')",
+      "  # o_conc$units$timeu",
       "clean_fn <- function(x, flag) {",
-      "  txt <- \"stop('in string'); rlang::warn('in string')\"",
+      "  txt <- \"stop('in string'); rlang::warn('in string'); x$units$timeu\"",
+      "  u1 <- x$units[[\"timeu\"]]",
+      "  u2 <- x$units",
+      "  u3 <- units$PPTESTCD",
       "  x$stop('method call')",
       "  stop('inline nocov') # nocov",
       "  # nocov start",
@@ -1061,6 +1123,31 @@ test_that("condition scanner handles degenerate dirs, comments, strings, # nocov
   expect_identical(nrow(res_clean$bad_rlang), 0L)
   expect_identical(nrow(res_clean$bare), 0L)
   expect_identical(nrow(res_clean$reemitters), 0L)
+  expect_identical(nrow(res_clean$units_dollar), 0L)
+})
+
+test_that("condition scanner flags $units$<member> accesses that allow partial matching", {
+  tmp_dir <- withr::local_tempdir()
+  writeLines(
+    c(
+      "bad_units_fn <- function(x) {",
+      "  a <- x$units$timeu",
+      "  b <- fn(x)$units$concu",
+      "  c <- x$conc$units$'amountu'",
+      "  d <- x[['units']]$doseu",
+      "  e <- x$units[['timeu']]",
+      "}"
+    ),
+    file.path(tmp_dir, "units_bad.R")
+  )
+  res <- cond_scan_dir(tmp_dir, reemitter_allowlist = cond_empty_allowlist())
+  expect_identical(nrow(res$units_dollar), 4L)
+  expect_identical(res$units_dollar$fn, rep("bad_units_fn", 4L))
+  expect_identical(res$units_dollar$line, c(2L, 3L, 4L, 5L))
+  expect_identical(
+    res$units_dollar$member,
+    c("timeu", "concu", "'amountu'", "doseu")
+  )
 })
 
 test_that("condition scanner flags missing classes, wrong prefixes, bad helper callers, and bare stop/warning", {
@@ -1346,6 +1433,24 @@ test_that("every rlang condition in R/ uses its pknca_* class prefix and bare st
     info = cond_format_allowlist_stale(
       bare_diff$stale,
       header = "Lower or remove stale count(s) in BARE_CONDITION_ALLOWLIST:"
+    )
+  )
+
+  expect_identical(
+    nrow(scan$units_dollar),
+    0L,
+    info = paste(
+      c(
+        "Found `$units$<name>` access(es) in R/; use `$units[[...]]` to avoid partial matching (e.g. `$timeu` -> `timeu_pref`):",
+        sprintf(
+          "  - %s:%d (%s) $units$%s",
+          scan$units_dollar$file,
+          scan$units_dollar$line,
+          scan$units_dollar$fn,
+          scan$units_dollar$member
+        )
+      ),
+      collapse = "\n"
     )
   )
 })

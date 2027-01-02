@@ -2477,6 +2477,16 @@ analysis that relied on the generated intervals:
   accurate when two consecutive concentrations are nearly equal
   (@jacobach5025-blip, #942).
 
+* Reading `timeu` from a `PKNCAconc` object's `$units` list now uses exact
+  indexing (`[["timeu"]]`) instead of `$timeu`, which partially matched
+  `timeu_pref` whenever `timeu` was given as a column alongside `timeu_pref`.
+  CDISC interval durations (`PPSTINT`/`PPENINT` in
+  `as.data.frame(out_format = "cdisc")`, e.g., `"PT2H"` for 120 minutes with
+  `timeu_pref = "hr"` instead of `"PT120H"`), automatic dosing-interval
+  detection, the `pknca_warning_single_dose_aucs_unit` warning under
+  `auto.interval.method = "legacy"`, and `difftime` duration conversions now
+  use the column's original time unit instead of `timeu_pref`.
+
 * `pk.calc.cav()` (and `cav.*` parameters in `pk.nca()`) over an infinite
   interval (such as `end = Inf`) with a finite `auc` still returns `0`, and now
   signals `pknca_warning_cav_infinite_interval` and attaches `"The interval has
