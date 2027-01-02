@@ -3474,3 +3474,72 @@ test_that("choose.auc.intervals errors when builder-only args are given with leg
     PKNCA_options_defaults("single.dose.aucs")
   )
 })
+
+test_that("CDISC export resolves ungrouped IV infusion doses across multiple subjects", {
+  # Ungrouped IV infusion (duration = 4) paired with two subjects: subject 1
+  # ends at t = 4 (continuous infusion), subject 2 ends at t = 8 (infusion).
+  d_conc <- data.frame(
+    Subject = rep(1:2, each = 4L),
+    time = c(0, 1, 2, 4, 0, 1, 2, 8),
+    conc = c(0, 10, 20, 30, 0, 10, 20, 5)
+  )
+  d_dose <- data.frame(
+    time = 0, dose = 100, route = "intravascular", dur = 4
+  )
+  o_res <- pk.nca(PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | Subject),
+    PKNCAdose(d_dose, dose ~ time, route = "route", duration = "dur"),
+    intervals = data.frame(start = 0, end = 8, cl.last = TRUE),
+    options = list(auc.method = "linear")
+  ))
+  d_cdisc <- as.data.frame(o_res, out_format = "cdisc")
+  cl_rows <- d_cdisc[d_cdisc$pknca_parameter == "cl.last", , drop = FALSE]
+  expect_identical(cl_rows$Subject, c(1L, 2L))
+  expect_identical(cl_rows$PPTESTCD, c("CLLST", "CLLST"))
+  expect_identical(
+    cl_rows$PPTEST,
+    c("CL (based on AUClast)", "CL (based on AUClast)")
+  )
+  expect_equal(cl_rows$PPORRES, c(100 / 70, 100 / 95), tolerance = 1e-12)
+  expect_identical(cl_rows$PPSTINT, c("PT0H", "PT0H"))
+  expect_identical(cl_rows$PPENINT, c("PT8H", "PT8H"))
+  expect_identical(
+    cl_rows$PPTPTREF,
+    c("LAST DOSE PRIOR TO INTERVAL", "LAST DOSE PRIOR TO INTERVAL")
+  )
+
+  gov <- PKNCA:::resolve_interval_governing_doses(
+    intervals = data.frame(Subject = 1:2, start = 0, end = 8),
+    o_dose = as_PKNCAdose(o_res),
+    o_conc = as_PKNCAconc(o_res),
+    has_dose_time = TRUE
+  )
+  expect_identical(gov$route_class, c("iv_continuous_infusion", "iv_infusion"))
+})
+
+test_that("CDISC export defaults to extravascular when route column is absent from PKNCAdose", {
+  d_conc <- data.frame(Subject = 1, time = c(0, 1, 2), conc = c(0, 10, 5))
+  d_dose <- data.frame(Subject = 1, time = 0, dose = 100)
+  o_conc <- PKNCAconc(d_conc, conc ~ time | Subject)
+  o_dose <- dplyr::mutate(
+    PKNCAdose(d_dose, dose ~ time | Subject),
+    route = NULL
+  )
+  o_data <- PKNCAdata(
+    o_conc, o_dose,
+    intervals = data.frame(start = 0, end = 2, cl.last = TRUE)
+  )
+  o_res <- PKNCAresults(
+    result = data.frame(
+      Subject = 1, start = 0, end = 2, PPTESTCD = "cl.last", PPORRES = 10
+    ),
+    data = o_data
+  )
+  d_cdisc <- as.data.frame(o_res, out_format = "cdisc")
+  expect_identical(d_cdisc$PPTESTCD, "CLFLST")
+  expect_identical(d_cdisc$PPTEST, "CL by F (based on AUClast)")
+  expect_equal(d_cdisc$PPORRES, 10)
+  expect_identical(d_cdisc$PPSTINT, "PT0H")
+  expect_identical(d_cdisc$PPENINT, "PT2H")
+  expect_identical(d_cdisc$PPTPTREF, "LAST DOSE PRIOR TO INTERVAL")
+})

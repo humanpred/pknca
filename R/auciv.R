@@ -409,13 +409,10 @@ auxciv_missing_prebolus_reason <- function(bolus_time) {
 # both the cleaned piece (last sample after `t_lo` is 0) and any trailing BLQ
 # samples dropped by `conc.blq` before `t_hi` (excluding post-bolus at `t_hi`).
 auxciv_piece_ends_blq <- function(p_times, p_conc, t_lo, t_hi,
-                                  raw_times = NULL, raw_conc = NULL,
+                                  raw_times, raw_conc,
                                   hi_is_pb = FALSE) {
   if (any(p_times > t_lo) && isTRUE(p_conc[length(p_conc)] == 0)) {
     return(TRUE)
-  }
-  if (is.null(raw_times) || is.null(raw_conc)) {
-    return(FALSE)
   }
   last_t <- if (length(p_times) > 0L) max(p_times) else t_lo
   in_tail <-
@@ -435,7 +432,7 @@ auxciv_piece_ends_blq <- function(p_times, p_conc, t_lo, t_hi,
 # - `"na"`: cannot close the gap, with `exclude` and `used_hl`.
 auxciv_prebolus_gap <- function(p_times, p_conc, t_hi, dose_times,
                                 hi_is_pb, lambda.z,
-                                raw_times = NULL, raw_conc = NULL,
+                                raw_times, raw_conc,
                                 time_offset = 0,
                                 has_positive_before = FALSE) {
   has_prebolus <- !hi_is_pb && any(p_times == t_hi)

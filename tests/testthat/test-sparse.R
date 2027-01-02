@@ -3919,3 +3919,239 @@ test_that("sparse IV estimators extrapolate pre-bolus gaps with lambda.z, verify
     class = "pknca_error_auciv_missing_time_dose"
   )
 })
+
+test_that("sparse IV AUC matches dense and hand values for BLQ or positive predose before an interior bolus", {
+  # 1. All-BLQ piece between an earlier IV infusion (t = 0) and a later IV
+  #    bolus (t = 4): [0, 4] contributes 0 and [4, 12] integrates from C0 = 160.
+  times_blq <- c(0, 1, 2, 5, 6, 8, 10)
+  means_blq <- c(0, 0, 0, 80, 40, 10, 2.5)
+  n_sp_blq <- 2L * length(times_blq)
+  d_conc_blq_sp <- data.frame(
+    Trt = "A",
+    Subject = seq_len(n_sp_blq),
+    time = rep(times_blq, each = 2L),
+    conc = rep(means_blq, each = 2L)
+  )
+  d_dose_blq_sp <- data.frame(
+    Trt = "A",
+    Subject = rep(seq_len(n_sp_blq), each = 2L),
+    time = rep(c(0, 4), times = n_sp_blq),
+    dose = 100,
+    route = "intravascular",
+    dur = rep(c(1, 0), times = n_sp_blq)
+  )
+  ivl_iv <- data.frame(start = 0, end = 12, aucivlast = TRUE, aumcivlast = TRUE)
+  res_blq_sp <- without_sparse_auc_method_note(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_blq_sp, conc ~ time | Trt + Subject, sparse = TRUE),
+    PKNCAdose(
+      d_dose_blq_sp, dose ~ time | Trt + Subject,
+      route = "route", duration = "dur"
+    ),
+    intervals = ivl_iv,
+    options = list(auc.method = "linear")
+  )))
+  df_blq_sp <- as.data.frame(res_blq_sp)
+  vals_blq_sp <- stats::setNames(df_blq_sp$PPORRES, df_blq_sp$PPTESTCD)
+  expect_equal(unname(vals_blq_sp[["aucivlast"]]), 242.5, tolerance = 1e-12)
+  expect_equal(unname(vals_blq_sp[["aumcivlast"]]), 1265, tolerance = 1e-12)
+
+  # 2. Positive predose concentrations before the first dose (interior IV bolus
+  #    at t = 4, no earlier dose, no pre-bolus sample at t = 4): appends (4, 0)
+  #    to [0, 4] (AUC = 8, AUMC = 8) and adds [4, 12] from C0 = 160.
+  #    Pairs (mean - 1, mean + 1) give s^2 / r = 1 at every time point, so
+  #    Var(AUC) = 1^2 + 2^2 + 3^2 + (-0.5)^2 + 2^2 + 1^2 = 19.25 and
+  #    Var(AUMC) = 0^2 + 4^2 + 13^2 + 1^2 + 16^2 + 10^2 = 542.
+  times_pre <- c(0, 2, 5, 6, 8, 10)
+  means_pre <- c(4, 2, 80, 40, 10, 2.5)
+  n_sp_pre <- 2L * length(times_pre)
+  d_conc_pre_sp <- data.frame(
+    Trt = "A",
+    Subject = seq_len(n_sp_pre),
+    time = rep(times_pre, each = 2L),
+    conc = as.numeric(rbind(means_pre - 1, means_pre + 1))
+  )
+  d_dose_pre_sp <- data.frame(
+    Trt = "A",
+    Subject = seq_len(n_sp_pre),
+    time = 4,
+    dose = 100,
+    route = "intravascular",
+    dur = 0
+  )
+  res_pre_sp <- without_sparse_auc_method_note(pk.nca(PKNCAdata(
+    PKNCAconc(d_conc_pre_sp, conc ~ time | Trt + Subject, sparse = TRUE),
+    PKNCAdose(
+      d_dose_pre_sp, dose ~ time | Trt + Subject,
+      route = "route", duration = "dur"
+    ),
+    intervals = ivl_iv,
+    options = list(auc.method = "linear")
+  )))
+  df_pre_sp <- as.data.frame(res_pre_sp)
+  vals_pre_sp <- stats::setNames(df_pre_sp$PPORRES, df_pre_sp$PPTESTCD)
+
+  res_pre_dn <- pk.nca(PKNCAdata(
+    PKNCAconc(
+      data.frame(Trt = "A", time = times_pre, conc = means_pre),
+      conc ~ time | Trt
+    ),
+    PKNCAdose(
+      data.frame(
+        Trt = "A", time = 4, dose = 100,
+        route = "intravascular", dur = 0
+      ),
+      dose ~ time | Trt,
+      route = "route", duration = "dur"
+    ),
+    intervals = ivl_iv,
+    options = list(auc.method = "linear")
+  ))
+  df_pre_dn <- as.data.frame(res_pre_dn)
+  vals_pre_dn <- stats::setNames(df_pre_dn$PPORRES, df_pre_dn$PPTESTCD)
+
+  expect_equal(unname(vals_pre_sp[["aucivlast"]]), 250.5, tolerance = 1e-12)
+  expect_equal(
+    unname(vals_pre_sp[["aucivlast_se"]]),
+    sqrt(19.25),
+    tolerance = 1e-12
+  )
+  expect_equal(unname(vals_pre_sp[["aumcivlast"]]), 1273, tolerance = 1e-12)
+  expect_equal(
+    unname(vals_pre_sp[["aumcivlast_se"]]),
+    sqrt(542),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    unname(vals_pre_sp[["aucivlast"]]),
+    unname(vals_pre_dn[["aucivlast"]]),
+    tolerance = 1e-12
+  )
+  expect_equal(
+    unname(vals_pre_sp[["aumcivlast"]]),
+    unname(vals_pre_dn[["aumcivlast"]]),
+    tolerance = 1e-12
+  )
+})
+
+test_that("sparse IV AUC returns NA when no sample follows the first or a later IV bolus", {
+  ivl <- data.frame(start = 0, end = 12, aucivlast = TRUE)
+  expected_reason <- "No concentration after the IV bolus dose in the interval"
+
+  # 1. Boluses at t = 0 and t = 4 with samples only after t = 4
+  #    (plain auclast warns on the missing t = 0 sample)
+  t_after <- c(5, 6, 8, 10)
+  c_after <- c(80, 40, 10, 2.5)
+  n_after <- 2L * length(t_after)
+  res_gap1_sp <- suppressWarnings(
+    without_sparse_auc_method_note(pk.nca(PKNCAdata(
+      PKNCAconc(
+        data.frame(
+          Trt = "A", Subject = seq_len(n_after),
+          time = rep(t_after, each = 2L), conc = rep(c_after, each = 2L)
+        ),
+        conc ~ time | Trt + Subject,
+        sparse = TRUE
+      ),
+      PKNCAdose(
+        data.frame(
+          Trt = "A", Subject = rep(seq_len(n_after), each = 2L),
+          time = rep(c(0, 4), times = n_after), dose = 100,
+          route = "intravascular", dur = 0
+        ),
+        dose ~ time | Trt + Subject,
+        route = "route", duration = "dur"
+      ),
+      intervals = ivl,
+      options = list(auc.method = "linear")
+    ))),
+    classes = "pknca_warning_auc_before_first"
+  )
+  res_gap1_dn <- suppressWarnings(
+    pk.nca(PKNCAdata(
+      PKNCAconc(
+        data.frame(Trt = "A", time = t_after, conc = c_after),
+        conc ~ time | Trt
+      ),
+      PKNCAdose(
+        data.frame(
+          Trt = "A", time = c(0, 4), dose = 100,
+          route = "intravascular", dur = 0
+        ),
+        dose ~ time | Trt,
+        route = "route", duration = "dur"
+      ),
+      intervals = ivl,
+      options = list(auc.method = "linear")
+    )),
+    classes = "pknca_warning_auc_before_first"
+  )
+  df_gap1_sp <- as.data.frame(res_gap1_sp)
+  df_gap1_dn <- as.data.frame(res_gap1_dn)
+  row_gap1_sp <- df_gap1_sp[df_gap1_sp$PPTESTCD == "aucivlast", ]
+  row_gap1_dn <- df_gap1_dn[df_gap1_dn$PPTESTCD == "aucivlast", ]
+  expect_identical(row_gap1_sp$PPORRES, NA_real_)
+  expect_identical(row_gap1_dn$PPORRES, NA_real_)
+  expect_identical(row_gap1_sp$exclude, expected_reason)
+  expect_identical(row_gap1_dn$exclude, expected_reason)
+
+  # 2. Boluses at t = 0 and t = 8 with samples only up to t = 8 (none after 8;
+  #    plain auclast warns on missing t = 0 and lambda.z has no points after 8)
+  t_before <- c(1, 2, 4, 8)
+  c_before <- c(100, 50, 25, 10)
+  n_before <- 2L * length(t_before)
+  gap2_warns <- c(
+    "pknca_warning_auc_before_first",
+    "pknca_warning_halflife_too_few_points"
+  )
+  res_gap2_sp <- suppressWarnings(
+    without_sparse_auc_method_note(pk.nca(PKNCAdata(
+      PKNCAconc(
+        data.frame(
+          Trt = "A", Subject = seq_len(n_before),
+          time = rep(t_before, each = 2L), conc = rep(c_before, each = 2L)
+        ),
+        conc ~ time | Trt + Subject,
+        sparse = TRUE
+      ),
+      PKNCAdose(
+        data.frame(
+          Trt = "A", Subject = rep(seq_len(n_before), each = 2L),
+          time = rep(c(0, 8), times = n_before), dose = 100,
+          route = "intravascular", dur = 0
+        ),
+        dose ~ time | Trt + Subject,
+        route = "route", duration = "dur"
+      ),
+      intervals = ivl,
+      options = list(auc.method = "linear")
+    ))),
+    classes = gap2_warns
+  )
+  res_gap2_dn <- suppressWarnings(
+    pk.nca(PKNCAdata(
+      PKNCAconc(
+        data.frame(Trt = "A", time = t_before, conc = c_before),
+        conc ~ time | Trt
+      ),
+      PKNCAdose(
+        data.frame(
+          Trt = "A", time = c(0, 8), dose = 100,
+          route = "intravascular", dur = 0
+        ),
+        dose ~ time | Trt,
+        route = "route", duration = "dur"
+      ),
+      intervals = ivl,
+      options = list(auc.method = "linear")
+    )),
+    classes = gap2_warns
+  )
+  df_gap2_sp <- as.data.frame(res_gap2_sp)
+  df_gap2_dn <- as.data.frame(res_gap2_dn)
+  row_gap2_sp <- df_gap2_sp[df_gap2_sp$PPTESTCD == "aucivlast", ]
+  row_gap2_dn <- df_gap2_dn[df_gap2_dn$PPTESTCD == "aucivlast", ]
+  expect_identical(row_gap2_sp$PPORRES, NA_real_)
+  expect_identical(row_gap2_dn$PPORRES, NA_real_)
+  expect_identical(row_gap2_sp$exclude, expected_reason)
+  expect_identical(row_gap2_dn$exclude, expected_reason)
+})
