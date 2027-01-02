@@ -801,33 +801,9 @@ match_governing_groups <- function(x, y, by) {
   tidyr::unnest(joined, cols = dplyr::all_of(nest_col), keep_empty = TRUE)
 }
 
-# Fallback for sparse dose mismatch during non-fatal interval validation.
-prepare_dose_mismatch_fallback <- function(e, o_dose) {
-  prepare_PKNCAdose_general(o_dose)
-}
-
-# Prepare nested dose groups via prepare_PKNCAdose(), optionally falling back
-# to per-subject dose groups when sparse subjects disagree during validation.
-prepare_dose_for_governing <- function(o_dose, sparse, subject_col,
-                                       allow_sparse_mismatch = FALSE) {
-  if (!sparse || !allow_sparse_mismatch) {
-    return(prepare_PKNCAdose(
-      o_dose, sparse = sparse, subject_col = subject_col
-    ))
-  }
-  tryCatch(
-    prepare_PKNCAdose(o_dose, sparse = TRUE, subject_col = subject_col),
-    pknca_error_sparse_dose_mismatch = purrr::partial(
-      prepare_dose_mismatch_fallback,
-      o_dose = o_dose
-    )
-  )
-}
-
 # Evaluate governing dose presence, prior-dose time, and route class for each
 # row of the interval-dose(-conc) joined table.
-resolve_joined_governing_doses <- function(joined, has_dose_time, need_route,
-                                           na_bounds_as_na) {
+resolve_joined_governing_doses <- function(joined, has_dose_time, need_route) {
   n_joined <- nrow(joined)
   j_has_dose <- rep(FALSE, n_joined)
   j_time <- rep(NA_real_, n_joined)
@@ -883,11 +859,7 @@ resolve_joined_governing_doses <- function(joined, has_dose_time, need_route,
     j_has_dose[j] <- TRUE
     start_j <- if (has_dose_time) start_num[j] else NULL
     end_j <- if (has_dose_time) end_num[j] else Inf
-    if (has_dose_time &&
-        (is.na(start_j) || (na_bounds_as_na && is.na(end_j)))) {
-      if (need_route && na_bounds_as_na) {
-        j_class[j] <- NA_character_
-      }
+    if (has_dose_time && is.na(start_j)) {
       next
     }
     if (has_dose_time) {
@@ -935,14 +907,12 @@ resolve_joined_governing_doses <- function(joined, has_dose_time, need_route,
 # conversion, nesting, group-join, and governing_route() path.
 resolve_interval_governing_doses <- function(
   intervals, o_dose, o_conc = NULL, groups = NULL, has_dose_time = NULL,
-  need_route = TRUE, quiet = FALSE, na_bounds_as_na = FALSE
+  need_route = TRUE
 ) {
   checkmate::assert_data_frame(intervals)
   checkmate::assert_character(groups, any.missing = FALSE, null.ok = TRUE)
   checkmate::assert_flag(has_dose_time, null.ok = TRUE)
   checkmate::assert_flag(need_route)
-  checkmate::assert_flag(quiet)
-  checkmate::assert_flag(na_bounds_as_na)
 
   n_rows <- nrow(intervals)
   out <- data.frame(
@@ -989,11 +959,6 @@ resolve_interval_governing_doses <- function(
     d_col <- o_dose$columns$duration
     d_kept <- if (length(d_col) == 1L) as.numeric(dose_raw[[d_col]][keep_dose])
     has_infusion <- !is.null(d_kept) && any(is_iv & !is.na(d_kept) & d_kept > 0)
-    if (!any(is_iv) && na_bounds_as_na &&
-        (!has_dose_time ||
-         (!anyNA(intervals$start) && !anyNA(intervals$end)))) {
-      return(out)
-    }
   }
 
   has_conc <- !is.null(o_conc) && !identical(o_conc, NA)
@@ -1040,9 +1005,8 @@ resolve_interval_governing_doses <- function(
   sparse <- has_conc && is_sparse_pk(o_conc)
   subject_col <-
     if (sparse) conc_original_subject_col(o_conc) else character(0)
-  conc_dose <- prepare_dose_for_governing(
-    o_dose, sparse = sparse, subject_col = subject_col,
-    allow_sparse_mismatch = quiet
+  conc_dose <- prepare_PKNCAdose(
+    o_dose, sparse = sparse, subject_col = subject_col
   )
   if (has_conc && need_route && has_dose_time && has_infusion) {
     n_conc <- prepare_PKNCAconc(o_conc)
@@ -1070,19 +1034,7 @@ resolve_interval_governing_doses <- function(
     by_iv
   )
 
-  resolved <-
-    if (quiet) {
-      suppressWarnings(
-        resolve_joined_governing_doses(
-          joined, has_dose_time, need_route, na_bounds_as_na
-        ),
-        classes = "pknca_warning_multiple_dose_routes"
-      )
-    } else {
-      resolve_joined_governing_doses(
-        joined, has_dose_time, need_route, na_bounds_as_na
-      )
-    }
+  resolved <- resolve_joined_governing_doses(joined, has_dose_time, need_route)
 
   row_ids <- joined[[row_col]]
   if (identical(row_ids, seq_len(n_keys))) {

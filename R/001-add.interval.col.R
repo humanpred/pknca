@@ -1177,11 +1177,8 @@ interval_cols_derived <- function(all_intervals = get.interval.cols()) {
 # that interval_cols_derived() returns for the current registry.
 set_interval_cols_derived <- function(type, values) {
   store <- interval_cols_derived()
-  if (is.null(store[[type]])) {
-    store[[type]] <- list()
-  }
   store[[type]][names(values)] <- values
-  assign("interval.cols_derived", store, envir=.PKNCAEnv)
+  assign("interval.cols_derived", store, envir = .PKNCAEnv)
   invisible(store)
 }
 

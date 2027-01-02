@@ -442,9 +442,6 @@ sparse_auxc_obs <- function(conc, time, subject, lambda.z = NA,
     sparse_pk = sparse_pk,
     sparse_mean_method = "arithmetic mean, <=50% BLQ"
   )
-  if (is.null(bolus_times)) {
-    bolus_times <- numeric(0)
-  }
   bolus_at_zero <- any(bolus_times == 0)
   inner_boluses <- sort(unique(bolus_times[bolus_times > 0]))
   raw_times <- sparse_pk_attribute(sparse_pk, "time")
@@ -826,7 +823,7 @@ sparse_auxc_inner_boluses <- function(sparse_pk, times, means, values,
                                       dose_times = inner_boluses,
                                       pb_times, moment, auc_type_wt,
                                       lambda.z = NA,
-                                      raw_times = NULL, raw_means = NULL,
+                                      raw_times, raw_means,
                                       time_offset = 0) {
   bounds <- c(0, inner_boluses, Inf)
   n_pieces <- length(bounds) - 1L

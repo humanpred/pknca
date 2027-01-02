@@ -4424,3 +4424,155 @@ test_that("no concentration between an earlier dose and a later IV bolus reports
   )
   expect_identical(unname(r_u20$exclude[["aucivlast"]]), NA_character_)
 })
+
+test_that("pk.nca returns zero for an all-BLQ piece before a later IV bolus", {
+  # IV infusion at t = 0 followed by IV bolus at t = 4; all samples before t = 4
+  # are BLQ so [0, 4] contributes 0 and [4, 12] integrates from C0 = 160.
+  d_conc <- data.frame(
+    Subject = 1,
+    time = c(0, 1, 2, 5, 6, 8, 10),
+    conc = c(0, 0, 0, 80, 40, 10, 2.5)
+  )
+  d_dose <- data.frame(
+    Subject = 1,
+    time = c(0, 4),
+    dose = c(100, 100),
+    route = c("intravascular", "intravascular"),
+    dur = c(1, 0)
+  )
+  o_conc <- PKNCAconc(d_conc, conc ~ time | Subject)
+  o_dose <- PKNCAdose(
+    d_dose, dose ~ time | Subject,
+    route = "route", duration = "dur"
+  )
+  ivl <- data.frame(
+    start = 0, end = 12,
+    aucivlast = TRUE, aucivint.last = TRUE, aumcivlast = TRUE
+  )
+
+  for (blq_opt in list(list(first = "keep", middle = "drop", last = "keep"), "drop")) {
+    o_data <- PKNCAdata(
+      o_conc, o_dose,
+      intervals = ivl,
+      options = list(auc.method = "linear", conc.blq = blq_opt)
+    )
+    o_res <-
+      if (identical(blq_opt, "drop")) {
+        # Dropping the t = 0 BLQ warns on plain auclast/aumclast dependencies
+        suppressWarnings(
+          pk.nca(o_data),
+          classes = "pknca_warning_auc_before_first"
+        )
+      } else {
+        pk.nca(o_data)
+      }
+    df <- as.data.frame(o_res)
+    vals <- stats::setNames(df$PPORRES, df$PPTESTCD)
+    excls <- stats::setNames(df$exclude, df$PPTESTCD)
+    expect_equal(unname(vals[["aucivlast"]]), 242.5, tolerance = 1e-12)
+    expect_equal(unname(vals[["aucivint.last"]]), 242.5, tolerance = 1e-12)
+    expect_equal(unname(vals[["aumcivlast"]]), 1265, tolerance = 1e-12)
+    expect_identical(unname(excls[["aucivlast"]]), NA_character_)
+    expect_identical(unname(excls[["aucivint.last"]]), NA_character_)
+    expect_identical(unname(excls[["aumcivlast"]]), NA_character_)
+    if (is.list(blq_opt)) {
+      # Plain AUMClast connects (2, 0) to (5, 400) rather than (4, 640)
+      expect_equal(unname(vals[["aumclast"]]), 1345, tolerance = 1e-12)
+    }
+  }
+})
+
+test_that("pk.calc.aucivlast_sparse handles all-NA and empty concentrations on an IV infusion", {
+  expect_warning(
+    res_na <- pk.calc.aucivlast_sparse(
+      conc = c(NA_real_, NA_real_),
+      time = c(1, 2),
+      subject = 1:2,
+      start = 0, end = 12,
+      time.dose = 0, route = "intravascular", duration.dose = 1
+    ),
+    class = "pknca_warning_all_concentration_missing"
+  )
+  expect_identical(as.numeric(res_na$aucivlast), NA_real_)
+  expect_identical(as.numeric(res_na$aucivlast_se), NA_real_)
+  expect_identical(as.numeric(res_na$aucivlast_df), NA_real_)
+  expect_identical(
+    attr(res_na, "exclude", exact = TRUE),
+    "No data for AUC calculation"
+  )
+
+  expect_warning(
+    expect_warning(
+      res_empty <- pk.calc.aucivlast_sparse(
+        conc = numeric(0),
+        time = numeric(0),
+        subject = integer(0),
+        start = 0, end = 12,
+        time.dose = 0, route = "intravascular", duration.dose = 1
+      ),
+      class = "pknca_warning_no_concentration"
+    ),
+    class = "pknca_warning_no_time"
+  )
+  expect_identical(as.numeric(res_empty$aucivlast), NA_real_)
+  expect_identical(as.numeric(res_empty$aucivlast_se), NA_real_)
+  expect_identical(as.numeric(res_empty$aucivlast_df), NA_real_)
+  expect_identical(
+    attr(res_empty, "exclude", exact = TRUE),
+    "No data for AUC calculation"
+  )
+})
+
+test_that("IV AUC registration helpers reproduce the registered interval columns", {
+  local_interval_cols()
+  orig <- get.interval.cols()
+
+  add_auciv_col(
+    "aucivlast", "auc", FALSE, "AUClast", "auclast", "AUClast (IV dosing)",
+    "AUClast, IV back-extrap C0", "AUCLST", "AUC to Last Nonzero Conc",
+    fun_sparse = "pk.calc.aucivlast_sparse", tier = "common",
+    formula = orig[["aucivlast"]]$formula
+  )
+  add_auciv_col(
+    "aucivinf.obs", "auc", FALSE, "AUCinf", "aucinf.obs",
+    "AUCinf,obs (IV dosing)", "AUCinf,obs, IV back-extrap C0",
+    "AUCIFO", "AUC Infinity Obs", clast_param = "clast.obs",
+    fun_sparse = "pk.calc.aucivinf.obs_sparse", tier = "common",
+    formula = orig[["aucivinf.obs"]]$formula
+  )
+  add_auciv_col(
+    "aucivint.last", "auc", TRUE, "AUClast", "aucint.last",
+    "AUCint,last (IV dosing)", "AUCint,last, IV back-extrap C0",
+    "AUCINT", "AUC from T1 to T2",
+    formula = orig[["aucivint.last"]]$formula
+  )
+  add_auciv_col(
+    "aucivint.all", "auc", TRUE, "AUCall", "aucint.all",
+    "AUCint,all (IV dosing)", "AUCint,all, IV back-extrap C0",
+    "AUCINT", "AUC from T1 to T2",
+    formula = orig[["aucivint.all"]]$formula
+  )
+  add_auciv_col(
+    "aumcivint.inf.obs", "aumc", TRUE, "AUCinf", "aumcint.inf.obs",
+    "AUMCint,inf,obs (IV dosing)", "AUMCint,inf,obs, IV back-extrap C0",
+    "AUMIVIIO", "AUMCint,inf,obs (IV dosing)", clast_param = "clast.obs"
+  )
+  add_auciv_sparse_companions(
+    "aucivlast", "auc", "AUClast", "AUClast", "AUCIVLSE", "AUCIVLDF",
+    auxciv_se_note_auc
+  )
+  add_auciv_pbext_col(
+    "last", "last", "AUClast", "auclast", "aucivlast", "AUCIVPLT",
+    "AUCbext (based on AUClast)", orig[["aucivpbext.last"]]$formula
+  )
+
+  after <- get.interval.cols()
+  checked <- c(
+    "aucivlast", "aucivlast_se", "aucivlast_df",
+    "aucivinf.obs", "aucivint.last", "aucivint.all",
+    "aumcivint.inf.obs", "aucivpbext.last"
+  )
+  for (nm in checked) {
+    expect_identical(after[[nm]], orig[[nm]], info = nm)
+  }
+})
