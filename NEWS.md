@@ -1210,7 +1210,8 @@ analysis that relied on the generated intervals:
     `ratio.aucinf.pred`, `ratio.aucint.last`, and `ratio.aucint.all` are
     matched by patterns that match their base, while every other
     `ratio.<base>` is selected only when the pattern does not also select its
-    base (so `param_pattern = "clast.obs"` selects `clast.obs` alone, and
+    base (so `param_pattern = "clast.obs"` selects `clast.obs` and
+    `clast.obs.dn` but not `ratio.clast.obs`, and
     `param_pattern = "^ratio[.]"` selects the ratios).
   * In `pknca_cdisc_codes()` and
     `as.data.frame(<PKNCAresults>, out_format = "cdisc")`, the 32 bases with a
