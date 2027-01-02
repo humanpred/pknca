@@ -182,22 +182,22 @@ test_that("assert_PKNCAresults", {
 })
 
 test_that("element_find", {
-  values5<-c(TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE)
-  values10<-c(TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE)
-  expect_equal(
-    element_find(values5),
-    element_find(values10)
-  )
+  values1 <- c(FALSE, TRUE, FALSE)
+  values5 <- c(TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE)
+  values6 <- c(TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE)
+  values10 <- c(TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE)
+  values_noncontig <- c(FALSE, TRUE, FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE)
 
-  expect_equal(
-    element_find(values5),
-    "Elements 1, 2, 3, 4, 5"
-  )
+  expect_equal(element_find(values1), "Element 2")
+  expect_equal(element_find(values5), "Elements 1, 2, 3, 4, 5")
+  expect_equal(element_find(values6), "Elements 1, 2, 3, 4, 5, 6")
+  expect_equal(element_find(values10), "Elements 1, 2, 3, 4, 5")
+  expect_equal(element_find(values_noncontig), "Elements 2, 4, 5, 6, 7")
 
-  expect_equal(
-    element_find(values10),
-    "Elements 1, 2, 3, 4, 5"
-  )
+  # Degenerate inputs (empty, all FALSE, NA)
+  expect_equal(element_find(logical(0)), "Elements ")
+  expect_equal(element_find(c(FALSE, FALSE)), "Elements ")
+  expect_equal(element_find(c(NA, TRUE)), "Element 2")
 })
 
 test_that("assert_unit_col", {

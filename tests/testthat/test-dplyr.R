@@ -88,9 +88,17 @@ test_that("dplyr group_by and ungroup", {
 
   grouped <- group_by(myconc, treatment)
   expect_s3_class(grouped$data, "grouped_df")
+  expect_equal(dplyr::group_vars(grouped$data), "treatment")
   ungrouped <- ungroup(grouped)
   expect_false("grouped_df" %in% class(ungrouped$data))
   expect_s3_class(ungrouped$data, "data.frame")
+
+  grouped_res <- group_by(myresult, treatment)
+  expect_s3_class(grouped_res$result, "grouped_df")
+  expect_equal(dplyr::group_vars(grouped_res$result), "treatment")
+  ungrouped_res <- ungroup(grouped_res)
+  expect_false("grouped_df" %in% class(ungrouped_res$result))
+  expect_s3_class(ungrouped_res$result, "data.frame")
 })
 
 test_that("dplyr filter on a group column filters the data slots of PKNCAresults", {
