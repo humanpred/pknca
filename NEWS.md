@@ -1433,11 +1433,15 @@ analysis that relied on the generated intervals:
   (concentration times `frac_unbound`), and the results have a new first
   grouping column, `frac_unbound`, with the values `"total concentration"` and
   `"unbound concentration"`.  Within an interval, the values for a group must be
-  all `NA` or all non-`NA`.  Rows with `NA` are not used for unbound results, so
-  parameters such as unbound renal clearance are not calculated for them.  Works
-  for dense and sparse PK (@PavanLomati, #544, #683).  In CDISC output (`out_format
-  = "cdisc"`) unbound results have `PPCAT` "UNBOUND CONCENTRATION" and a `UNB.`
-  prefix in `PPGRPID`; this mapping is a proposal pending review.
+  all `NA` or all non-`NA`.  Rows with `NA` are not used for unbound results,
+  and intervals without any non-`NA` `frac_unbound` observations (such as urine
+  intervals requesting `ae`, `fe`, `volpk`, or linked `clr.last` alongside
+  plasma intervals) are omitted from the unbound run while keeping their total
+  results, so parameters such as unbound renal clearance are not calculated for
+  them.  Works for dense and sparse PK (@PavanLomati, #544, #683).  In CDISC
+  output (`out_format = "cdisc"`) unbound results have `PPCAT` "UNBOUND
+  CONCENTRATION" and a `UNB.` prefix in `PPGRPID`; this mapping is a proposal
+  pending review.
 
 * `PKNCAconc()` now checks the values of the `lloq` argument:  every non-missing
   value must be numeric, finite (not `NaN` or `Inf`), and greater than zero, and

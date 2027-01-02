@@ -103,12 +103,74 @@ assert_dose_join_keys <- function(o_conc, o_dose) {
   invisible(NULL)
 }
 
+# Is concentration input `x_input` needed by any parameter in `intervals`?
+is_blocking_conc_input <- function(x_input, intervals) {
+  length(uncalculable_without(intervals, x_input)) > 0L
+}
+
+#' Check for absent concentration or dosing inputs needed by `intervals`
+#'
+#' Report only the absent inputs that something actually needs, so that (for
+#' example) a plasma analysis is not told about the sample volume it will
+#' never use.
+#' @keywords Internal
+#' @noRd
+check_pknca_absent_inputs <- function(conc, dose, intervals) {
+  absent_conc <- absent_conc_inputs(conc)
+  blocking_conc <-
+    absent_conc[vapply(
+      X = absent_conc,
+      FUN = is_blocking_conc_input,
+      intervals = intervals,
+      FUN.VALUE = TRUE
+    )]
+  if (length(blocking_conc) > 0L) {
+    blocking_args <- pknca_conc_input_args[blocking_conc]
+    rlang::abort(
+      sprintf(
+        paste0(
+          "No sample %s was given (see the %s %s to `PKNCAconc()`); ",
+          "these parameters cannot be calculated: %s"
+        ),
+        paste(blocking_args, collapse = " or "),
+        paste0("`", blocking_args, "`", collapse = " and "),
+        ngettext(length(blocking_args), msg1 = "argument", msg2 = "arguments"),
+        paste(uncalculable_without(intervals, blocking_conc), collapse = ", ")
+      ),
+      class = "pknca_error_missing_conc_input"
+    )
+  }
+  missing_dose_params <-
+    uncalculable_without(
+      intervals,
+      absent_dose_inputs(dose),
+      route = if (identical(dose, NA)) "extravascular" else NULL
+    )
+  if (length(missing_dose_params) > 0L) {
+    rlang::inform(
+      sprintf(
+        paste0(
+          "Missing dosing information; these parameters will not be ",
+          "calculated: %s"
+        ),
+        paste(missing_dose_params, collapse = ", ")
+      ),
+      class = "pknca_message_missing_dose"
+    )
+  }
+  invisible(NULL)
+}
+
 #' Convert a PKNCAdata object into a data.frame for analysis
 #'
 #' The function is inspired by `dplyr::full_join`, but it has different
 #' semantics.
 #'
 #' @param x The PKNCAdata object
+#' @param check_inputs Check for absent concentration and dosing inputs needed
+#'   by the requested parameters?  Set to `FALSE` for a subset of data whose
+#'   full dataset was already checked (such as the unbound run of
+#'   `pk_nca_frac_unbound()`).
 #' @inheritParams full_join_PKNCAconc_PKNCAdose
 #' @returns A tibble with columns the grouping variables, "data_conc" for
 #'   concentration data, "data_dose" for dosing data, and "data_intervals" for
@@ -116,46 +178,13 @@ assert_dose_join_keys <- function(o_conc, o_dose) {
 #' @family Combine PKNCA objects
 #' @keywords Internal
 #' @noRd
-full_join_PKNCAdata <- function(x, extra_conc_cols = character()) {
+full_join_PKNCAdata <- function(x, extra_conc_cols = character(),
+                                check_inputs = TRUE) {
+  checkmate::assert_flag(check_inputs)
   conc <- as_PKNCAconc(x)
   dose <- as_PKNCAdose(x)
-  # Report only the absent inputs that something actually needs, so that (for
-  # example) a plasma analysis is not told about the sample volume it will
-  # never use.
-  absent_conc <- absent_conc_inputs(conc)
-  blocking_conc <-
-    absent_conc[vapply(
-      X = absent_conc,
-      FUN = function(x_input) length(uncalculable_without(x$intervals, x_input)) > 0,
-      FUN.VALUE = TRUE
-    )]
-  if (length(blocking_conc) > 0) {
-    blocking_args <- pknca_conc_input_args[blocking_conc]
-    rlang::abort(
-      sprintf(
-        "No sample %s was given (see the %s %s to `PKNCAconc()`); these parameters cannot be calculated: %s",
-        paste(blocking_args, collapse = " or "),
-        paste0("`", blocking_args, "`", collapse = " and "),
-        ngettext(length(blocking_args), msg1 = "argument", msg2 = "arguments"),
-        paste(uncalculable_without(x$intervals, blocking_conc), collapse = ", ")
-      ),
-      class = "pknca_error_missing_conc_input"
-    )
-  }
-  missing_dose_params <-
-    uncalculable_without(
-      x$intervals,
-      absent_dose_inputs(dose),
-      route = if (identical(dose, NA)) "extravascular" else NULL
-    )
-  if (length(missing_dose_params) > 0) {
-    rlang::inform(
-      sprintf(
-        "Missing dosing information; these parameters will not be calculated: %s",
-        paste(missing_dose_params, collapse = ", ")
-      ),
-      class = "pknca_message_missing_dose"
-    )
+  if (check_inputs) {
+    check_pknca_absent_inputs(conc = conc, dose = dose, intervals = x$intervals)
   }
   conc_dose <- full_join_PKNCAconc_PKNCAdose(o_conc = conc, o_dose = dose, extra_cols_conc = extra_conc_cols)
   n_i <-

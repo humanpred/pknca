@@ -4326,6 +4326,97 @@ test_that("interval_add_secondary() uses explicit ref_vary when deriving referen
   expect_equal(int_linked$clr.last_ref_vary, c(NA_character_, "period"))
 })
 
+test_that("pk_nca_secondary() honors skip_empty_auto_failures for unmatched failure rows", {
+  results_plasma <- data.frame(
+    subject = 1,
+    PCSPEC = "plasma",
+    start = 0,
+    end = 24,
+    PPTESTCD = "auclast",
+    PPORRES = 144,
+    PPANMETH = "",
+    exclude = NA_character_
+  )
+  data_calc <- list(
+    intervals = check.interval.specification(
+      data.frame(
+        PCSPEC = c("plasma", "urine"),
+        start = 0,
+        end = 24,
+        auclast = c(TRUE, FALSE),
+        ae = c(FALSE, TRUE)
+      )
+    ),
+    options = list(),
+    secondary_auto = list(
+      links = data.frame(param = character(0), ref_id = character(0)),
+      failures = data.frame(
+        PCSPEC = "urine",
+        start = 0,
+        end = 24,
+        param = "clr.last",
+        reason = "The interval matches no group in the concentration data"
+      ),
+      failure_groups = list(NULL),
+      groups = list()
+    )
+  )
+
+  # Default behavior warns even when no results row matches the failure
+  expect_warning(
+    ret_default <- PKNCA:::pk_nca_secondary(results_plasma, data_calc),
+    class = "pknca_warning_secondary_auto_reference",
+    regexp = "The interval matches no group in the concentration data"
+  )
+  expect_equal(ret_default, results_plasma)
+
+  # Skipping empty auto failures suppresses the warning when no row matches
+  expect_no_warning(
+    ret_skip <- PKNCA:::pk_nca_secondary(
+      results_plasma,
+      data_calc,
+      skip_empty_auto_failures = TRUE
+    )
+  )
+  expect_equal(ret_skip, results_plasma)
+
+  # Failures that do match a results row still warn and emit NA rows
+  data_calc_match <- data_calc
+  data_calc_match$secondary_auto$failures$PCSPEC <- "plasma"
+  data_calc_match$secondary_auto$failures$reason <- "No reference profile"
+  expect_warning(
+    ret_match <- PKNCA:::pk_nca_secondary(
+      results_plasma,
+      data_calc_match,
+      skip_empty_auto_failures = TRUE
+    ),
+    class = "pknca_warning_secondary_auto_reference",
+    regexp = "No reference profile"
+  )
+  d_clr <- ret_match[ret_match$PPTESTCD %in% "clr.last", ]
+  expect_equal(nrow(d_clr), 1L)
+  expect_true(is.na(d_clr$PPORRES))
+  expect_equal(d_clr$exclude, "No reference profile")
+
+  # Degenerate empty results and invalid flag input
+  expect_no_warning(
+    ret_empty <- PKNCA:::pk_nca_secondary(
+      results_plasma[0, , drop = FALSE],
+      data_calc,
+      skip_empty_auto_failures = TRUE
+    )
+  )
+  expect_equal(nrow(ret_empty), 0L)
+  expect_error(
+    PKNCA:::pk_nca_secondary(
+      results_plasma,
+      data_calc,
+      skip_empty_auto_failures = NA
+    ),
+    regexp = "skip_empty_auto_failures"
+  )
+})
+
 test_that("assert_group_cols_not_ref() and secondary_ref_group_col_names() handle edge and degenerate inputs", {
   expect_no_warning(
     expect_identical(assert_group_cols_not_ref(character(0)), character(0))

@@ -1524,7 +1524,9 @@ secondary_ref_group_col_names <- function(x) {
 # columns + start/end + keep_interval_cols + PPTESTCD/PPORRES/PPANMETH/exclude);
 # `data_calc` is the PKNCAdata whose intervals carry the pointers (the expanded
 # working copy).
-pk_nca_secondary <- function(results, data_calc) {
+pk_nca_secondary <- function(results, data_calc,
+                             skip_empty_auto_failures = FALSE) {
+  checkmate::assert_flag(skip_empty_auto_failures)
   if (nrow(results) == 0 || !("PPTESTCD" %in% names(results))) {
     return(results)
   }
@@ -1780,7 +1782,6 @@ pk_nca_secondary <- function(results, data_calc) {
     for (i in seq_len(nrow(auto$failures))) {
       failure <- auto$failures[i, , drop = FALSE]
       p <- failure$param
-      auto_reasons[[p]] <- c(auto_reasons[[p]], failure$reason)
       failure_cols <-
         intersect(
           setdiff(names(failure), c("param", "reason")),
@@ -1791,6 +1792,12 @@ pk_nca_secondary <- function(results, data_calc) {
         results$end %in% failure$end &
         group_row_mask(results, failure, group_cols = failure_cols)
       instances <- secondary_instances(results, own_rows, result_group_cols)
+      if (nrow(instances) == 0L && skip_empty_auto_failures) {
+        # The unbound run drops intervals without unbound data; the total run
+        # already reported any automatic-link warning for them.
+        next
+      }
+      auto_reasons[[p]] <- c(auto_reasons[[p]], failure$reason)
       # Each group gives its own reason when the finder judged the row's groups
       by_group <- if (i <= length(auto$failure_groups)) auto$failure_groups[[i]] else NULL
       group_reasons <-

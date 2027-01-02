@@ -260,6 +260,28 @@ test_that("requesting a parameter that needs a collection duration without one i
   expect_equal(as.data.frame(res)$PPORRES, max(d_conc$conc * 10 / 1))
 })
 
+test_that("full_join_PKNCAdata(check_inputs = FALSE) skips absent input checks", {
+  d_conc <- data.frame(conc = c(2, 1, 0.5), time = 0:2, subject = 1)
+  o_data <- PKNCAdata(
+    PKNCAconc(d_conc, conc ~ time | subject),
+    intervals = data.frame(start = 0, end = Inf, ae = TRUE, cl.last = TRUE)
+  )
+  expect_error(
+    full_join_PKNCAdata(o_data),
+    class = "pknca_error_missing_conc_input"
+  )
+  expect_no_message(
+    expect_no_error(
+      joined <- full_join_PKNCAdata(o_data, check_inputs = FALSE)
+    )
+  )
+  expect_equal(nrow(joined), 1L)
+  expect_error(
+    full_join_PKNCAdata(o_data, check_inputs = NA),
+    regexp = "check_inputs"
+  )
+})
+
 test_that("the sparse mean profile carries the median LLOQ of each time", {
   d <-
     data.frame(
