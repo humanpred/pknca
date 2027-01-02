@@ -28,10 +28,11 @@ find.tau(
 \code{""}) when it is not known, which is taken to be hours; or \code{NA} when it is
 known not to be a unit PKNCA can use, which leaves the intervals to the
 data.  Any other unit that cannot be converted to hours is an error,
-except that without the \code{units} package a unit outside the built-in base-R
-\code{difftime} unit spellings leaves the intervals to the data with a message,
-so an unrecognized unit such as \code{"zzz"} is an error only when the \code{units}
-package is installed.}
+except that without the \code{units} package (version 1.1-0 or later)
+installed a unit outside the built-in base-R \code{difftime} unit spellings
+leaves the intervals to the data with a message, so an unrecognized unit
+such as \code{"zzz"} is an error only when the \code{units} package (version 1.1-0
+or later) is installed.}
 }
 \value{
 \code{NA} when there are no dose times or no interval repeats, 0 for a

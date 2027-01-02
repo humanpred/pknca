@@ -6,7 +6,8 @@
 #'   `"sec"`, `"s"`, `"mins"`, `"min"`, `"minute"`, `"minutes"`, `"hours"`,
 #'   `"hour"`, `"hr"`, `"h"`, `"days"`, `"day"`, `"weeks"`, `"week"`, or `"wk"`
 #'   (`"auto"` is not allowed). Works with or without the `units` package
-#'   installed. Defaults to `NULL` (for numeric inputs).
+#'   (version 1.1-0 or later) installed. Defaults to `NULL` (for numeric
+#'   inputs).
 #' @returns A data.frame with columns for:
 #' \describe{
 #'   \item{event_number_before}{The index of `time_event` that is the last one

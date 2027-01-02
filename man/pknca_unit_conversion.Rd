@@ -57,7 +57,8 @@ d_conc <- as.data.frame(datasets::Theoph)[datasets::Theoph$Subject == 1, ]
 o_conc <- PKNCAconc(d_conc, conc~Time|Subject, concu = "mg/L", timeu = "hr")
 o_dose <- PKNCAdose(d_conc[d_conc$Time == 0, ], Dose~Time|Subject, doseu = "mg/kg")
 o_nca <- pk.nca(PKNCAdata(o_conc, o_dose))
-if (requireNamespace("units", quietly = TRUE)) {
+if (requireNamespace("units", quietly = TRUE) &&
+    utils::packageVersion("units") >= "1.1-0") {
   # Report the concentrations in ng/mL instead of mg/L
   units_ng <-
     pknca_units_table(

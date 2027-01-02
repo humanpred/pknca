@@ -772,7 +772,7 @@ test_that("PKNCAconc lloq refuses non-numeric classes and caps the listed values
 })
 
 test_that("PKNCAconc lloq accepts a units column and checks its numbers", {
-  skip_if_not_installed("units")
+  skip_if_not_installed("units", minimum_version = "1.1-0")
   tmp.conc <- generate.conc(nsub = 2, ntreat = 1, time.points = 0:6)
   n <- nrow(tmp.conc)
   # A positive units column is accepted and stays a units column

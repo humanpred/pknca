@@ -26,10 +26,11 @@ find.dose.regimen(
 \code{""}) when it is not known, which is taken to be hours; or \code{NA} when it is
 known not to be a unit PKNCA can use, which leaves the intervals to the
 data.  Any other unit that cannot be converted to hours is an error,
-except that without the \code{units} package a unit outside the built-in base-R
-\code{difftime} unit spellings leaves the intervals to the data with a message,
-so an unrecognized unit such as \code{"zzz"} is an error only when the \code{units}
-package is installed.}
+except that without the \code{units} package (version 1.1-0 or later)
+installed a unit outside the built-in base-R \code{difftime} unit spellings
+leaves the intervals to the data with a message, so an unrecognized unit
+such as \code{"zzz"} is an error only when the \code{units} package (version 1.1-0
+or later) is installed.}
 
 \item{options}{List of changes to the default PKNCA options (see
 \code{PKNCA.options()})}
@@ -135,8 +136,9 @@ intervals in hours, and an interval that matches none of them gives a
 then come from the data alone (every source is \code{"auto"}).  Base-R \code{difftime}
 units (\code{"secs"}, \code{"mins"}, \code{"hours"}, \code{"days"}, \code{"weeks"}) and their common
 spellings (\code{"sec"}, \code{"s"}, \code{"min"}, \code{"minute"}, \code{"minutes"}, \code{"hr"}, \code{"h"},
-\code{"hour"}, \code{"day"}, \code{"wk"}, \code{"week"}) convert without the \code{units} package;
-other time units need the \code{units} package.  Without it, a unit outside those
+\code{"hour"}, \code{"day"}, \code{"wk"}, \code{"week"}) convert without the \code{units} package
+(version 1.1-0 or later) installed; other time units need the \code{units}
+package (version 1.1-0 or later).  Without it, a unit outside those
 spellings gives a \code{"pknca_message_tau_units_fallback"} message and the
 intervals come from the data alone, so results for such units can differ
 between installations with and without that package.
@@ -155,8 +157,9 @@ The message includes the regimen table.}
 \item{\code{pknca_warning_dose_regimen}}{The parent class of the three warnings
 above, to handle them together.}
 \item{\code{pknca_message_tau_units_fallback}}{\code{timeu} is not one of the
-built-in base-R \code{difftime} unit spellings and the \code{units} package is not
-installed to convert it, so the intervals come from the data alone.}
+built-in base-R \code{difftime} unit spellings and the \code{units} package
+(version 1.1-0 or later) is not installed to convert it, so the
+intervals come from the data alone.}
 \item{\code{pknca_error_regimen_time_unit}}{\code{timeu} cannot be converted to
 hours.}
 \item{\code{pknca_error_regimen_time_class}}{\code{x} is a date-time or difftime
