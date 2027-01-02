@@ -373,29 +373,12 @@ getIndepVar.PKNCAconc <- function(x, ...) {
 #' @export
 getGroups.PKNCAconc <- function(object, form=stats::formula(object), level,
                                 data=as.data.frame(object), sep) {
-  grpnames <- unlist(object$columns$groups)
-  if (!missing(level))
-    if (is.factor(level) || is.character(level)) {
-      level <- as.character(level)
-      if (any(!(level %in% grpnames))) {
-        rlang::abort(
-          sprintf(
-            "Not all levels are listed in the group names. Missing levels are: %s",
-            paste(setdiff(level, grpnames), collapse = ", ")
-          ),
-          class = "pknca_error_conc_missing_group_levels"
-        )
-      }
-      grpnames <- level
-    } else if (is.numeric(level)) {
-      if (length(level) == 1 &&
-          level > 0) {
-        grpnames <- grpnames[1:level]
-      } else {
-        grpnames <- grpnames[level]
-      }
-    }
-  data[, grpnames, drop=FALSE]
+  grpnames <- select_group_levels(
+    grpnames = unlist(object$columns$groups),
+    level = level,
+    error_class = "pknca_error_conc_missing_group_levels"
+  )
+  data[, grpnames, drop = FALSE]
 }
 
 #' Get grouping variables for a PKNCA object
@@ -540,18 +523,12 @@ print.PKNCAconc <- function(x, n=6, summarize=FALSE, ...) {
   if (summarize) {
     print_group_summary(x)
   }
-  if (n != 0) {
-    if (n >= nrow(data_current)) {
-      cat("\nData for concentration:\n")
-    } else if (n < 0) {
-      cat(sprintf("\nFirst %d rows of concentration data:\n",
-                  nrow(data_current)+n))
-    } else {
-      cat(sprintf("\nFirst %d rows of concentration data:\n",
-                  n))
-    }
-    print.data.frame(utils::head(data_current, n=n), ..., row.names=FALSE)
-  }
+  print_pknca_head(
+    data = data_current,
+    n = n,
+    label = "concentration",
+    ...
+  )
   invisible(x)
 }
 

@@ -346,3 +346,139 @@ test_that("setAttributeColumn() takes a factor naming a column as the column nam
   expect_equal(ret$columns$A, "B")
   expect_equal(ret$data, data.frame(A = 1:3, B = 4:6))
 })
+
+test_that("select_group_levels() handles missing, character, factor, numeric, and degenerate inputs", {
+  grp <- c("treatment", "ID", "start", "end")
+
+  # Missing level returns all group names unchanged
+  expect_equal(
+    select_group_levels(grpnames = grp, error_class = "pknca_error_test"),
+    grp
+  )
+
+  # Positive scalar selects 1:level; zero, negative scalar, and vectors subset directly
+  expect_equal(
+    select_group_levels(grpnames = grp, level = 2, error_class = "pknca_error_test"),
+    c("treatment", "ID")
+  )
+  expect_equal(
+    select_group_levels(grpnames = grp, level = -1, error_class = "pknca_error_test"),
+    c("ID", "start", "end")
+  )
+  expect_equal(
+    select_group_levels(grpnames = grp, level = -4, error_class = "pknca_error_test"),
+    c("treatment", "ID", "start")
+  )
+  expect_equal(
+    select_group_levels(grpnames = grp, level = c(-1, -4), error_class = "pknca_error_test"),
+    c("ID", "start")
+  )
+  expect_equal(
+    select_group_levels(grpnames = grp, level = 0, error_class = "pknca_error_test"),
+    character(0)
+  )
+  expect_equal(
+    select_group_levels(grpnames = grp, level = c(3, 1), error_class = "pknca_error_test"),
+    c("start", "treatment")
+  )
+
+  # Character and factor selection and missing-level error class
+  expect_equal(
+    select_group_levels(grpnames = grp, level = c("end", "ID"), error_class = "pknca_error_test"),
+    c("end", "ID")
+  )
+  expect_equal(
+    select_group_levels(grpnames = grp, level = factor("ID"), error_class = "pknca_error_test"),
+    "ID"
+  )
+  expect_error(
+    select_group_levels(grpnames = grp, level = c("ID", "missing_a"), error_class = "pknca_error_test"),
+    regexp = "Not all levels are listed in the group names. Missing levels are: missing_a",
+    class = "pknca_error_test"
+  )
+  expect_error(
+    select_group_levels(grpnames = grp, level = NA_character_, error_class = "pknca_error_test"),
+    regexp = "Not all levels are listed in the group names. Missing levels are: NA",
+    class = "pknca_error_test"
+  )
+
+  # Degenerate inputs: empty/NULL/single group names, empty/NA/NULL level
+  expect_equal(
+    select_group_levels(grpnames = character(0), level = -1, error_class = "pknca_error_test"),
+    character(0)
+  )
+  expect_equal(
+    select_group_levels(grpnames = NULL, error_class = "pknca_error_test"),
+    character(0)
+  )
+  expect_equal(
+    select_group_levels(grpnames = "ID", level = -1, error_class = "pknca_error_test"),
+    character(0)
+  )
+  expect_equal(
+    select_group_levels(grpnames = grp, level = integer(0), error_class = "pknca_error_test"),
+    character(0)
+  )
+  expect_equal(
+    select_group_levels(grpnames = grp, level = character(0), error_class = "pknca_error_test"),
+    character(0)
+  )
+  expect_equal(
+    select_group_levels(grpnames = grp, level = NA_real_, error_class = "pknca_error_test"),
+    NA_character_
+  )
+  expect_equal(
+    select_group_levels(grpnames = grp, level = NULL, error_class = "pknca_error_test"),
+    grp
+  )
+})
+
+test_that("print_pknca_head() clamps negative row counts and handles degenerate data frames", {
+  df <- data.frame(a = 1:3, b = c("x", "y", "z"))
+
+  # n = 0 prints nothing and returns NULL invisibly
+  out_zero <- utils::capture.output(
+    res_zero <- withVisible(print_pknca_head(df, n = 0, label = "dosing"))
+  )
+  expect_false(res_zero$visible)
+  expect_null(res_zero$value)
+  expect_equal(out_zero, character(0))
+
+  # Positive n < nrow and n >= nrow
+  out_pos <- utils::capture.output(print_pknca_head(df, n = 2, label = "dosing"))
+  expect_equal(out_pos[2], "First 2 rows of dosing data:")
+  expect_equal(length(out_pos), 5L)
+
+  out_all <- utils::capture.output(print_pknca_head(df, n = 3, label = "dosing"))
+  expect_equal(out_all[2], "Data for dosing:")
+  expect_equal(length(out_all), 6L)
+
+  out_inf <- utils::capture.output(print_pknca_head(df, n = Inf, label = "dosing"))
+  expect_equal(out_inf[2], "Data for dosing:")
+  expect_equal(length(out_inf), 6L)
+
+  # Negative n within range, at -nrow, past -nrow, and -Inf
+  out_neg <- utils::capture.output(print_pknca_head(df, n = -1, label = "concentration"))
+  expect_equal(out_neg[2], "First 2 rows of concentration data:")
+  expect_equal(length(out_neg), 5L)
+
+  out_neg_exact <- utils::capture.output(print_pknca_head(df, n = -3, label = "concentration"))
+  expect_equal(out_neg_exact[2], "First 0 rows of concentration data:")
+
+  out_neg_over <- utils::capture.output(print_pknca_head(df, n = -10, label = "concentration"))
+  expect_equal(out_neg_over[2], "First 0 rows of concentration data:")
+
+  out_neg_inf <- utils::capture.output(print_pknca_head(df, n = -Inf, label = "concentration"))
+  expect_equal(out_neg_inf[2], "First 0 rows of concentration data:")
+
+  # Degenerate: 0-row and 1-row data frames
+  df_empty <- df[0, , drop = FALSE]
+  out_empty_pos <- utils::capture.output(print_pknca_head(df_empty, n = 6, label = "dosing"))
+  expect_equal(out_empty_pos[2], "Data for dosing:")
+  out_empty_neg <- utils::capture.output(print_pknca_head(df_empty, n = -2, label = "dosing"))
+  expect_equal(out_empty_neg[2], "First 0 rows of dosing data:")
+
+  df_one <- df[1, , drop = FALSE]
+  out_one_neg <- utils::capture.output(print_pknca_head(df_one, n = -5, label = "dosing"))
+  expect_equal(out_one_neg[2], "First 0 rows of dosing data:")
+})

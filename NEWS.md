@@ -2391,6 +2391,13 @@ analysis that relied on the generated intervals:
   to `"mL/kg/<time>"` and volumes (`vz.*`, `vss.*`, and the like) convert to
   `"mL/kg"`).
 
+* `getGroups()` on a `PKNCAresults` object now handles zero and negative
+  numeric `level` values (such as `level = -1` to drop the first grouping
+  level) the same way as `PKNCAconc` and `PKNCAdose` objects instead of
+  erroring or returning the first group, and `print()` on `PKNCAconc` and
+  `PKNCAdose` objects clamps negative row counts (`n < -nrow(x)`) to zero
+  instead of printing a negative count (matching `summary()` on `PKNCAdose`).
+
 * Group keys throughout the package now keep missing (`NA`) values distinct
   from the literal string `"NA"` (and from numeric `NaN`) in grouping columns:
   `sparse_bootstrap()` and `summary()` on sparse-bootstrap results no longer

@@ -130,6 +130,9 @@ test_that("model frame and parameter extractions", {
   expect_equal(getGroups.PKNCAconc(PKNCAconc(tmp.conc, formula=conc~time|treatment+ID), level=-1),
                tmp.conc[,"ID", drop=FALSE],
                info="getGroups.PKNCAconc the correct level (negative numeric scalar)")
+  expect_equal(getGroups.PKNCAconc(PKNCAconc(tmp.conc, formula=conc~time|treatment+ID), level=0),
+               tmp.conc[, character(0), drop=FALSE],
+               info="getGroups.PKNCAconc returns zero columns for level = 0")
   expect_equal(getGroups.PKNCAconc(PKNCAconc(tmp.conc, formula=conc~time|treatment+ID), level=1:2),
                tmp.conc[,c("treatment", "ID"), drop=FALSE],
                info="getGroups.PKNCAconc the correct level (numeric vector)")
@@ -144,6 +147,7 @@ test_that("model frame and parameter extractions", {
                info="getGroups.PKNCAconc the correct level (character string vector)")
   expect_error(getGroups.PKNCAconc(PKNCAconc(tmp.conc, formula=conc~time|treatment+ID), level="foo"),
                regexp="Not all levels are listed in the group names",
+               class="pknca_error_conc_missing_group_levels",
                info="getGroups.PKNCAconc gives an error if a group name is not present")
 
   expect_equal(
@@ -193,6 +197,9 @@ Nominal time column is not specified.",
                 Trt 1  1    0 0.0000000
                 Trt 1  1    1 0.7052248",
                 info="print.PKNCAconc accurately uses negative n argument.")
+  out_neg_clamp <- utils::capture.output(print.PKNCAconc(myconc, n = -150))
+  expect_true("First 0 rows of concentration data:" %in% out_neg_clamp)
+  expect_false(any(grepl("First -[0-9]+ rows", out_neg_clamp)))
 
   tmp.conc <- generate.conc(nsub=1, ntreat=1, time.points=0:24)
   myconc <- PKNCAconc(tmp.conc, formula=conc~time)
