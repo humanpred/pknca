@@ -18,8 +18,8 @@ pk.calc.erlst(conc, volume, time, duration.conc, check = TRUE)
 \item{check}{Should the concentration data be checked?}
 }
 \value{
-The last measurable (positive) excretion rate, or \code{NA} if not
-available
+The last measurable (positive) excretion rate, or \code{NA_real_} with
+the reason in its \code{"exclude"} attribute when not available
 }
 \description{
 Calculate the last measurable excretion rate
@@ -27,7 +27,10 @@ Calculate the last measurable excretion rate
 \details{
 Collections are ordered by their midpoint time, matching
 \code{\link[=pk.calc.ertlst]{pk.calc.ertlst()}}, which gives the midpoint time of this same collection.
-When no collection has a positive excretion rate, the result is 0.
+When no collection has a usable excretion rate (for example, zero rows or
+all volumes or durations missing or zero), \code{NA_real_} is returned with the
+cause in its \code{"exclude"} attribute.  When usable collections have all
+concentrations zero (BLQ), \code{0} is returned, matching \code{\link[=pk.calc.clast.obs]{pk.calc.clast.obs()}}.
 }
 \seealso{
 \code{\link[=pk.calc.ertlst]{pk.calc.ertlst()}}, \code{\link[=pk.calc.ermax]{pk.calc.ermax()}}
